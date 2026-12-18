@@ -321,7 +321,7 @@ function buildLearningDigest(cwd, learningDir) {
   if (observationCount < 5) return;
 
   try {
-    const digestBuilder = require("../learning/digest-builder");
+    const digestBuilder = require("../../scripts/learning/digest-builder");
     digestBuilder.buildDigest(cwd, learningDir);
   } catch {}
 }

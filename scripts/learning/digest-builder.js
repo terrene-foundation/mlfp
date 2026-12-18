@@ -17,7 +17,15 @@
 
 const fs = require("fs");
 const path = require("path");
-const { resolveLearningDir } = require("../hooks/lib/learning-utils");
+// learning-utils lives in scripts/hooks/lib (lyceum root, programs) or in
+// .claude/hooks/lib (course repos): resolve whichever this repo has.
+const { resolveLearningDir } = (() => {
+  try {
+    return require("../hooks/lib/learning-utils");
+  } catch {
+    return require("../../.claude/hooks/lib/learning-utils");
+  }
+})();
 
 /**
  * Load all observations from JSONL file.

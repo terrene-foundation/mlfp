@@ -50,8 +50,22 @@ from pathlib import Path
 # ─────────────────────────────────────────────────────────────────────
 
 
+def _alias_lines(import_text: str) -> list[str]:
+    """Return `alias = name` for each `name as alias` in an import statement.
+
+    The helper itself is inlined under its own name, so only the alias still
+    has to be created.
+    """
+    indent = import_text[: len(import_text) - len(import_text.lstrip())]
+    names = re.sub(r"#[^\n]*", "", import_text).split("import", 1)[1]
+    pairs = re.findall(r"\b(\w+)\s+as\s+(\w+)\b", names)
+    return [f"{indent}{alias} = {name}" for name, alias in pairs if alias != name]
+
+
 def strip_shared_imports(source: str) -> str:
     """Remove every `from shared.*` import statement from `source`.
+
+    An import that renames a helper is replaced by an assignment.
 
     Handles three forms:
         from shared.X import a, b, c
@@ -75,19 +89,23 @@ def strip_shared_imports(source: str) -> str:
         line = lines[i]
         # Inline parenthesised form on a single line
         if paren_inline.match(line):
+            out.extend(_alias_lines(line))
             i += 1
             continue
         # Multi-line parenthesised form: skip until the matching `)`
         if paren_open.match(line):
+            start = i
             i += 1
             while i < len(lines) and not re.match(r"^\s*\)\s*$", lines[i]):
                 i += 1
+            out.extend(_alias_lines("\n".join(lines[start:i])))
             # Skip the closing `)` itself
             if i < len(lines):
                 i += 1
             continue
         # Simple single-line form
         if single_line.match(line):
+            out.extend(_alias_lines(line))
             i += 1
             continue
         out.append(line)
@@ -207,16 +225,20 @@ def strip_relative_imports(source: str) -> str:
     while i < len(lines):
         line = lines[i]
         if paren_inline.match(line):
+            out.extend(_alias_lines(line))
             i += 1
             continue
         if paren_open.match(line):
+            start = i
             i += 1
             while i < len(lines) and not re.match(r"^\s*\)\s*$", lines[i]):
                 i += 1
+            out.extend(_alias_lines("\n".join(lines[start:i])))
             if i < len(lines):
                 i += 1
             continue
         if single_line.match(line):
+            out.extend(_alias_lines(line))
             i += 1
             continue
         out.append(line)
@@ -255,6 +277,15 @@ def build_cell1_content(module: str, exercise_source: str) -> str:
             parts.append(load_helper("shared/data_loader.py"))
             parts.append("")
 
+    # `shared/__init__.py` pulls run_profile in for everyone; inline it only
+    # where one of its functions is used.
+    if "shared.run_profile" in imports and re.search(
+        r"\brun_(alerts|compare|profile|report)\b", exercise_source
+    ):
+        parts.append("# ── shared/run_profile.py ──")
+        parts.append(load_helper("shared/run_profile.py"))
+        parts.append("")
+
     # M6 Ollama bootstrap — every M6 ex_N.py imports from this module, so
     # it must be inlined BEFORE the per-module diagnostics and ex_N files
     # (which call make_delegate / DEFAULT_CHAT_MODEL from the bootstrap).
@@ -265,13 +296,18 @@ def build_cell1_content(module: str, exercise_source: str) -> str:
             parts.append(load_helper(bootstrap_path))
             parts.append("")
 
-    # Per-module diagnostics subpackage (M6 only — M5 DLDiagnostics now
-    # ships in kailash-ml 0.17.0+ via `from kailash_ml.diagnostics import ...`
-    # and is installed by the Cell 0 pip line, so no inlining required).
+    # Per-module diagnostics: a single file in M5 (print_prescription_pad), a
+    # subpackage in M6. M5's DLDiagnostics itself ships in kailash-ml and is
+    # installed by the Cell 0 pip line.
     for imp in sorted(imports):
         if imp == f"shared.{module}.diagnostics":
             # M6 has shared/mlfp06/diagnostics/*.py (subpackage, still local)
             pkg = REPO_ROOT / "shared" / module / "diagnostics"
+            single_file = f"shared/{module}/diagnostics.py"
+            if (REPO_ROOT / single_file).exists():
+                parts.append(f"# ── {single_file} ──")
+                parts.append(load_helper(single_file))
+                parts.append("")
             if pkg.is_dir():
                 # Inline in a dependency-friendly order: leaves first, then
                 # high-level modules that reference them.
@@ -582,12 +618,14 @@ def py_to_cells(source: str) -> list[dict]:
     while i < len(lines):
         line = lines[i]
         # The module docstring: the first statement in the file.
-        if not seen_code and line.startswith('"""'):
-            doc_lines = [line[3:]]
-            while '"""' not in doc_lines[-1] and i + 1 < len(lines):
+        opening = re.match(r"[rR]?(\"\"\"|''')", line)
+        if not seen_code and opening:
+            quote = opening.group(1)
+            doc_lines = [line[opening.end() :]]
+            while quote not in doc_lines[-1] and i + 1 < len(lines):
                 i += 1
                 doc_lines.append(lines[i])
-            doc_lines[-1] = doc_lines[-1].split('"""')[0]
+            doc_lines[-1] = doc_lines[-1].split(quote)[0]
             flush()
             md = "\n".join(doc_lines).strip()
             if md:
@@ -658,34 +696,45 @@ def make_markdown_cell(source: str) -> dict:
 
 
 def convert_asyncio(cells: list[dict]) -> list[dict]:
-    """`asyncio.run(func())` → `await func()` for top-level await in Colab."""
+    """`asyncio.run(func())` → `await func()` for top-level await in Colab.
+
+    Only one-line calls at column 0 change. Calls inside functions, and calls
+    spread over several lines, keep `asyncio.run`: `await` would be a syntax
+    error in a plain `def`, and Cell 0 applies nest_asyncio, so they work.
+    Lines inside multi-line strings are never touched.
+    """
     out: list[dict] = []
     for cell in cells:
         if cell["cell_type"] != "code":
             out.append(cell)
             continue
-        src = "".join(cell["source"])
-        # Only transform top-level (column-0) asyncio.run — leaving
-        # asyncio.run inside function bodies untouched. Sync wrappers
-        # like `def train(...): return asyncio.run(train_async(...))`
-        # MUST keep their asyncio.run; converting to `await` inside a
-        # regular `def` produces SyntaxError.
-        # Match dotted function names too (km.train, foo.bar.baz).
-        src = re.sub(
-            r"(?m)^(\w[\w, ]*)\s*=\s*asyncio\.run\((\w+(?:\.\w+)*)\((.*?)\)\)",
-            r"\1 = await \2(\3)",
-            src,
-        )
-        src = re.sub(
-            r"(?m)^asyncio\.run\((\w+(?:\.\w+)*)\((.*?)\)\)",
-            r"await \1(\2)",
-            src,
-        )
-        # Keep `import asyncio` whenever asyncio is still referenced
-        # anywhere in the cell (e.g. asyncio.run inside a function body).
-        if "asyncio" not in src.replace("import asyncio", ""):
-            src = re.sub(r"import asyncio\n?", "", src)
-        out.append({**cell, "source": [l + "\n" for l in src.split("\n")]})
+        open_quote: str | None = None
+        lines: list[str] = []
+        for line in "".join(cell["source"]).split("\n"):
+            in_string = open_quote is not None
+            open_quote = _open_triple_quote(line, open_quote)
+            if not in_string:
+                # Match dotted function names too (km.train, foo.bar.baz).
+                line = re.sub(
+                    r"^(\w[\w, ]*)\s*=\s*asyncio\.run\((\w+(?:\.\w+)*)\((.*?)\)\)",
+                    r"\1 = await \2(\3)",
+                    line,
+                )
+                line = re.sub(
+                    r"^asyncio\.run\((\w+(?:\.\w+)*)\((.*?)\)\)",
+                    r"await \1(\2)",
+                    line,
+                )
+            lines.append(line)
+        out.append({**cell, "source": [l + "\n" for l in lines]})
+
+    # Drop `import asyncio` only when no cell still needs it.
+    code = "".join("".join(c["source"]) for c in out if c["cell_type"] == "code")
+    if "asyncio" not in code.replace("import asyncio", ""):
+        for cell in out:
+            if cell["cell_type"] == "code":
+                src = re.sub(r"(?m)^import asyncio\n?", "", "".join(cell["source"]))
+                cell["source"] = src.splitlines(keepends=True)
     return out
 
 

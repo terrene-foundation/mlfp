@@ -64,7 +64,7 @@
     <tr><td><code>ToolCallStart</code></td><td>A tool was called</td><td><code>call_id</code>, <code>name</code></td></tr>
     <tr><td><code>ToolCallEnd</code></td><td>A tool finished</td><td><code>call_id</code>, <code>name</code>, <code>result</code></td></tr>
     <tr><td><code>TurnComplete</code></td><td>The model finished responding</td><td><code>text</code>, <code>usage</code></td></tr>
-    <tr><td><code>BudgetExhausted</code></td><td>The budget was used up by earlier runs</td><td><code>budget_usd</code>, <code>consumed_usd</code></td></tr>
+    <tr><td><code>BudgetExhausted</code></td><td>The estimate hit the budget</td><td><code>budget_usd</code>, <code>consumed_usd</code></td></tr>
     <tr><td><code>ErrorEvent</code></td><td>An error occurred</td><td><code>error</code>, <code>details</code></td></tr>
   </table>
   <p><code>usage</code> is a dictionary with the keys <code>prompt_tokens</code>, <code>completion_tokens</code> and <code>total_tokens</code>.</p>
@@ -83,6 +83,10 @@
     <strong>The budget is not a hard limit:</strong> Delegate adds up the cost only after a run ends, so one run can spend more than <code>budget_usd</code>. The budget only stops the next run. To cap real spending, also set a limit in your provider account.
   </div>
 
+  <div class="warning">
+    <strong>Use a new Delegate for each task.</strong> When you reuse one, every run adds the tokens of all earlier runs again. The estimate becomes too high, and the Delegate may refuse a run too early.
+  </div>
+
   <h2>Key API</h2>
   <table>
     <tr><th>Method / Property</th><th>Parameters</th><th>Returns</th><th>Description</th></tr>
@@ -93,7 +97,7 @@
     <tr><td><code>delegate.model</code></td><td>&mdash;</td><td><code>str</code></td><td>The model name in use</td></tr>
     <tr><td><code>delegate.tool_registry</code></td><td>&mdash;</td><td><code>ToolRegistry</code></td><td>The tools the model can call</td></tr>
     <tr><td><code>delegate.budget_usd</code></td><td>&mdash;</td><td><code>float</code> or <code>None</code></td><td>The budget (<code>None</code> = unlimited)</td></tr>
-    <tr><td><code>delegate.consumed_usd</code></td><td>&mdash;</td><td><code>float</code></td><td>Estimated cost so far</td></tr>
+    <tr><td><code>delegate.consumed_usd</code></td><td>&mdash;</td><td><code>float</code></td><td>Estimated cost; too high after reuse</td></tr>
     <tr><td><code>delegate.budget_remaining</code></td><td>&mdash;</td><td><code>float</code> or <code>None</code></td><td>Budget left, never below zero</td></tr>
   </table>
 

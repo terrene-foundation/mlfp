@@ -106,9 +106,12 @@ DEBIT = (
     "UPDATE accounts SET balance_cents = balance_cents - ? "
     "WHERE id = ? AND currency = ? AND balance_cents >= ?"
 )
+# 9223372036854775807 is the largest whole number SQLite can store. Above it,
+# SQLite can switch to a float, which loses cents. So a credit that does not
+# fit must match no row.
 CREDIT = (
     "UPDATE accounts SET balance_cents = balance_cents + ? "
-    "WHERE id = ? AND currency = ?"
+    "WHERE id = ? AND currency = ? AND balance_cents <= 9223372036854775807 - ?"
 )
 
 
@@ -133,7 +136,7 @@ with manager.begin() as tx:
     assert tx.isolation_level == "READ COMMITTED", "Default isolation"
 
     change_one(tx, DEBIT, [20_000, "alice", "SGD", 20_000], "Debit failed")
-    change_one(tx, CREDIT, [20_000, "bob", "SGD"], "Credit failed")
+    change_one(tx, CREDIT, [20_000, "bob", "SGD", 20_000], "Credit failed")
 
 # The block ended normally, so both changes were saved
 assert tx.status == "committed"
@@ -166,7 +169,7 @@ def transfer(
         change_one(
             tx,
             CREDIT,
-            [amount_cents, target, currency],
+            [amount_cents, target, currency, amount_cents],
             "Cannot credit the recipient",
         )
 
@@ -194,6 +197,17 @@ assert_rejected("alice", "dana", 2_500, "Cannot credit the recipient")
 # Alice does not have this much money
 assert_rejected("alice", "bob", 999_900, "Cannot debit the sender")
 
+# A credit that does not fit is refused, and no cents are lost
+huge = 9_223_372_036_854_775_807
+try:
+    with manager.begin() as tx:
+        change_one(tx, CREDIT, [huge, "bob", "SGD", huge], "Too large")
+except ValueError as e:
+    assert str(e) == "Too large"
+else:
+    raise AssertionError("A balance that is too large was accepted")
+assert balance("bob") == 70_000
+
 # These are refused before a transaction starts
 for bad_amount in (0, -5_000, 25.5):
     assert_rejected(
@@ -214,7 +228,7 @@ print("Rolled back: no balance changed")
 with manager.begin(isolation_level="SERIALIZABLE") as tx:
     assert tx.isolation_level == "SERIALIZABLE"
     change_one(tx, DEBIT, [10_000, "bob", "SGD", 10_000], "Debit failed")
-    change_one(tx, CREDIT, [10_000, "alice", "SGD"], "Credit failed")
+    change_one(tx, CREDIT, [10_000, "alice", "SGD", 10_000], "Credit failed")
 
 assert tx.status == "committed"
 assert balance("alice") == 90_000
@@ -229,14 +243,14 @@ print("SERIALIZABLE transaction committed")
 # "OperationalError: database is locked".
 
 with manager.begin() as tx:
-    change_one(tx, CREDIT, [5_000, "alice", "SGD"], "Credit failed")
+    change_one(tx, CREDIT, [5_000, "alice", "SGD", 5_000], "Credit failed")
 
     tx.execute_raw("SAVEPOINT before_bonus")
     # A mistake: far too much money
-    change_one(tx, CREDIT, [100_000_000, "bob", "SGD"], "Credit failed")
+    change_one(tx, CREDIT, [100_000_000, "bob", "SGD", 100_000_000], "Credit failed")
     tx.execute_raw("ROLLBACK TO SAVEPOINT before_bonus")
 
-    change_one(tx, CREDIT, [2_500, "bob", "SGD"], "Credit failed")
+    change_one(tx, CREDIT, [2_500, "bob", "SGD", 2_500], "Credit failed")
 
 assert balance("alice") == 95_000, "Change before the savepoint is kept"
 assert balance("bob") == 62_500, "Only the correct bonus is saved"
@@ -247,9 +261,9 @@ print("Savepoint: the mistake was undone, the rest was committed")
 
 stats = db.transactions.get_stats()
 assert stats == {
-    "total_started": 6,
+    "total_started": 7,
     "total_committed": 3,
-    "total_rolled_back": 3,
+    "total_rolled_back": 4,
 }
 print(f"Stats: {stats}")
 
@@ -258,7 +272,7 @@ print(f"Stats: {stats}")
 # raises an error instead of quietly running outside a transaction.
 
 try:
-    tx.execute_raw(CREDIT, [100, "alice", "SGD"])
+    tx.execute_raw(CREDIT, [100, "alice", "SGD", 100])
     assert False, "Should have raised RuntimeError"
 except RuntimeError as e:
     assert "outside the transaction body" in str(e)

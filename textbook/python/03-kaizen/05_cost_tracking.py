@@ -93,6 +93,15 @@ assert math.isclose(delegate.budget_remaining, 1.0 - 0.0105)
 # token total of the whole session again, not only the new tokens. The
 # estimate is then higher than the real cost.
 
+reused = Delegate(
+    model=DEMO_MODEL,
+    adapter=ScriptedAdapter(prompt_tokens=1000, completion_tokens=500),
+    budget_usd=1.0,
+)
+for _ in range(2):
+    asyncio.run(collect(reused, "Same question"))
+assert math.isclose(reused.consumed_usd, 0.0315), "Two runs cost only $0.0210"
+
 # ── 3. BudgetExhausted event ────────────────────────────────────────
 # The budget is compared with the cost of the runs that have FINISHED.
 # So the run that crosses the limit still completes, and may cost more than

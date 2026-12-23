@@ -197,6 +197,9 @@ assert not isinstance(CreditModelTools(), AgentInfusionProtocol)
 # One run can call the model many times, so it can cost more than the
 # budget. The next run is then refused.
 #
+# Use a new Delegate for each task. When you reuse one, every run adds the
+# tokens of all earlier runs again, so the estimate becomes too high.
+#
 # So also set a small max_turns, and set a spending limit in your account
 # with the model provider.
 #

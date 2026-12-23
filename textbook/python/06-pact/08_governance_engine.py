@@ -232,7 +232,10 @@ assert secret_decision.step_failed == 2
 
 # ── 10. GovernanceVerdict properties ────────────────────────────────
 
-assert verdict.allowed is True  # auto_approved or flagged = True
+# allowed is True for "auto_approved" and also for "flagged". The engine stops
+# checking when it flags a cost, so the other limits may not be met. To decide,
+# compare the level with "auto_approved".
+assert verdict.allowed is True
 assert verdict.is_held is False
 assert verdict.is_blocked is False
 

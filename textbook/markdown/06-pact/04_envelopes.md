@@ -24,7 +24,13 @@ An operating envelope is a multi-dimensional boundary that constrains what a rol
 
 A manager cannot grant their subordinate more authority than they themselves have. This is monotonic tightening: each layer down the hierarchy should only narrow the envelope, never widen it. The aim is that nobody can gain extra authority through delegation.
 
-> **Known gap:** the SDK keeps this rule for numbers and for allowed actions. It does not keep it when a limit is left empty, because an empty limit is usually not checked at all. So check that every envelope has its limits before you rely on it (Steps 8 and 9).
+> **Known gaps:** in this version the SDK does not keep the rule by itself.
+>
+> - An empty limit is usually not checked at all.
+> - `validate_tightening()` does not compare the action limits per hour and per day.
+> - Two time windows that do not overlap can combine into a window that is wider than both.
+>
+> So Step 4 builds one small helper, `check_delegation()`. Use it on every child envelope, before you give the envelope to the engine.
 
 ### Three Envelope Layers
 
@@ -58,7 +64,7 @@ When two envelopes are intersected:
 | `TaskEnvelope`                                    | Ephemeral narrowing for a specific task          |
 | `intersect_envelopes(a, b)`                       | Combine two envelopes, field by field            |
 | `compute_effective_envelope(...)`                 | Three-layer intersection                         |
-| `RoleEnvelope.validate_tightening(parent, child)` | Compare the limits that both envelopes set       |
+| `RoleEnvelope.validate_tightening(parent, child)` | Compare most limits. Not enough alone (Step 4)   |
 | `MonotonicTighteningError`                        | Raised when child exceeds parent                 |
 
 ## Code Walkthrough
@@ -158,6 +164,73 @@ except MonotonicTighteningError:
 else:
     raise AssertionError("The wider envelope was accepted")
 ```
+
+`validate_tightening()` misses some cases, so add the missing checks around it. This helper is stricter than the SDK. It accepts only hours within one day, in one timezone:
+
+```python
+from kailash.trust.pact.config import TemporalConstraintConfig
+
+def check_delegation(parent, child):
+    """Raise an error unless the child stays inside its parent."""
+    RoleEnvelope.validate_tightening(parent_envelope=parent, child_envelope=child)
+
+    # validate_tightening() does not compare the two action limits
+    for name in ("max_actions_per_hour", "max_actions_per_day"):
+        most = getattr(parent.operational, name)
+        asked = getattr(child.operational, name)
+        if most is not None and (asked is None or asked > most):
+            raise ValueError(f"{name} must not be above {most}")
+
+    # An empty list means "no limit", so the child must not drop one
+    for part, name in [
+        ("data_access", "read_paths"),
+        ("data_access", "write_paths"),
+        ("communication", "allowed_channels"),
+    ]:
+        if getattr(getattr(parent, part), name) and not getattr(
+            getattr(child, part), name
+        ):
+            raise ValueError(f"The child has no {name}")
+
+    # Accept only working hours that start and end on the same day
+    for hours in (parent.temporal, child.temporal):
+        start, end = hours.active_hours_start, hours.active_hours_end
+        if (start or end) and not (start and end and start < end):
+            raise ValueError("Active hours need a start before their end")
+    if parent.temporal.timezone != child.temporal.timezone:
+        raise ValueError("Use the same timezone in both envelopes")
+
+
+def office(actions_per_hour, start, end):
+    """An envelope with an action limit and working hours."""
+    return ConstraintEnvelopeConfig(
+        id="env-office",
+        operational=OperationalConstraintConfig(
+            allowed_actions=["read"], max_actions_per_hour=actions_per_hour
+        ),
+        temporal=TemporalConstraintConfig(
+            active_hours_start=start, active_hours_end=end
+        ),
+    )
+
+
+check_delegation(cto_envelope, lead_envelope)
+check_delegation(office(10, "09:00", "17:00"), office(5, "10:00", "12:00"))
+
+for unsafe in (
+    office(20, "10:00", "12:00"),  # More actions than the parent
+    office(5, "18:00", "20:00"),  # Hours that do not overlap
+    office(5, "16:00", "10:00"),  # Hours that run past midnight
+):
+    try:
+        check_delegation(office(10, "09:00", "17:00"), unsafe)
+    except (MonotonicTighteningError, ValueError):
+        pass  # Expected: refused
+    else:
+        raise AssertionError("An unsafe envelope was accepted")
+```
+
+With several layers, check each child against the envelope directly above it. A task envelope is a child too: check it against the role's effective envelope.
 
 ### Step 5: Task Envelopes
 
@@ -297,41 +370,25 @@ for access in ("read", "write"):
     assert checked_level(stars, access, OWN_FILE) == "blocked"
 ```
 
-A limit can disappear in two ways: two envelopes name different folders, or a task envelope leaves out its paths. The engine reports no error, so the check must catch it:
+Two envelopes with different folders, or a child that leaves out its paths, would lose the limit without an error. Both helpers refuse this:
 
 ```python
-# Two different folders have no text in common, so the result is empty
-no_overlap = intersect_envelopes(
-    path_envelope(["/engineering"]), path_envelope(["/engineering/backend"])
-)
-assert no_overlap.data_access.read_paths == []
-assert no_overlap.data_access.write_paths == []
-
-# This task envelope forgot its paths
-plain.set_task_envelope(
-    TaskEnvelope(
-        id="te-no-paths",
-        task_id="task-no-paths",
-        parent_envelope_id="re-paths",
-        envelope=ConstraintEnvelopeConfig(
-            id="env-no-paths",
-            operational=OperationalConstraintConfig(allowed_actions=["read", "write"]),
-        ),
-        expires_at=datetime.now(UTC) + timedelta(hours=1),
-    )
-)
-
-# Our check refuses both, so no file is opened by mistake
-for bad_engine, task_id in [
-    (engine_with(no_overlap), None),
-    (plain, "task-no-paths"),
-]:
+# A child with no paths, or with a different path text, is refused
+for paths in ([], ["/engineering/backend"]):
     try:
-        checked_level(bad_engine, "read", OWN_FILE, task_id=task_id)
-    except ValueError as e:
-        assert "no path limit" in str(e)
+        check_delegation(path_envelope(["/engineering"]), path_envelope(paths))
+    except (MonotonicTighteningError, ValueError):
+        pass  # Expected: refused
     else:
-        raise AssertionError("An envelope without a path limit was accepted")
+        raise AssertionError("An envelope that loses its paths was accepted")
+
+# checked_level() also refuses an envelope without paths
+try:
+    checked_level(engine_with(path_envelope([])), "read", OWN_FILE)
+except ValueError as e:
+    assert "no path limit" in str(e)
+else:
+    raise AssertionError("An envelope without a path limit was accepted")
 ```
 
 ### Step 9: Know What an Empty Field Means
@@ -354,10 +411,10 @@ The engine also checks only the facts that you pass to it. It cannot check a cos
 
 So check two things before you ask: the envelope has every limit, and the request has every fact.
 
+> **Go ahead only when the level is `auto_approved`.** The engine stops at the first limit that needs attention. So `flagged` and `held` do not mean that the other limits were checked. Note that `verdict.allowed` is also `True` for `flagged`, so it is not enough.
+
 ```python
-from kailash.trust.pact.config import (
-    CommunicationConstraintConfig, TemporalConstraintConfig,
-)
+from kailash.trust.pact.config import CommunicationConstraintConfig
 
 # Every limit is set here
 LIMITS = {
@@ -371,7 +428,10 @@ LIMITS = {
 
 
 def ask(context: dict, **changes) -> str:
-    """Check the envelope and the request first. Then ask to "send"."""
+    """Check the envelope and the request first. Then ask to "send".
+
+    Go ahead only when the answer is "auto_approved".
+    """
     envelope = ConstraintEnvelopeConfig(id="env-send", **{**LIMITS, **changes})
     channels = envelope.communication and envelope.communication.allowed_channels
     hours = envelope.temporal
@@ -379,8 +439,10 @@ def ask(context: dict, **changes) -> str:
         raise ValueError("Set a spending limit first")
     if not channels:
         raise ValueError("List the allowed channels first")
-    if not (hours and hours.active_hours_start and hours.active_hours_end):
-        raise ValueError("Set both the start and the end of the active hours first")
+    start = hours.active_hours_start if hours else None
+    end = hours.active_hours_end if hours else None
+    if not (start and end and start < end):
+        raise ValueError("Active hours need a start before their end")
     for fact in ("channel", "is_external", "cost"):
         if context.get(fact) is None:
             raise ValueError(f"The request must say its {fact}")
@@ -397,21 +459,27 @@ assert ask({**chat, "cost": 500.0}) == "blocked"
 no_actions = OperationalConstraintConfig(allowed_actions=[])
 assert ask(chat, operational=no_actions) == "blocked"
 
-now = datetime.now(UTC)
-start = (now + timedelta(hours=2)).strftime("%H:%M")
-end = (now + timedelta(hours=3)).strftime("%H:%M")
-later = TemporalConstraintConfig(active_hours_start=start, active_hours_end=end)
-assert ask(chat, temporal=later) == "blocked"
+# One minute at the other end of the day, so it is never the time now
+morning = datetime.now(UTC).hour < 12
+closed = TemporalConstraintConfig(
+    active_hours_start="23:58" if morning else "00:00",
+    active_hours_end="23:59" if morning else "00:01",
+)
+assert ask(chat, temporal=closed) == "blocked"
 
 # External messages need a person's approval by default. "held" means the
 # action waits for that approval.
 assert ask({**chat, "is_external": True}) == "held"
 
+# A cost near the limit is "flagged". The engine stops checking there, so
+# this answer does not say that the other limits are met. Do not go ahead.
+assert ask({**chat, "cost": 90.0}) == "flagged"
+
 # Our check refuses an envelope with an empty limit
 for empty in (
     {"financial": None},
     {"communication": CommunicationConstraintConfig(allowed_channels=[])},
-    {"temporal": TemporalConstraintConfig(active_hours_start=start)},
+    {"temporal": TemporalConstraintConfig(active_hours_start="09:00")},
 ):
     try:
         ask(chat, **empty)
@@ -435,7 +503,7 @@ Write a check like this for every kind of action in your own system. Include eac
 
 ## Common Mistakes
 
-1. **Widening instead of tightening** -- Attempting to give a subordinate more permissive limits than the supervisor. Validate with `RoleEnvelope.validate_tightening()`, and also check that no limit is empty.
+1. **Widening instead of tightening** -- Attempting to give a subordinate more permissive limits than the supervisor. Check every child with a helper such as `check_delegation()`.
 
 2. **Forgetting task expiry** -- Task envelopes expire silently. After expiry, the effective envelope reverts to the standing RoleEnvelope.
 
@@ -456,9 +524,10 @@ Write a check like this for every kind of action in your own system. Include eac
 ## Key Takeaways
 
 - Operating envelopes constrain what a role can do across financial, operational, and data dimensions
-- Monotonic tightening is the rule for delegation. The SDK does not enforce it for empty limits, so check them yourself
+- Monotonic tightening is the rule for delegation. The SDK does not enforce it fully, so check each child envelope yourself
 - Intersection takes the minimum of numbers and the common entries of lists. An empty path list then means no limit
 - Task envelopes provide ephemeral narrowing that expires automatically
+- Go ahead only on `auto_approved`. A `flagged` answer does not mean that every limit was checked
 - NaN and Inf are explicitly rejected as security invariants
 - An empty path list means no path limit, so repeat the paths in every envelope
 - Only an empty `allowed_actions` list means "nothing allowed"

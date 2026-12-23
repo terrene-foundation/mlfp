@@ -146,8 +146,12 @@ except AttributeError:
 
 # ── 5. Monotonic tightening validation ───────────────────────────────
 # Child envelopes should allow no more than parent envelopes. This call
-# compares the limits that both envelopes set. It is not enough alone: an
-# empty limit is usually not checked at all (sections 13 and 14).
+# compares most of their limits. It is not enough alone:
+#   - an empty limit is usually not checked at all
+#   - the action limits per hour and per day are not compared
+#   - two time windows that do not overlap can combine into a window that is
+#     wider than both
+# check_delegation() below adds these checks.
 
 # This should pass — lead_envelope is tighter than cto_envelope
 RoleEnvelope.validate_tightening(
@@ -174,6 +178,72 @@ try:
     assert False, "Should raise MonotonicTighteningError"
 except MonotonicTighteningError:
     pass  # Expected: child max_spend exceeds parent
+
+# This helper is stricter than the SDK: it accepts only hours within one day,
+# in one timezone. Use it on every child, before the engine gets the envelope.
+# With several layers, check each child against the envelope directly above it.
+
+
+def check_delegation(
+    parent: ConstraintEnvelopeConfig, child: ConstraintEnvelopeConfig
+) -> None:
+    """Raise an error unless the child stays inside its parent."""
+    RoleEnvelope.validate_tightening(parent_envelope=parent, child_envelope=child)
+
+    # validate_tightening() does not compare the two action limits
+    for name in ("max_actions_per_hour", "max_actions_per_day"):
+        most = getattr(parent.operational, name)
+        asked = getattr(child.operational, name)
+        if most is not None and (asked is None or asked > most):
+            raise ValueError(f"{name} must not be above {most}")
+
+    # An empty list means "no limit", so the child must not drop one
+    for part, name in [
+        ("data_access", "read_paths"),
+        ("data_access", "write_paths"),
+        ("communication", "allowed_channels"),
+    ]:
+        if getattr(getattr(parent, part), name) and not getattr(
+            getattr(child, part), name
+        ):
+            raise ValueError(f"The child has no {name}")
+
+    # Accept only working hours that start and end on the same day
+    for hours in (parent.temporal, child.temporal):
+        start, end = hours.active_hours_start, hours.active_hours_end
+        if (start or end) and not (start and end and start < end):
+            raise ValueError("Active hours need a start before their end")
+    if parent.temporal.timezone != child.temporal.timezone:
+        raise ValueError("Use the same timezone in both envelopes")
+
+
+def office(actions_per_hour: int, start: str, end: str) -> ConstraintEnvelopeConfig:
+    """An envelope with an action limit and working hours."""
+    return ConstraintEnvelopeConfig(
+        id="env-office",
+        operational=OperationalConstraintConfig(
+            allowed_actions=["read"], max_actions_per_hour=actions_per_hour
+        ),
+        temporal=TemporalConstraintConfig(
+            active_hours_start=start, active_hours_end=end
+        ),
+    )
+
+
+check_delegation(cto_envelope, lead_envelope)
+check_delegation(office(10, "09:00", "17:00"), office(5, "10:00", "12:00"))
+
+for unsafe in (
+    office(20, "10:00", "12:00"),  # More actions than the parent
+    office(5, "18:00", "20:00"),  # Hours that do not overlap
+    office(5, "16:00", "10:00"),  # Hours that run past midnight
+):
+    try:
+        check_delegation(office(10, "09:00", "17:00"), unsafe)
+    except (MonotonicTighteningError, ValueError):
+        pass  # Expected: refused
+    else:
+        raise AssertionError("An unsafe envelope was accepted")
 
 # ── 6. TaskEnvelope — ephemeral narrowing for a task ─────────────────
 
@@ -426,38 +496,22 @@ for access in ("read", "write"):
     # With "**" the role cannot even reach its own files.
     assert checked_level(stars, access, OWN_FILE) == "blocked"
 
-# Two different folders have no text in common, so the result is empty
-no_overlap = intersect_envelopes(
-    path_envelope(["/engineering"]), path_envelope(["/engineering/backend"])
-)
-assert no_overlap.data_access.read_paths == []
-assert no_overlap.data_access.write_paths == []
-
-# This task envelope forgot its paths
-plain.set_task_envelope(
-    TaskEnvelope(
-        id="te-no-paths",
-        task_id="task-no-paths",
-        parent_envelope_id="re-paths",
-        envelope=ConstraintEnvelopeConfig(
-            id="env-no-paths",
-            operational=OperationalConstraintConfig(allowed_actions=["read", "write"]),
-        ),
-        expires_at=datetime.now(UTC) + timedelta(hours=1),
-    )
-)
-
-# Our check refuses both, so no file is opened by mistake
-for bad_engine, task_id in [
-    (engine_with(no_overlap), None),
-    (plain, "task-no-paths"),
-]:
+# A child with no paths, or with a different path text, is refused
+for paths in ([], ["/engineering/backend"]):
     try:
-        checked_level(bad_engine, "read", OWN_FILE, task_id=task_id)
-    except ValueError as e:
-        assert "no path limit" in str(e)
+        check_delegation(path_envelope(["/engineering"]), path_envelope(paths))
+    except (MonotonicTighteningError, ValueError):
+        pass  # Expected: refused
     else:
-        raise AssertionError("An envelope without a path limit was accepted")
+        raise AssertionError("An envelope that loses its paths was accepted")
+
+# checked_level() also refuses an envelope without paths
+try:
+    checked_level(engine_with(path_envelope([])), "read", OWN_FILE)
+except ValueError as e:
+    assert "no path limit" in str(e)
+else:
+    raise AssertionError("An envelope without a path limit was accepted")
 
 # To avoid the problem, repeat the same paths in every envelope.
 
@@ -469,6 +523,10 @@ for bad_engine, task_id in [
 #
 # So check two things before you ask: the envelope has every limit, and the
 # request has every fact.
+#
+# Go ahead only when the level is "auto_approved". The engine stops at the
+# first limit that needs attention, so "flagged" and "held" do not mean that
+# the other limits were checked. verdict.allowed is also True for "flagged".
 
 # Every limit is set here
 LIMITS = {
@@ -482,7 +540,10 @@ LIMITS = {
 
 
 def ask(context: dict, **changes) -> str:
-    """Check the envelope and the request first. Then ask to "send"."""
+    """Check the envelope and the request first. Then ask to "send".
+
+    Go ahead only when the answer is "auto_approved".
+    """
     envelope = ConstraintEnvelopeConfig(id="env-send", **{**LIMITS, **changes})
     channels = envelope.communication and envelope.communication.allowed_channels
     hours = envelope.temporal
@@ -490,8 +551,10 @@ def ask(context: dict, **changes) -> str:
         raise ValueError("Set a spending limit first")
     if not channels:
         raise ValueError("List the allowed channels first")
-    if not (hours and hours.active_hours_start and hours.active_hours_end):
-        raise ValueError("Set both the start and the end of the active hours first")
+    start = hours.active_hours_start if hours else None
+    end = hours.active_hours_end if hours else None
+    if not (start and end and start < end):
+        raise ValueError("Active hours need a start before their end")
     for fact in ("channel", "is_external", "cost"):
         if context.get(fact) is None:
             raise ValueError(f"The request must say its {fact}")
@@ -508,21 +571,27 @@ assert ask({**chat, "cost": 500.0}) == "blocked"
 no_actions = OperationalConstraintConfig(allowed_actions=[])
 assert ask(chat, operational=no_actions) == "blocked"
 
-now = datetime.now(UTC)
-start = (now + timedelta(hours=2)).strftime("%H:%M")
-end = (now + timedelta(hours=3)).strftime("%H:%M")
-later = TemporalConstraintConfig(active_hours_start=start, active_hours_end=end)
-assert ask(chat, temporal=later) == "blocked"
+# One minute at the other end of the day, so it is never the time now
+morning = datetime.now(UTC).hour < 12
+closed = TemporalConstraintConfig(
+    active_hours_start="23:58" if morning else "00:00",
+    active_hours_end="23:59" if morning else "00:01",
+)
+assert ask(chat, temporal=closed) == "blocked"
 
 # External messages need a person's approval by default. "held" means the
 # action waits for that approval.
 assert ask({**chat, "is_external": True}) == "held"
 
+# A cost near the limit is "flagged". The engine stops checking there, so
+# this answer does not say that the other limits are met. Do not go ahead.
+assert ask({**chat, "cost": 90.0}) == "flagged"
+
 # Our check refuses an envelope with an empty limit
 for empty in (
     {"financial": None},
     {"communication": CommunicationConstraintConfig(allowed_channels=[])},
-    {"temporal": TemporalConstraintConfig(active_hours_start=start)},
+    {"temporal": TemporalConstraintConfig(active_hours_start="09:00")},
 ):
     try:
         ask(chat, **empty)

@@ -43,7 +43,7 @@ Delegate uses three layers of configuration. Start with the first and add more o
 | `ToolCallStart`   | A tool was called              | `call_id`, `name`            |
 | `ToolCallEnd`     | A tool finished                | `call_id`, `name`, `result`  |
 | `TurnComplete`    | The model finished responding  | `text`, `usage`              |
-| `BudgetExhausted` | Earlier runs used the budget   | `budget_usd`, `consumed_usd` |
+| `BudgetExhausted` | The estimate hit the budget    | `budget_usd`, `consumed_usd` |
 | `ErrorEvent`      | An error occurred              | `error`, `details`           |
 
 `usage` is a dictionary with the keys `prompt_tokens`, `completion_tokens` and `total_tokens`.
@@ -62,6 +62,8 @@ These are rough figures for budgets, not billing data. Chapter 4 has the full ta
 
 > **The budget is not a hard limit:** Delegate adds up the cost only after a run ends, so one run can spend more than `budget_usd`. The budget only stops the next run. To cap real spending, also set a limit in your provider account.
 
+> **Use a new Delegate for each task.** When you reuse one, every run adds the tokens of all earlier runs again. The estimate becomes too high, and the Delegate may refuse a run too early.
+
 ## Key API
 
 | Method / Property                                                       | Parameters    | Returns                         | Description                                 |
@@ -73,7 +75,7 @@ These are rough figures for budgets, not billing data. Chapter 4 has the full ta
 | `delegate.model`                                                        | --            | `str`                           | The model name in use                       |
 | `delegate.tool_registry`                                                | --            | `ToolRegistry`                  | The tools the model can call                |
 | `delegate.budget_usd`                                                   | --            | `float` or `None`               | The budget (`None` = unlimited)             |
-| `delegate.consumed_usd`                                                 | --            | `float`                         | Estimated cost so far                       |
+| `delegate.consumed_usd`                                                 | --            | `float`                         | Estimated cost; too high after reuse        |
 | `delegate.budget_remaining`                                             | --            | `float` or `None`               | Budget left, never below zero               |
 
 ## Code Walkthrough

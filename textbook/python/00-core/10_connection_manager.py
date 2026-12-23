@@ -134,7 +134,8 @@ async def test_transactions():
     conn = ConnectionManager("sqlite:///:memory:")
     await conn.initialize()
 
-    # Store money in whole cents, as an integer. Decimal numbers are not exact.
+    # Store money in whole cents, as an integer. A float cannot store most
+    # amounts of money exactly.
     # Here every account is in Singapore dollars. If yours are not, check that
     # both accounts use the same currency before you move money.
     await conn.execute(
@@ -144,7 +145,9 @@ async def test_transactions():
     await conn.execute("INSERT INTO accounts (id, sgd_cents) VALUES (?, ?)", 2, 5_000)
 
     # Successful transaction: transfer 25 dollars from account 1 to account 2.
-    # The first UPDATE matches only if account 1 has enough money.
+    # The first UPDATE matches only if account 1 has enough money. The second
+    # matches only if the new balance fits: SQLite can turn a whole number above
+    # 9223372036854775807 into a float, which loses cents.
     async with conn.transaction() as tx:
         debit = await tx.execute(
             "UPDATE accounts SET sgd_cents = sgd_cents - ? "
@@ -154,7 +157,11 @@ async def test_transactions():
             2_500,
         )
         credit = await tx.execute(
-            "UPDATE accounts SET sgd_cents = sgd_cents + ? WHERE id = ?", 2_500, 2
+            "UPDATE accounts SET sgd_cents = sgd_cents + ? "
+            "WHERE id = ? AND sgd_cents <= 9223372036854775807 - ?",
+            2_500,
+            2,
+            2_500,
         )
         # An UPDATE that matches no row is not an error. Check that each one
         # changed exactly one row, or money could vanish when an id is wrong.

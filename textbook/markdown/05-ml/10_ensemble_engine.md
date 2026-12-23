@@ -19,7 +19,7 @@ This chapter covers:
 
 | Requirement    | Details                  |
 | -------------- | ------------------------ |
-| Python         | 3.10+                    |
+| Python         | 3.11+                    |
 | kailash-ml     | `pip install kailash-ml` |
 | sklearn        | For base model training  |
 | Prior chapters | 1-9                      |
@@ -48,11 +48,17 @@ Stacking uses a two-level architecture:
 1. **Base models** generate cross-validated predictions on the training set.
 2. **Meta-model** (e.g., LogisticRegression) learns to combine base predictions optimally.
 
-The meta-model class must be from the allowlist (sklearn prefix).
+The engine loads the meta-model by name, so only trusted libraries are allowed: sklearn, LightGBM, XGBoost, CatBoost, PyTorch, Lightning, and kailash-ml.
 
 ### Task Auto-Detection
 
-EnsembleEngine examines the target column. If it has few unique integer values, the task is classification. If it has many unique continuous values, the task is regression. This determines which metrics are computed.
+EnsembleEngine counts the different values in the target column. With 20 or fewer, the task is classification. With more than 20, it is regression. This determines which metrics are computed. A numeric target with only a few different values, such as a 1-to-5 rating, is therefore treated as classification.
+
+### Fitted Models Are Fitted Again
+
+`blend()` and `stack()` need models that are already fitted, because they score each one. They then fit fresh copies on their own training split to build the ensemble.
+
+Read `component_contributions` with care. It scores the models exactly as you passed them in. If you fitted them on every row, they have already seen the test rows, so their scores look too good. The scores in `metrics` are fair, because each engine method fits the ensemble on its own training split.
 
 ## Key API Reference
 
@@ -78,7 +84,6 @@ EnsembleEngine examines the target column. If it has few unique integer values, 
 
 ```python
 import polars as pl
-import numpy as np
 from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.tree import DecisionTreeClassifier
@@ -96,7 +101,7 @@ dt = DecisionTreeClassifier(random_state=42).fit(X, y)
 ### Step 2: Blend (Soft Voting)
 
 ```python
-from kailash_ml.engines.ensemble import EnsembleEngine
+from kailash_ml import EnsembleEngine
 
 engine = EnsembleEngine()
 blend_result = engine.blend(
@@ -171,18 +176,19 @@ reg_blend = engine.blend(
     target="price", method="soft",
     test_size=0.2, seed=42,
 )
-# Regression metrics: r2, rmse, mae
+assert set(reg_blend.metrics) == {"mse", "rmse", "mae", "r2"}
 ```
 
 ## Common Mistakes
 
-| Mistake                          | What Happens     | Fix                                 |
-| -------------------------------- | ---------------- | ----------------------------------- |
-| Empty model list for blend/stack | `ValueError`     | Provide at least one model          |
-| Invalid blend method             | `ValueError`     | Use `"soft"` or `"hard"`            |
-| Weight length mismatch           | `ValueError`     | Match weights count to models count |
-| Non-allowlisted meta_model_class | `ValueError`     | Use sklearn-prefixed classes        |
-| Passing unfitted models          | `AttributeError` | Call `.fit()` before ensembling     |
+| Mistake                                              | What Happens     | Fix                                                  |
+| ---------------------------------------------------- | ---------------- | ---------------------------------------------------- |
+| Empty model list for blend/stack                     | `ValueError`     | Provide at least one model                           |
+| Invalid blend method                                 | `ValueError`     | Use `"soft"` or `"hard"`                             |
+| Weight length mismatch                               | `ValueError`     | Match weights count to models count                  |
+| Non-allowlisted meta_model_class                     | `ValueError`     | Use a class from an allowed library, such as sklearn |
+| Passing unfitted models to blend/stack               | `NotFittedError` | Call `.fit()` before ensembling                      |
+| Soft voting with a model that has no `predict_proba` | `ValueError`     | Use `method="hard"`                                  |
 
 ## Exercises
 
@@ -198,8 +204,8 @@ reg_blend = engine.blend(
 - Soft voting averages probabilities; hard voting takes majority vote.
 - Stacking learns optimal model combination via a meta-learner.
 - Bagging reduces variance; boosting reduces bias.
-- Task type (classification vs regression) is auto-detected from the target.
-- Component contributions show per-model performance within the ensemble.
+- Task type is auto-detected: more than 20 different target values means regression.
+- Component contributions score the models you passed in, not the refitted copies inside the ensemble.
 
 ## Next Chapter
 

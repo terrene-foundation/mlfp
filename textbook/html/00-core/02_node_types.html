@@ -25,7 +25,7 @@
 </head>
 <body>
   <header>
-    <p><a href="../index.html">Kailash SDK Textbook</a> / <a href="index.html">00-core</a></p>
+    <p><a href="../index.html">Kailash SDK Textbook</a> / <a href="../index.html">00-core</a></p>
   </header>
 
   <h1>Chapter 2: Built-in Node Types</h1>
@@ -42,86 +42,176 @@
   <h2>Concepts</h2>
 
   <h3>NodeRegistry</h3>
-  <p>The <code>NodeRegistry</code> is a global dictionary that maps string names to <code>Node</code> classes. When you call <code>add_node("PythonCodeNode", ...)</code>, the builder looks up <code>"PythonCodeNode"</code> in the registry. Built-in nodes are registered automatically at import time via the <code>@register_node</code> decorator.</p>
-  <div class="callout"><strong>Import path:</strong> <code>from kailash.nodes.base import NodeRegistry</code></div>
+  <p>The <code>NodeRegistry</code> is a global dictionary that maps string names to <code>Node</code> classes. When you call <code>add_node("PythonCodeNode", ...)</code>, the builder looks up <code>"PythonCodeNode"</code> in the registry. Built-in nodes are registered automatically at import time via the <code>@register_node()</code> decorator.</p>
+  <div class="callout"><strong>Import path:</strong> <code>from kailash.nodes import NodeRegistry</code></div>
 
   <h3>NodeMetadata</h3>
   <p>Every node class carries metadata: a human-readable name, description, version, and tags for categorization. This metadata powers tooling such as visual editors and documentation generators.</p>
 
   <h3>NodeParameter</h3>
-  <p><code>NodeParameter</code> describes a single input or output &mdash; its name, type, whether it is required, a description, and an optional default value. The collection of parameters defines the node's data contract.</p>
+  <p><code>NodeParameter</code> describes a single input or output &mdash; its name, type, whether it is required, a description, and an optional default value. The collection of parameters defines the node's data contract. The type is a real Python type such as <code>str</code> or <code>list</code>, because the SDK uses it to check values when the node runs.</p>
+
+  <h3>The Memory Limit</h3>
+  <p><code>PythonCodeNode</code> limits memory to 512 MB by default. On Linux the limit covers the whole Python program, and the data libraries the SDK loads already reserve more than that, so a small workflow can stop with a <code>MemoryError</code>. Raise the limit once with <code>set_security_config(SecurityConfig(memory_limit=...))</code> before you run a workflow.</p>
 
   <h3>Key API</h3>
   <table>
-    <thead><tr><th>Method / Class</th><th>Parameters</th><th>Returns</th><th>Description</th></tr></thead>
+    <thead>
+      <tr><th>Method / Class</th><th>Parameters</th><th>Returns</th><th>Description</th></tr>
+    </thead>
     <tbody>
-      <tr><td><code>NodeRegistry.list()</code></td><td>&mdash;</td><td><code>list</code> or <code>dict</code></td><td>All registered node names</td></tr>
-      <tr><td><code>NodeRegistry.get()</code></td><td><code>name: str</code></td><td><code>Node class</code> or <code>None</code></td><td>Look up a node class by name</td></tr>
-      <tr><td><code>NodeMetadata()</code></td><td><code>name</code>, <code>description</code>, <code>version</code>, <code>tags</code></td><td><code>NodeMetadata</code></td><td>Node metadata descriptor</td></tr>
-      <tr><td><code>NodeParameter()</code></td><td><code>name</code>, <code>type</code>, <code>description</code>, <code>required</code>, <code>default</code></td><td><code>NodeParameter</code></td><td>Input/output parameter descriptor</td></tr>
+      <tr><td><code>NodeRegistry.list_nodes()</code></td><td>&mdash;</td><td><code>dict</code></td><td>All registered nodes: name to class</td></tr>
+      <tr><td><code>NodeRegistry.get()</code></td><td><code>node_name: str</code></td><td><code>Node</code> class</td><td>Look up a node class by name. Raises <code>NodeConfigurationError</code> if the name is unknown</td></tr>
+      <tr><td><code>NodeRegistry.register()</code></td><td><code>node_class: type</code>, <code>alias: str = None</code></td><td><code>None</code></td><td>Register a node class, under its own name or an alias</td></tr>
+      <tr><td><code>NodeMetadata()</code></td><td><code>name: str</code>, <code>description: str</code>, <code>version: str</code>, <code>tags: set</code></td><td><code>NodeMetadata</code></td><td>Node metadata descriptor</td></tr>
+      <tr><td><code>NodeParameter()</code></td><td><code>name: str</code>, <code>type: type</code>, <code>description: str</code>, <code>required: bool</code>, <code>default</code></td><td><code>NodeParameter</code></td><td>Input/output parameter descriptor</td></tr>
+      <tr><td><code>set_security_config()</code></td><td><code>config: SecurityConfig</code></td><td><code>None</code></td><td>Set limits, such as <code>memory_limit</code>, for code nodes</td></tr>
     </tbody>
   </table>
 
   <h2>Code Walkthrough</h2>
-  <pre><code class="language-python">from kailash.nodes.base import Node, NodeMetadata, NodeParameter, NodeRegistry
+  <pre><code class="language-python">from __future__ import annotations
 
-# 1. Discover available nodes
-registered_names = NodeRegistry.list()
-print(f"Registered node types: {len(registered_names)}")
+from kailash import LocalRuntime, Node, NodeMetadata, NodeParameter, WorkflowBuilder
+from kailash.nodes import NodeRegistry
+from kailash.sdk_exceptions import NodeConfigurationError
+from kailash.security import SecurityConfig, set_security_config
 
-# PythonCodeNode is always available
+# ── Setup: memory limit ─────────────────────────────────────────────
+# PythonCodeNode limits memory to 512 MB by default. On Linux the limit
+# covers the whole Python program, and the data libraries the SDK loads
+# already reserve more than that. Without a higher limit, a small workflow
+# can stop with a MemoryError. Set it once, before you run a workflow.
+
+set_security_config(SecurityConfig(memory_limit=64 * 1024**3))  # 64 GB
+
+# ── 1. NodeRegistry: discover available nodes ───────────────────────
+# The registry is populated by @register_node decorators at import time.
+# It maps string names → Node classes. list_nodes() returns a copy of that map.
+
+registered_nodes = NodeRegistry.list_nodes()
+assert isinstance(registered_nodes, dict), "list_nodes() returns name → class"
+assert "PythonCodeNode" in registered_nodes
+print(f"Registered node types: {len(registered_nodes)}")
+
+# PythonCodeNode is always available (built-in)
 python_code_cls = NodeRegistry.get("PythonCodeNode")
-assert python_code_cls is not None
-assert issubclass(python_code_cls, Node)
+assert python_code_cls is registered_nodes["PythonCodeNode"]
+assert issubclass(python_code_cls, Node), "Registered class extends Node"
 
-# 2. NodeMetadata
-metadata = NodeMetadata(
-    name="ExampleNode", description="A test node", version="1.0.0"
-)
+# An unknown name raises an error that lists the names you can use
+try:
+    NodeRegistry.get("PythonCodNode")  # misspelled
+    assert False, "Should have raised NodeConfigurationError"
+except NodeConfigurationError as e:
+    assert "not found in registry" in str(e)
+
+# ── 2. NodeMetadata: inspect node information ───────────────────────
+# Every Node class has metadata (name, description, version, tags).
+
+metadata = NodeMetadata(name="ExampleNode", description="A test node", version="1.0.0")
 assert metadata.name == "ExampleNode"
-assert isinstance(metadata.tags, set)  # Defaults to empty set
+assert metadata.version == "1.0.0"
+assert isinstance(metadata.tags, set), "Tags default to empty set"
 
-# 3. NodeParameter
+# ── 3. NodeParameter: define inputs and outputs ─────────────────────
+# Parameters describe what data flows into and out of a node.
+# "type" is a real Python type (str, int, list...), not the word in quotes.
+# The SDK uses it to check values when the node runs.
+
 param = NodeParameter(
-    name="input_data", type="str",
-    description="The input string to process", required=True,
+    name="input_data",
+    type=str,
+    description="The input string to process",
+    required=True,
 )
-optional_param = NodeParameter(
-    name="separator", type="str",
-    description="Optional separator", required=False, default=",",
-)
+assert param.name == "input_data"
+assert param.type is str
+assert param.required is True
 
-# 4. Using PythonCodeNode in a workflow
-from kailash import WorkflowBuilder, LocalRuntime
+optional_param = NodeParameter(
+    name="separator",
+    type=str,
+    description="Optional separator",
+    required=False,
+    default=",",
+)
+assert optional_param.required is False
+assert optional_param.default == ","
+
+# ── 4. Using PythonCodeNode in a workflow ───────────────────────────
+# PythonCodeNode executes Python code strings in a sandboxed environment.
+# Config keys: "code" (str), "inputs" (dict), "output_type" (str)
 
 builder = WorkflowBuilder()
-builder.add_node("PythonCodeNode", "make_list",
-    {"code": "output = [1, 2, 3, 4, 5]", "output_type": "list"})
-builder.add_node("PythonCodeNode", "sum_it",
-    {"code": "output = sum(numbers)", "inputs": {"numbers": "list"},
-     "output_type": "int"})
+
+# A node that generates a list
+builder.add_node(
+    "PythonCodeNode",
+    "make_list",
+    {
+        "code": "output = [1, 2, 3, 4, 5]",
+        "output_type": "list",
+    },
+)
+
+# A node that sums the list
+builder.add_node(
+    "PythonCodeNode",
+    "sum_it",
+    {
+        "code": "output = sum(numbers)",
+        "inputs": {"numbers": "list"},
+        "output_type": "int",
+    },
+)
+
 builder.connect("make_list", "sum_it", mapping={"output": "numbers"})
 
 workflow = builder.build(name="node-types-demo")
-runtime = LocalRuntime()
-results, run_id = runtime.execute(workflow)
-runtime.close()
+assert len(workflow.nodes) == 2
 
-print(f"Sum result: {results.get('sum_it', {})}")</code></pre>
+# Execute and verify
+with LocalRuntime() as runtime:
+    results, run_id = runtime.execute(workflow)
+
+assert run_id is not None, "execute() returns a run_id"
+assert isinstance(results, dict), "Results are a dict keyed by node_id"
+
+# Results are nested: {node_id: {output_name: value}}
+# The code set a variable called "output", so that is the output name.
+sum_result = results["sum_it"]["output"]
+assert sum_result == 15, "1 + 2 + 3 + 4 + 5"
+print(f"Sum result: {sum_result}")
+
+print("PASS: 00-core/02_node_types")</code></pre>
+
+  <h3>Step-by-Step Explanation</h3>
+  <ol>
+    <li><strong>Memory limit</strong>: <code>set_security_config()</code> raises the memory limit before any workflow runs.</li>
+    <li><strong>NodeRegistry.list_nodes()</strong>: Returns a dict of every node type registered so far. The number depends on which modules have been imported, because Kailash loads node modules only when they are needed.</li>
+    <li><strong>NodeRegistry.get()</strong>: Returns the class for a node type name. The class is always a subclass of <code>Node</code>. An unknown name raises <code>NodeConfigurationError</code>, and the message lists the names you can use.</li>
+    <li><strong>NodeMetadata</strong>: Describes a node for people and tools. The <code>tags</code> field defaults to an empty set and is useful for grouping nodes (for example <code>"transform"</code>, <code>"ai"</code>, <code>"data"</code>).</li>
+    <li><strong>NodeParameter</strong>: Defines a single port on a node. <code>required=True</code> means the workflow must provide this input, through a connection, the node's config or a parameter override. <code>default</code> is the value used when an optional input is not given.</li>
+    <li><strong>Workflow execution</strong>: The two-node workflow generates the list <code>[1, 2, 3, 4, 5]</code> and passes it to a node that sums it. The answer, 15, is in <code>results["sum_it"]["output"]</code>. The <code>with</code> block closes the runtime for you.</li>
+  </ol>
 
   <h2>Common Mistakes</h2>
   <table>
-    <thead><tr><th>Mistake</th><th>Correct Pattern</th><th>Why</th></tr></thead>
+    <thead>
+      <tr><th>Mistake</th><th>Correct Pattern</th><th>Why</th></tr>
+    </thead>
     <tbody>
-      <tr><td>Misspelled node name</td><td><code>NodeRegistry.get("PythonCodeNode")</code></td><td><code>get()</code> returns <code>None</code> for unknown names</td></tr>
-      <tr><td>Ignoring required parameters</td><td>Connect or provide defaults for all required inputs</td><td>Missing inputs cause <code>NodeExecutionError</code></td></tr>
-      <tr><td>Assuming all nodes are loaded</td><td>Import relevant modules first</td><td>Nodes register at import time</td></tr>
+      <tr><td>Looking up a misspelled node name</td><td><code>NodeRegistry.get("PythonCodeNode")</code></td><td><code>get()</code> raises <code>NodeConfigurationError</code> for unknown names</td></tr>
+      <tr><td>Writing the type in quotes: <code>type="str"</code></td><td><code>type=str</code></td><td>The SDK checks values against the type, so it must be a real Python type</td></tr>
+      <tr><td>Ignoring <code>required=True</code> parameters</td><td>Connect or configure every required input</td><td>The workflow stops with <code>WorkflowValidationError</code>, which names the missing input</td></tr>
+      <tr><td>Assuming all nodes are loaded</td><td>Import the relevant module first</td><td>Nodes are registered when their module is imported</td></tr>
     </tbody>
   </table>
 
   <h2>Exercises</h2>
   <ol>
-    <li>Call <code>NodeRegistry.list()</code> and count available node types. Import additional submodules and check if the count increases.</li>
+    <li>Call <code>NodeRegistry.list_nodes()</code> and count available node types. Import additional submodules and check if the count increases.</li>
     <li>Create a <code>NodeParameter</code> with <code>required=False</code> and no default. What value does the node receive?</li>
     <li>Build a workflow that generates a dictionary and extracts a specific key from it.</li>
   </ol>
@@ -129,7 +219,7 @@ print(f"Sum result: {results.get('sum_it', {})}")</code></pre>
   <h2>Key Takeaways</h2>
   <ul>
     <li><code>NodeRegistry</code> is the global catalog of all available node types</li>
-    <li>Built-in nodes register automatically via <code>@register_node</code> at import time</li>
+    <li>Built-in nodes register automatically via <code>@register_node()</code> at import time</li>
     <li><code>NodeMetadata</code> provides human-readable node descriptions for introspection</li>
     <li><code>NodeParameter</code> defines the input/output contract: name, type, required, default</li>
     <li>Results from <code>runtime.execute()</code> are returned as a <code>(dict, run_id)</code> tuple</li>
@@ -137,7 +227,7 @@ print(f"Sum result: {results.get('sum_it', {})}")</code></pre>
 
   <div class="nav">
     <a href="01_workflow_builder.html">&larr; Chapter 1: WorkflowBuilder</a>
-    <a href="03_custom_nodes.html">Chapter 3: Custom Nodes &rarr;</a>
+    <a href="../../python/00-core/03_custom_nodes.py">Chapter 3: Custom Nodes &rarr;</a>
   </div>
 
   <footer>

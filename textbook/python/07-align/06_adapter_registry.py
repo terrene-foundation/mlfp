@@ -13,6 +13,7 @@
 # Run: uv run python textbook/python/07-align/06_adapter_registry.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -26,7 +27,9 @@ from kailash_align import AdapterRegistry, AdapterSignature
 from kailash_align.exceptions import AdapterNotFoundError, AlignmentError
 from kailash_align.registry import AdapterVersion
 
-model_id = os.environ.get("DEFAULT_LLM_MODEL", "meta-llama/Llama-3.1-8B")
+# Fine-tuning needs a Hugging Face model id. Set SFT_BASE_MODEL in .env.
+# This tutorial does not load the model, so a placeholder name is enough.
+model_id = os.environ.get("SFT_BASE_MODEL") or "your-org/your-base-model"
 
 
 async def main() -> None:

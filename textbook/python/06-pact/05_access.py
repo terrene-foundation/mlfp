@@ -7,19 +7,19 @@
 # OBJECTIVE: Enforce 5-step access control decisions
 # LEVEL: Intermediate
 # PARITY: Full — Rust has equivalent can_access() with identical steps
-# VALIDATES: can_access(), AccessDecision, explain_access()
+# VALIDATES: can_access() (all five steps, posture cap, NDA check),
+#            AccessDecision, explain_access()
 #
 # Run: uv run python textbook/python/06-pact/05_access.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 from kailash.trust import ConfidentialityLevel, TrustPosture
 from kailash.trust.pact import (
     AccessDecision,
     KnowledgeItem,
-    KnowledgeSharePolicy,
-    PactBridge,
     RoleClearance,
     RoleDefinition,
     VettingStatus,
@@ -28,8 +28,6 @@ from kailash.trust.pact import (
     explain_access,
 )
 from kailash.trust.pact.config import DepartmentConfig, OrgDefinition, TeamConfig
-
-TrustPostureLevel = TrustPosture
 
 # ── Setup: Build a realistic org for access testing ──────────────────
 # Two departments: Engineering and Finance. Engineering has a Backend team.
@@ -95,6 +93,7 @@ clearances: dict[str, RoleClearance] = {
         max_clearance=ConfidentialityLevel.SECRET,
         compartments=frozenset({"engineering-internal"}),
         vetting_status=VettingStatus.ACTIVE,
+        nda_signed=True,  # Needed for SECRET and TOP_SECRET items
     ),
     "D1-R1-T1-R1": RoleClearance(
         role_address="D1-R1-T1-R1",
@@ -111,6 +110,7 @@ clearances: dict[str, RoleClearance] = {
         max_clearance=ConfidentialityLevel.SECRET,
         compartments=frozenset({"financial-records"}),
         vetting_status=VettingStatus.ACTIVE,
+        nda_signed=True,
     ),
     "D2-R1-R1": RoleClearance(
         role_address="D2-R1-R1",
@@ -148,7 +148,7 @@ secret_doc = KnowledgeItem(
 no_clearance_decision = can_access(
     role_address="D1-R1-T1-R1-R1",
     knowledge_item=eng_doc,
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
     compiled_org=compiled,
     clearances={},  # Empty — no clearances at all
     ksps=[],
@@ -172,7 +172,7 @@ expired_clearances = {
 expired_decision = can_access(
     role_address="D1-R1-T1-R1-R1",
     knowledge_item=eng_doc,
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
     compiled_org=compiled,
     clearances=expired_clearances,
     ksps=[],
@@ -189,7 +189,7 @@ assert "ACTIVE" in expired_decision.reason
 classification_decision = can_access(
     role_address="D1-R1-T1-R1-R1",
     knowledge_item=finance_report,
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
     compiled_org=compiled,
     clearances=clearances,
     ksps=[],
@@ -201,13 +201,13 @@ assert classification_decision.step_failed == 2
 assert "below" in classification_decision.reason.lower()
 
 # ── 4. Step 2: Posture caps clearance ───────────────────────────────
-# CTO has SECRET clearance, but at SUPERVISED posture the ceiling
-# is RESTRICTED. A CONFIDENTIAL item is denied.
+# CTO has SECRET clearance, but at TOOL posture the ceiling is
+# RESTRICTED. A CONFIDENTIAL item is denied.
 
 posture_decision = can_access(
     role_address="D1-R1",
     knowledge_item=finance_report,  # CONFIDENTIAL
-    posture=TrustPosture.SUPERVISED,  # Ceiling = RESTRICTED
+    posture=TrustPosture.TOOL,  # Ceiling = RESTRICTED
     compiled_org=compiled,
     clearances=clearances,
     ksps=[],
@@ -216,15 +216,63 @@ posture_decision = can_access(
 
 assert posture_decision.allowed is False
 assert posture_decision.step_failed == 2
+assert posture_decision.audit_details["effective_clearance"] == "restricted"
 
-# ── 5. Step 3: Missing compartments -> DENY ─────────────────────────
-# CFO has SECRET clearance with "financial-records" compartment, but
-# the secret doc requires "engineering-internal" compartment.
+# Raise the posture to SUPERVISED and the ceiling becomes CONFIDENTIAL.
+# The same request now passes step 2. It is still denied, but later, at
+# step 5: the CTO has no path to a document that Finance owns.
+
+supervised_decision = can_access(
+    role_address="D1-R1",
+    knowledge_item=finance_report,
+    posture=TrustPosture.SUPERVISED,  # Ceiling = CONFIDENTIAL
+    compiled_org=compiled,
+    clearances=clearances,
+    ksps=[],
+    bridges=[],
+)
+
+assert supervised_decision.allowed is False
+assert supervised_decision.step_failed == 5
+
+# ── 5. Step 3: NDA and compartments -> DENY ─────────────────────────
+# Step 3 runs only for SECRET and TOP_SECRET items. It makes two checks:
+#   first,  has the role signed an NDA (nda_signed=True)?
+#   second, does the role hold every compartment of the item?
+
+# First check. This CFO clearance has no signed NDA.
+no_nda_clearances = {
+    "D2-R1": RoleClearance(
+        role_address="D2-R1",
+        max_clearance=ConfidentialityLevel.SECRET,
+        compartments=frozenset({"financial-records"}),
+        vetting_status=VettingStatus.ACTIVE,
+        nda_signed=False,  # The default
+    ),
+}
+
+nda_decision = can_access(
+    role_address="D2-R1",
+    knowledge_item=secret_doc,
+    posture=TrustPosture.AUTONOMOUS,
+    compiled_org=compiled,
+    clearances=no_nda_clearances,
+    ksps=[],
+    bridges=[],
+)
+
+assert nda_decision.allowed is False
+assert nda_decision.step_failed == 3
+assert nda_decision.audit_details["detail"] == "nda_not_signed"
+
+# Second check. The real CFO clearance has the NDA and the
+# "financial-records" compartment. The secret doc needs the
+# "engineering-internal" compartment.
 
 compartment_decision = can_access(
     role_address="D2-R1",
     knowledge_item=secret_doc,
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
     compiled_org=compiled,
     clearances=clearances,
     ksps=[],
@@ -234,6 +282,9 @@ compartment_decision = can_access(
 assert compartment_decision.allowed is False
 assert compartment_decision.step_failed == 3
 assert "compartment" in compartment_decision.reason.lower()
+assert compartment_decision.audit_details["missing_compartments"] == [
+    "engineering-internal"
+]
 
 # ── 6. Step 4a: Same unit -> ALLOW ──────────────────────────────────
 # Developer accessing a document owned by their own team.
@@ -241,7 +292,7 @@ assert "compartment" in compartment_decision.reason.lower()
 same_unit_decision = can_access(
     role_address="D1-R1-T1-R1-R1",
     knowledge_item=eng_doc,  # Owned by D1-R1-T1 (Backend Team)
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
     compiled_org=compiled,
     clearances=clearances,
     ksps=[],
@@ -250,9 +301,7 @@ same_unit_decision = can_access(
 
 assert same_unit_decision.allowed is True
 assert same_unit_decision.step_failed is None
-assert "same unit" in same_unit_decision.reason.lower() or "4a" in str(
-    same_unit_decision.audit_details.get("step", "")
-)
+assert same_unit_decision.audit_details["step"] == "4a"
 
 # ── 7. Step 4b: Downward visibility -> ALLOW ────────────────────────
 # CTO at D1-R1 has downward visibility to everything under D1-R1-*.
@@ -260,7 +309,7 @@ assert "same unit" in same_unit_decision.reason.lower() or "4a" in str(
 downward_decision = can_access(
     role_address="D1-R1",
     knowledge_item=eng_doc,  # Owned by D1-R1-T1
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
     compiled_org=compiled,
     clearances=clearances,
     ksps=[],
@@ -268,6 +317,11 @@ downward_decision = can_access(
 )
 
 assert downward_decision.allowed is True
+assert downward_decision.audit_details["step"] == "4b"
+
+# Step 4 can also deny. A Knowledge Share Policy that covers the request
+# but does not allow it stops the algorithm with step_failed == 4.
+# See 06_knowledge.py.
 
 # ── 8. Step 5: No path found -> DENY (fail-closed) ──────────────────
 # CFO trying to access engineering doc — different department, no KSP,
@@ -276,7 +330,7 @@ assert downward_decision.allowed is True
 cross_dept_decision = can_access(
     role_address="D2-R1",
     knowledge_item=eng_doc,  # Owned by D1-R1-T1 (Engineering)
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
     compiled_org=compiled,
     clearances=clearances,
     ksps=[],
@@ -299,7 +353,7 @@ assert "item_id" in same_unit_decision.audit_details
 trace = explain_access(
     role_address="D1-R1-T1-R1-R1",
     knowledge_item=eng_doc,
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
     compiled_org=compiled,
     clearances=clearances,
     ksps=[],
@@ -309,19 +363,20 @@ trace = explain_access(
 assert isinstance(trace, str)
 assert "Step 1" in trace
 assert "Step 2" in trace
-assert "PASS" in trace or "ALLOWED" in trace
+assert "Step 4a: same unit -- YES" in trace
+assert "Result: ALLOWED via same unit" in trace
 
 # Trace for a denied access
 denied_trace = explain_access(
     role_address="D2-R1",
     knowledge_item=eng_doc,
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
     compiled_org=compiled,
     clearances=clearances,
     ksps=[],
     bridges=[],
 )
 
-assert "DENIED" in denied_trace
+assert "DENIED (no access path found)" in denied_trace
 
 print("PASS: 06-pact/05_access")

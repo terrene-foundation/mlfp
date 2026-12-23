@@ -13,6 +13,7 @@
 # Run: uv run python textbook/python/04-agents/04_chain_of_thought.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import os
@@ -21,14 +22,15 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from kaizen_agents.agents import ChainOfThoughtAgent
 from kaizen_agents.agents.specialized.chain_of_thought import (
-    ChainOfThoughtAgent,
     ChainOfThoughtConfig,
     ChainOfThoughtSignature,
 )
 from kaizen.core.base_agent import BaseAgent
 
-model = os.environ.get("DEFAULT_LLM_MODEL", "claude-sonnet-4-20250514")
+# "offline-demo" is only a label for when no model is configured.
+model = os.environ.get("DEFAULT_LLM_MODEL", "offline-demo")
 
 # ── 1. Chain-of-Thought pattern ────────────────────────────────────────
 # CoT decomposes complex problems into explicit reasoning steps.
@@ -58,9 +60,13 @@ assert "step5" in ChainOfThoughtSignature._signature_outputs
 assert "final_answer" in ChainOfThoughtSignature._signature_outputs
 assert "confidence" in ChainOfThoughtSignature._signature_outputs
 
-# context is optional (has default)
+# Each field is stored as a dictionary. context has a default, so it is
+# optional. problem has no default, so it is required.
 context_field = ChainOfThoughtSignature._signature_inputs["context"]
-assert context_field.required is False
+assert context_field["required"] is False
+
+problem_field = ChainOfThoughtSignature._signature_inputs["problem"]
+assert problem_field["required"] is True
 
 # ── 3. ChainOfThoughtConfig — reasoning-specific settings ─────────────
 

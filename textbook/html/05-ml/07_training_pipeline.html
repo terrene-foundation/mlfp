@@ -37,44 +37,131 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <h1>Chapter 7: TrainingPipeline</h1>
 
 <h2>Overview</h2>
-<p>TrainingPipeline orchestrates the full model training workflow: validate data, split, train, evaluate, and optionally register the model. It integrates FeatureStore, ModelRegistry, and ExperimentTracker into a single <code>train()</code> call.</p>
+<p>TrainingPipeline runs the full training workflow in one <code>train()</code> call. It checks your data against a FeatureSchema, splits it into train and test sets, trains the model described by a ModelSpec, and measures it as the EvalSpec asks. If the model is good enough, the pipeline registers it in ModelRegistry.</p>
+
+<p>This chapter covers:</p>
+
+<ul>
+<li>Defining models with <code>ModelSpec</code> (class, hyperparameters, framework)</li>
+<li>Configuring evaluation with <code>EvalSpec</code> (metrics, split strategies, thresholds)</li>
+<li>Training with <code>pipeline.train()</code> and inspecting <code>TrainingResult</code></li>
+<li>Split strategies: holdout, k-fold, stratified k-fold, walk-forward</li>
+<li>Minimum thresholds that keep weak models out of the registry</li>
+<li>Evaluating registered models on new data</li>
+<li>Retraining with fresh data</li>
+<li>The list of allowed model classes</li>
+</ul>
+
+<h2>Prerequisites</h2>
+<table>
+<tr><th>Requirement</th><th>Details</th></tr>
+<tr><td>Python</td><td>3.11+</td></tr>
+<tr><td>kailash-ml</td><td><code>pip install kailash-ml</code></td></tr>
+<tr><td>kailash (core SDK)</td><td>For <code>ConnectionManager</code></td></tr>
+<tr><td>Prior chapters</td><td>5-6 (FeatureStore, ExperimentTracker)</td></tr>
+<tr><td>Level</td><td>Intermediate</td></tr>
+</table>
 
 <h2>Concepts</h2>
+<h3>ModelSpec</h3>
+<p><code>ModelSpec</code> declares what to train. It contains:</p>
 
-<h3>ModelSpec &amp; EvalSpec</h3>
-<p><code>ModelSpec</code> declares <em>what</em> to train (class, hyperparameters, framework). <code>EvalSpec</code> declares <em>how</em> to evaluate (metrics, split strategy, thresholds). Together they fully specify a training run.</p>
+<ul>
+<li><code>model_class</code> &mdash; The full class name, for example <code>"sklearn.ensemble.RandomForestClassifier"</code></li>
+<li><code>hyperparameters</code> &mdash; A dict of constructor arguments</li>
+<li><code>framework</code> &mdash; <code>"sklearn"</code> (the default), <code>"lightgbm"</code>, or <code>"lightning"</code></li>
+<li><code>instantiate()</code> &mdash; Creates the model object from the class name</li>
+</ul>
+
+<div class="warning">
+<strong>Security:</strong> Only model classes from known ML packages are allowed, such as sklearn, xgboost, lightgbm, catboost, and torch. A name like <code>os.system</code> raises <code>ValueError</code>.
+</div>
+
+<h3>EvalSpec</h3>
+<p><code>EvalSpec</code> declares how to evaluate. It contains:</p>
+
+<ul>
+<li><code>metrics</code> &mdash; List of metric names, such as <code>"accuracy"</code>, <code>"f1"</code>, <code>"r2"</code>, or <code>"rmse"</code></li>
+<li><code>split_strategy</code> &mdash; <code>"holdout"</code>, <code>"kfold"</code>, <code>"stratified_kfold"</code>, or <code>"walk_forward"</code></li>
+<li><code>test_size</code> &mdash; Share of rows to test on, for holdout and walk-forward</li>
+<li><code>n_splits</code> &mdash; Number of parts, for the two k-fold strategies</li>
+<li><code>min_threshold</code> &mdash; Optional dict of metric -&gt; minimum value</li>
+</ul>
 
 <h3>Split Strategies</h3>
 <table>
 <tr><th>Strategy</th><th>Behavior</th><th>Best For</th></tr>
-<tr><td><code>holdout</code></td><td>Random train/test split</td><td>Most datasets</td></tr>
-<tr><td><code>kfold</code></td><td>K cross-validation folds</td><td>Small datasets</td></tr>
-<tr><td><code>walk_forward</code></td><td>Sequential split (no shuffle)</td><td>Time-series</td></tr>
+<tr><td><code>holdout</code></td><td>Random split into train and test</td><td>Most datasets</td></tr>
+<tr><td><code>kfold</code></td><td>Random split into <code>n_splits</code> parts; tests on the first part</td><td>Choosing the test share by number of parts</td></tr>
+<tr><td><code>stratified_kfold</code></td><td>Like <code>kfold</code>, but every part keeps the same mix of classes</td><td>Imbalanced classes</td></tr>
+<tr><td><code>walk_forward</code></td><td>No shuffle; tests on the last rows</td><td>Time-series data</td></tr>
 </table>
 
-<h3>Threshold Gating</h3>
-<p>When <code>min_threshold</code> is set in EvalSpec, models that fail to meet the bar are not registered. This prevents deploying underperforming models.</p>
-
 <div class="warning">
-<strong>Security:</strong> Model classes are restricted to an allowlist (sklearn, xgboost, lightgbm). Attempting to instantiate dangerous classes like <code>os.system</code> raises <code>ValueError</code>.
+<strong>One model per train() call:</strong> The k-fold strategies here do not average a score over all the parts. <code>n_splits=5</code> trains one model on 80% of the rows and tests it on the other 20%.
 </div>
+
+<h3>Thresholds</h3>
+<p>When <code>min_threshold</code> is set, the pipeline compares each metric with its minimum after training. If any metric is lower, <code>threshold_met</code> is <code>False</code> and the model is not registered. Use this only with metrics where higher is better, such as accuracy. For an error metric such as RMSE, a minimum would reject the good models.</p>
+
+<h3>The Target Column</h3>
+<p>You do not name the target column. The pipeline takes the first column that is not a feature, the entity ID, or the timestamp. Keep exactly one such column in your data.</p>
 
 <h2>Key API Reference</h2>
 <table>
 <tr><th>Class / Method</th><th>Purpose</th></tr>
-<tr><td><code>TrainingPipeline(feature_store, registry)</code></td><td>Create pipeline</td></tr>
-<tr><td><code>pipeline.train(data, schema, model_spec, eval_spec, experiment_name)</code></td><td>Train, evaluate, register (async)</td></tr>
-<tr><td><code>pipeline.evaluate(model_name, version, data, schema, eval_spec)</code></td><td>Evaluate registered model (async)</td></tr>
-<tr><td><code>pipeline.retrain(model_name, schema, model_spec, eval_spec, data)</code></td><td>Retrain with fresh data (async)</td></tr>
-<tr><td><code>ModelSpec</code></td><td>model_class, hyperparameters, framework</td></tr>
-<tr><td><code>EvalSpec</code></td><td>metrics, split_strategy, test_size, min_threshold</td></tr>
-<tr><td><code>TrainingResult</code></td><td>metrics, threshold_met, registered, model_version</td></tr>
+<tr><td><code>ModelRegistry(conn, artifact_store)</code></td><td>Stores model versions; details in the database, files in the artifact store</td></tr>
+<tr><td><code>TrainingPipeline(feature_store, registry)</code></td><td>Create the pipeline. <code>feature_store</code> can be <code>None</code></td></tr>
+<tr><td><code>pipeline.train(data, schema, model_spec, eval_spec, experiment_name)</code></td><td>Async. Train, evaluate, and register if good enough</td></tr>
+<tr><td><code>pipeline.evaluate(model_name, version, data, schema, eval_spec)</code></td><td>Async. Evaluate a registered model on new data</td></tr>
+<tr><td><code>pipeline.retrain(model_name, schema, model_spec, eval_spec, data)</code></td><td>Async. Train again and register the next version</td></tr>
+<tr><td><code>ModelSpec(model_class, hyperparameters, framework)</code></td><td>What to train</td></tr>
+<tr><td><code>EvalSpec(metrics, split_strategy, n_splits, test_size, min_threshold)</code></td><td>How to evaluate</td></tr>
+<tr><td><code>TrainingResult</code></td><td>Fields: <code>metrics</code>, <code>training_time_seconds</code>, <code>data_shape</code>, <code>threshold_met</code>, <code>registered</code>, <code>model_version</code></td></tr>
 </table>
 
-<h2>Code Walkthrough</h2>
+<p><code>ModelSpec</code>, <code>EvalSpec</code>, and this <code>TrainingResult</code> come from <code>kailash_ml.engines.training_pipeline</code>. The top-level <code>kailash_ml.TrainingResult</code> is a different class.</p>
 
-<h3>Step 1: Define Specs</h3>
-<pre><code class="language-python">from kailash_ml.engines.training_pipeline import ModelSpec, EvalSpec
+<h2>Code Walkthrough</h2>
+<h3>Step 1: Set Up Infrastructure</h3>
+<div class="callout">
+<strong>Where await works:</strong> In a notebook, you can run these lines as they are. In a <code>.py</code> file, <code>await</code> outside a function is a syntax error. Put the lines inside <code>async def main():</code> and call <code>asyncio.run(main())</code>, as the full script <code>textbook/python/05-ml/07_training_pipeline.py</code> does.
+</div>
+
+<pre><code class="language-python">from kailash.db.connection import ConnectionManager
+from kailash_ml import FeatureField, FeatureSchema, ModelRegistry, TrainingPipeline
+from kailash_ml.engines.model_registry import LocalFileArtifactStore
+from kailash_ml.engines.training_pipeline import EvalSpec, ModelSpec
+
+conn = ConnectionManager("sqlite:///:memory:")
+await conn.initialize()
+
+registry = ModelRegistry(conn, LocalFileArtifactStore("model_artifacts"))
+pipeline = TrainingPipeline(feature_store=None, registry=registry)</code></pre>
+
+<p>The pipeline trains on the DataFrame that you pass to <code>train()</code>, so it needs no feature store here. To train on stored features, read them with FeatureStore first (Chapter 5).</p>
+
+<h3>Step 2: Create the Data</h3>
+<pre><code class="language-python">import polars as pl
+
+df = pl.DataFrame({
+    "entity_id": [f"e{i}" for i in range(200)],
+    "feature_a": [float(i % 10) for i in range(200)],
+    "feature_b": [float(i * 0.5) for i in range(200)],
+    "feature_c": [float(i % 7) for i in range(200)],
+    "target": [i % 2 for i in range(200)],
+})</code></pre>
+
+<h3>Step 3: Define the Schema, ModelSpec, and EvalSpec</h3>
+<pre><code class="language-python">schema = FeatureSchema(
+    name="binary_classification",
+    features=[
+        FeatureField(name="feature_a", dtype="float64"),
+        FeatureField(name="feature_b", dtype="float64"),
+        FeatureField(name="feature_c", dtype="float64"),
+    ],
+    entity_id_column="entity_id",
+)
 
 model_spec = ModelSpec(
     model_class="sklearn.ensemble.RandomForestClassifier",
@@ -88,72 +175,118 @@ eval_spec = EvalSpec(
     test_size=0.2,
 )</code></pre>
 
-<h3>Step 2: Train</h3>
+<h3>Step 4: Train</h3>
 <pre><code class="language-python">result = await pipeline.train(
-    data=df, schema=schema,
+    data=df,
+    schema=schema,
     model_spec=model_spec,
     eval_spec=eval_spec,
     experiment_name="tutorial_experiment",
 )
 
-assert result.threshold_met is True
+assert "accuracy" in result.metrics
+assert result.threshold_met is True  # no thresholds set
 assert result.registered is True
 assert result.model_version.stage == "staging"</code></pre>
 
-<h3>Step 3: Threshold Gating</h3>
+<p>The model is registered under the <code>experiment_name</code>.</p>
+
+<h3>Step 5: Set a Minimum Threshold</h3>
 <pre><code class="language-python">strict_eval = EvalSpec(
     metrics=["accuracy"],
     split_strategy="holdout",
     test_size=0.2,
-    min_threshold={"accuracy": 0.99},
+    min_threshold={"accuracy": 0.99},  # Very high
 )
 
 strict_result = await pipeline.train(
     data=df, schema=schema,
-    model_spec=model_spec, eval_spec=strict_eval,
-    experiment_name="strict",
+    model_spec=model_spec,
+    eval_spec=strict_eval,
+    experiment_name="strict_experiment",
 )
 
-if not strict_result.threshold_met:
-    assert strict_result.registered is False</code></pre>
+# The model scores below 0.99, so it is not registered
+assert strict_result.threshold_met is False
+assert strict_result.registered is False
+assert strict_result.model_version is None</code></pre>
 
-<h3>Step 4: Evaluate and Retrain</h3>
-<pre><code class="language-python"># Evaluate on new data
+<h3>Step 6: K-Fold and Walk-Forward Splits</h3>
+<pre><code class="language-python">kfold_result = await pipeline.train(
+    data=df, schema=schema,
+    model_spec=model_spec,
+    eval_spec=EvalSpec(metrics=["accuracy"], split_strategy="kfold", n_splits=5),
+    experiment_name="kfold_experiment",
+)
+
+# Walk-forward (time series)
+wf_result = await pipeline.train(
+    data=df, schema=schema,
+    model_spec=model_spec,
+    eval_spec=EvalSpec(metrics=["accuracy"], split_strategy="walk_forward", test_size=0.2),
+    experiment_name="walk_forward_experiment",
+)</code></pre>
+
+<h3>Step 7: Evaluate on New Data</h3>
+<pre><code class="language-python">new_data = pl.DataFrame({
+    "entity_id": [f"n{i}" for i in range(50)],
+    "feature_a": [float(i % 10) for i in range(50)],
+    "feature_b": [float(i * 0.3) for i in range(50)],
+    "feature_c": [float(i % 5) for i in range(50)],
+    "target": [i % 2 for i in range(50)],
+})
+
 eval_metrics = await pipeline.evaluate(
     model_name="tutorial_experiment",
-    version=1, data=new_data,
+    version=result.model_version.version,
+    data=new_data,
     schema=schema,
     eval_spec=EvalSpec(metrics=["accuracy"]),
 )
+assert "accuracy" in eval_metrics</code></pre>
 
-# Retrain with fresh data
-retrain_result = await pipeline.retrain(
+<h3>Step 8: Retrain</h3>
+<pre><code class="language-python">retrain_result = await pipeline.retrain(
     model_name="tutorial_experiment",
-    schema=schema, model_spec=model_spec,
-    eval_spec=eval_spec, data=new_data,
-)</code></pre>
+    schema=schema,
+    model_spec=model_spec,
+    eval_spec=eval_spec,
+    data=new_data,
+)
+assert retrain_result.model_version.version == result.model_version.version + 1</code></pre>
+
+<h3>Step 9: Close the Connection</h3>
+<pre><code class="language-python">await conn.close()</code></pre>
 
 <h2>Common Mistakes</h2>
 <table>
 <tr><th>Mistake</th><th>What Happens</th><th>Fix</th></tr>
-<tr><td>Missing columns in data</td><td><code>ValueError</code></td><td>Include all schema features + target</td></tr>
-<tr><td>Non-allowlisted model class</td><td><code>ValueError</code></td><td>Use sklearn/xgboost/lightgbm</td></tr>
-<tr><td>Invalid split strategy</td><td><code>ValueError</code></td><td>Use holdout, kfold, or walk_forward</td></tr>
-<tr><td>Unrealistic threshold</td><td>Model never registers</td><td>Set thresholds from baseline results</td></tr>
+<tr><td>Missing feature columns or target in the data</td><td><code>ValueError</code></td><td>Include every schema feature and one target column</td></tr>
+<tr><td>Leaving extra columns in the data</td><td>The first extra column is taken as the target</td><td>Drop columns that are not in the schema</td></tr>
+<tr><td>Model class outside the allowed packages (e.g., <code>os.system</code>)</td><td><code>ValueError</code></td><td>Use a class from an allowed package, such as sklearn</td></tr>
+<tr><td>Invalid split strategy</td><td><code>ValueError</code></td><td>Use one of the four strategies above</td></tr>
+<tr><td>Setting a threshold too high</td><td>The model never registers</td><td>Set thresholds from baseline results</td></tr>
+<tr><td>Not closing the connection</td><td>The program may not exit cleanly</td><td>Call <code>await conn.close()</code> when done</td></tr>
 </table>
 
 <h2>Exercises</h2>
-<div class="exercise"><p><strong>Exercise 1:</strong> Train the same model with holdout, kfold, and walk_forward. How do metrics differ?</p></div>
-<div class="exercise"><p><strong>Exercise 2:</strong> Start with a low threshold and increase until registration fails. What is the boundary?</p></div>
-<div class="exercise"><p><strong>Exercise 3:</strong> Train, evaluate on new data, retrain. Does the retrained model improve?</p></div>
-
+<div class="exercise">
+<p><strong>Exercise 1:</strong> Train the same model with holdout, kfold, and walk_forward. How do the metrics differ? Which gives the most optimistic result?</p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 2:</strong> Start with <code>min_threshold={"accuracy": 0.3}</code> and increase it until the model fails to register. What is the boundary?</p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 3:</strong> Train a model, evaluate it on new data, then retrain with the new data. Does the retrained model improve?</p>
+</div>
 <h2>Key Takeaways</h2>
 <ul>
-<li>TrainingPipeline integrates FeatureStore, ModelRegistry, and ExperimentTracker.</li>
+<li>TrainingPipeline validates, splits, trains, evaluates, and registers in a single call.</li>
 <li>ModelSpec declares what to train; EvalSpec declares how to evaluate.</li>
-<li>Three split strategies cover different data scenarios.</li>
-<li>Threshold gating prevents weak models from being registered.</li>
-<li>Model classes are allowlisted for security.</li>
+<li>Four split strategies cover different data scenarios. Each call trains one model.</li>
+<li>A minimum threshold keeps weak models out of the registry.</li>
+<li>Only model classes from known ML packages are allowed.</li>
+<li><code>evaluate()</code> and <code>retrain()</code> support the model after its first version.</li>
 </ul>
 
 <div class="callout">

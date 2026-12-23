@@ -25,7 +25,9 @@ This is identical to Starlette's model.
 
 ### Why Middleware Ordering Matters
 
-Security headers should be added before CSRF so that security headers are always present even on CSRF-rejected requests. Response caching should be outermost to cache final responses including all header modifications.
+When CSRF rejects a request, it answers 403 itself. Middleware closer to the handler never sees that request. So add the security headers **last**. As the outermost layer, they reach every response, including the 403s.
+
+Add the response cache **first**. Next to the handler, it stores only the handler's answer, and every request still passes the outer checks.
 
 ### Built-In Middleware
 
@@ -96,7 +98,7 @@ app2 = Nexus(api_port=8001, enable_durability=False)
 app2.add_middleware(
     CSRFMiddleware,
     allowed_origins=["https://app.example.com"],
-    exempt_paths=["/webhooks/stripe", "/healthz"],
+    exempt_paths=["/webhooks/payments", "/healthz"],
 )
 ```
 
@@ -121,6 +123,8 @@ app2.add_middleware(ResponseCacheMiddleware, config=cache_config)
 ### Step 5: Introspect the Stack
 
 ```python
+from nexus import MiddlewareInfo
+
 for mw_info in app2.middleware:
     assert isinstance(mw_info, MiddlewareInfo)
     print(f"{mw_info.name} added at {mw_info.added_at}")
@@ -136,24 +140,30 @@ assert "ResponseCacheMiddleware" in names
 app3 = Nexus(api_port=8002, enable_durability=False)
 
 (
-    app3.add_middleware(SecurityHeadersMiddleware, config=SecurityHeadersConfig())
+    app3.add_middleware(ResponseCacheMiddleware, config=CacheConfig())
     .add_middleware(CSRFMiddleware, allowed_origins=["https://example.com"])
-    .add_middleware(ResponseCacheMiddleware, config=CacheConfig())
+    .add_middleware(SecurityHeadersMiddleware, config=SecurityHeadersConfig())
 )
 
-assert len(app3.middleware) >= 3
+# The FastAPI app lists its middleware from outermost to innermost
+stack = [m.cls.__name__ for m in app3.fastapi_app.user_middleware]
+assert stack[:3] == [
+    "SecurityHeadersMiddleware",
+    "CSRFMiddleware",
+    "ResponseCacheMiddleware",
+]
 ```
 
 `add_middleware()` returns `self`, enabling fluent configuration.
 
 ## Common Mistakes
 
-| Mistake                                 | Problem                                        | Fix                                                   |
-| --------------------------------------- | ---------------------------------------------- | ----------------------------------------------------- |
-| Adding caching before security headers  | Security headers missing from cached responses | Add security headers first (innermost)                |
-| Exempting too many paths from CSRF      | Attack surface widened                         | Only exempt webhook paths that verify via other means |
-| Setting `no_cache_handlers` too broadly | All responses uncached                         | Only exempt mutation handlers                         |
-| Forgetting middleware ordering is LIFO  | Unexpected execution order                     | Last added = outermost (sees request first)           |
+| Mistake                                 | Problem                                       | Fix                                                   |
+| --------------------------------------- | --------------------------------------------- | ----------------------------------------------------- |
+| Adding security headers before CSRF     | CSRF's 403 responses have no security headers | Add security headers last (outermost)                 |
+| Exempting too many paths from CSRF      | Attack surface widened                        | Only exempt webhook paths that verify via other means |
+| Setting `no_cache_handlers` too broadly | All responses uncached                        | Only exempt mutation handlers                         |
+| Forgetting middleware ordering is LIFO  | Unexpected execution order                    | Last added = outermost (sees request first)           |
 
 ## Exercises
 

@@ -12,6 +12,7 @@
 # Run: uv run python textbook/python/04-agents/02_simple_qa.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import os
@@ -20,15 +21,12 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from kaizen_agents.agents.specialized.simple_qa import (
-    SimpleQAAgent,
-    SimpleQAConfig,
-    QASignature,
-)
+from kaizen_agents.agents import SimpleQAAgent
+from kaizen_agents.agents.specialized.simple_qa import QASignature, SimpleQAConfig
 from kaizen.core.base_agent import BaseAgent
-from kaizen.signatures import InputField, OutputField, Signature
 
-model = os.environ.get("DEFAULT_LLM_MODEL", "claude-sonnet-4-20250514")
+# "offline-demo" is only a label for when no model is configured.
+model = os.environ.get("DEFAULT_LLM_MODEL", "offline-demo")
 
 # ── 1. QASignature — structured I/O for question answering ────────────
 # SimpleQA uses a Signature with typed inputs and outputs.
@@ -42,12 +40,13 @@ assert "answer" in QASignature._signature_outputs
 assert "confidence" in QASignature._signature_outputs
 assert "reasoning" in QASignature._signature_outputs
 
-# context has a default (optional), question does not (required)
+# Each field is stored as a dictionary. context has a default, so it is
+# optional. question has no default, so it is required.
 context_field = QASignature._signature_inputs["context"]
-assert context_field.required is False, "Context is optional"
+assert context_field["required"] is False, "Context is optional"
 
 question_field = QASignature._signature_inputs["question"]
-assert question_field.required is True, "Question is required"
+assert question_field["required"] is True, "Question is required"
 
 # ── 2. SimpleQAConfig — progressive configuration ─────────────────────
 # SimpleQAConfig is a dataclass with sensible defaults.
@@ -72,8 +71,9 @@ assert custom_config.temperature == 0.3
 assert custom_config.min_confidence_threshold == 0.7
 
 # ── 3. Zero-config instantiation ──────────────────────────────────────
-# SimpleQAAgent works out of the box with no arguments.
-# It reads KAIZEN_* environment variables or uses defaults.
+# Every argument is optional. Settings you leave out come from KAIZEN_*
+# environment variables, or from the defaults. Here we set only the provider:
+# "mock" is an offline provider, so no API key is needed.
 
 agent = SimpleQAAgent(llm_provider="mock")
 

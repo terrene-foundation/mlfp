@@ -2,23 +2,24 @@
 
 ## Overview
 
-AutoMLEngine automates the full model selection process. It quick-trains multiple model families, ranks them by a target metric, runs deep hyperparameter search on the top candidate, and optionally augments the process with AI agent recommendations. The engine supports a "double opt-in" pattern for agent features: you must both install `kailash-ml[agents]` and set `agent=True` in the config.
+AutoMLEngine automates the search for a good model. You describe the choices in a search space, and you write one async function that trains and scores a single candidate. The engine does the rest: it proposes candidates, enforces limits on trials, time, and cost, and keeps a record of every trial.
+
+The engine does not train models itself. That keeps it flexible: your function can train with TrainingPipeline, with ClusteringEngine, or with anything else that gives a score.
 
 This chapter covers:
 
-- Configuring AutoML with `AutoMLConfig` (task type, metric, strategy, agent settings)
-- Running AutoML for classification and regression
-- Understanding `AutoMLResult` and `CandidateResult`
-- The agent double opt-in pattern (`pip install kailash-ml[agents]` + `agent=True`)
-- LLM cost tracking with `LLMCostTracker` and `LLMBudgetExceededError`
-- Financial field validation (NaN/Inf/negative rejection)
-- Baseline recommendations vs agent recommendations
+- Setting the goal and the limits with `AutoMLConfig`
+- Describing the choices with `ParamSpec`, including the model family
+- Writing a trial function that turns a `Trial` into a `TrialOutcome`
+- Reading `AutoMLResult` and `TrialRecord`
+- Approval and budget limits for trials that cost money
+- What `agent=True` does, and what it does not do
 
 ## Prerequisites
 
 | Requirement    | Details                                      |
 | -------------- | -------------------------------------------- |
-| Python         | 3.10+                                        |
+| Python         | 3.11+                                        |
 | kailash-ml     | `pip install kailash-ml`                     |
 | Prior chapters | 7-8 (TrainingPipeline, HyperparameterSearch) |
 | Level          | Intermediate                                 |
@@ -27,154 +28,232 @@ This chapter covers:
 
 ### How AutoML Works
 
-AutoMLEngine follows a three-phase process:
+The engine repeats these steps until the search is finished or a limit is reached:
 
-1. **Quick-train** -- Train multiple model families (RandomForest, GradientBoosting, LogisticRegression, etc.) with default hyperparameters to establish a ranking.
-2. **Deep search** -- Run HyperparameterSearch on the top-ranked candidate to find optimal hyperparameters.
-3. **Agent augmentation** (optional) -- If `agent=True`, AI agents suggest additional model families, feature strategies, and experiment interpretations.
+1. **Propose** -- The search strategy picks the next set of values. This is a `Trial`.
+2. **Check** -- The engine checks the time limit, whether the cost needs approval, and whether the budget can pay for it.
+3. **Run** -- The engine calls your trial function, which returns a `TrialOutcome` with the score.
+4. **Record** -- The engine saves a `TrialRecord`, also for trials that failed.
 
-### Agent Double Opt-In
+### AutoMLEngine or HyperparameterSearch?
 
-Agent features require two explicit opt-ins:
+| Use                    | When                                                                                   |
+| ---------------------- | -------------------------------------------------------------------------------------- |
+| `HyperparameterSearch` | You know the model family and want the best settings for it                            |
+| `AutoMLEngine`         | You want to compare model families, limit cost, or keep an audit record of every trial |
 
-1. **Install**: `pip install kailash-ml[agents]` (installs kailash-kaizen as a dependency)
-2. **Config**: `agent=True` in `AutoMLConfig`
+### Search Strategies
 
-Without both, agent features are simply not available. The engine falls back to pure algorithmic mode gracefully. This design prevents accidental LLM costs.
+| `search_strategy` | Behavior                                                          |
+| ----------------- | ----------------------------------------------------------------- |
+| `random`          | Random values from the space (the default)                        |
+| `grid`            | Every combination. Number ranges are cut to at most 5 values each |
 
-### LLM Cost Tracking
+Two other names exist, but do not use them in this version. `halving` stops with a `TypeError` when the run starts. `bayesian` picks random values unless scikit-optimize is installed, and this course does not install it. Even with that library, `bayesian` always searches for a high score, so it is wrong for `direction="minimize"`. For a Bayesian search, use `HyperparameterSearch` from Chapter 8.
 
-When agents are enabled, `LLMCostTracker` tracks cumulative API costs. If spending exceeds `max_llm_cost_usd`, a `LLMBudgetExceededError` is raised, halting agent calls while allowing the algorithmic pipeline to continue.
+### Cost Limits
 
-### Baseline Recommendation
+Some trials cost money, such as cloud training or a paid API call. The engine checks two limits before each trial:
 
-AutoMLResult always includes a `baseline_recommendation` -- the algorithmically determined best models. When `agent=True`, it also includes `agent_recommendation` alongside the baseline, so you can compare human-readable agent suggestions with raw metric rankings.
+1. **Approval** -- If a trial costs more than `auto_approve_threshold_microdollars`, the run stops so that a person can decide. The default threshold is 0, so any trial with a cost needs approval. `auto_approve=True` switches this check off.
+2. **Budget** -- If a trial would push the total above `total_budget_microdollars`, the run stops. A budget of 0 means "no limit".
+
+Money is counted in microdollars, which are whole numbers. 1 USD is 1,000,000 microdollars. Use `usd_to_microdollars()` to convert.
+
+The engine only knows the cost if you tell it. Pass `estimate_trial_cost_microdollars` to `run()`.
+
+### Using an LLM
+
+`agent=True` does not call an LLM. An LLM is used only if your trial function or search strategy calls one. The flag gives the run a spending limit: when `total_budget_microdollars` is 0, `max_llm_cost_usd` becomes the budget.
 
 ## Key API Reference
 
-| Class / Method                                                 | Purpose                                                                                                                                                               |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AutoMLEngine(pipeline, hp_search, registry)`                  | Create with pipeline and search                                                                                                                                       |
-| `engine.run(data, schema, config, eval_spec, experiment_name)` | Async. Run the full AutoML process                                                                                                                                    |
-| `AutoMLConfig`                                                 | Fields: `task_type`, `metric_to_optimize`, `direction`, `search_strategy`, `search_n_trials`, `agent`, `auto_approve`, `max_llm_cost_usd`, `approval_timeout_seconds` |
-| `AutoMLResult`                                                 | Fields: `best_model`, `best_metrics`, `all_candidates`, `total_time_seconds`, `baseline_recommendation`, `agent_recommendation`                                       |
-| `CandidateResult`                                              | Fields: `model_class`, `rank`, `metrics`, `hyperparameters`                                                                                                           |
-| `LLMCostTracker(max_budget_usd)`                               | Track LLM API costs                                                                                                                                                   |
-| `LLMBudgetExceededError`                                       | Raised when budget exceeded                                                                                                                                           |
+| Class / Method                                                       | Purpose                                                                                                                                                                                                                                            |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AutoMLEngine(config, tenant_id, actor_id, connection)`              | Create the engine. All arguments are keyword-only                                                                                                                                                                                                  |
+| `engine.run(space, trial_fn, estimate_trial_cost_microdollars)`      | Async. Run the search. All arguments are keyword-only                                                                                                                                                                                              |
+| `AutoMLConfig`                                                       | Fields: `task_type`, `metric_name`, `direction`, `search_strategy`, `max_trials`, `time_budget_seconds`, `total_budget_microdollars`, `auto_approve_threshold_microdollars`, `agent`, `auto_approve`, `max_llm_cost_usd`, `min_confidence`, `seed` |
+| `ParamSpec(name, kind, low, high, choices)`                          | One choice. Kinds: `int`, `float`, `log_float`, `categorical`, `bool`                                                                                                                                                                              |
+| `Trial`                                                              | Fields: `trial_number`, `params`, `fidelity`, `rung`                                                                                                                                                                                               |
+| `TrialOutcome(trial_number, params, metric, metric_name, direction)` | What your trial function returns                                                                                                                                                                                                                   |
+| `AutoMLResult`                                                       | Fields: `best_trial`, `all_trials`, `completed_trials`, `failed_trials`, `denied_trials`, `early_stopped`, `early_stopped_reason`, `cumulative_cost_microdollars`, `elapsed_seconds`                                                               |
+| `TrialRecord`                                                        | Fields: `trial_number`, `params`, `metric_value`, `status`, `error`, `cost_microdollars`                                                                                                                                                           |
+| `CostTracker.from_usd(ceiling_usd, tenant_id)`                       | A budget guard you can use on its own                                                                                                                                                                                                              |
+| `tracker.record(microdollars, kind)`                                 | Async. Add a cost, or raise `BudgetExceeded`                                                                                                                                                                                                       |
 
 ## Code Walkthrough
 
-### Step 1: Set Up and Create Engine
+The full script is `textbook/python/05-ml/09_automl_engine.py`. It also creates `df`, `schema`, `pipeline`, and `conn`, as in Chapter 8. Lines with `await` must run inside an `async def` function.
+
+### Step 1: Import and Configure
 
 ```python
-from kailash_ml.engines.automl_engine import AutoMLEngine, AutoMLConfig
+from kailash_ml import AutoMLEngine
+from kailash_ml.automl import (
+    AutoMLConfig, BudgetExceeded, CostTracker,
+    ParamSpec, Trial, TrialOutcome, usd_to_microdollars,
+)
+from kailash_ml.engines.training_pipeline import EvalSpec, ModelSpec
 
-engine = AutoMLEngine(pipeline, hp_search, registry=registry)
-```
-
-### Step 2: Configure for Classification
-
-```python
 config = AutoMLConfig(
     task_type="classification",
-    metric_to_optimize="accuracy",
+    metric_name="accuracy",
     direction="maximize",
-    search_strategy="random",
-    search_n_trials=2,
-    agent=False,  # No agent augmentation
+    search_strategy="grid",
+    max_trials=4,
+    time_budget_seconds=60,
 )
 ```
 
-### Step 3: Run AutoML
+### Step 2: Describe the Search Space
+
+Making the model family one of the choices turns a hyperparameter search into a model selection search.
 
 ```python
-result = await engine.run(
-    data=df,
-    schema=schema,
-    config=config,
-    eval_spec=eval_spec,
-    experiment_name="automl_classification",
-)
-
-assert result.best_model.rank == 1
-assert "accuracy" in result.best_metrics
-assert len(result.all_candidates) >= 1
-assert result.baseline_recommendation is not None
-assert result.agent_recommendation is None  # agent=False
+space = [
+    ParamSpec(
+        name="model_class",
+        kind="categorical",
+        choices=(
+            "sklearn.ensemble.RandomForestClassifier",
+            "sklearn.ensemble.GradientBoostingClassifier",
+        ),
+    ),
+    ParamSpec(name="max_depth", kind="int", low=2, high=3),
+]
 ```
 
-### Step 4: Regression
+### Step 3: Write the Trial Function
+
+```python
+async def classification_trial(trial: Trial) -> TrialOutcome:
+    trained = await pipeline.train(
+        data=df,
+        schema=schema,
+        model_spec=ModelSpec(
+            model_class=trial.params["model_class"],
+            hyperparameters={
+                "max_depth": trial.params["max_depth"],
+                "n_estimators": 20,
+                "random_state": 42,
+            },
+        ),
+        eval_spec=EvalSpec(metrics=["accuracy", "f1"]),
+        experiment_name="automl_classification",
+    )
+    return TrialOutcome(
+        trial_number=trial.trial_number,
+        params=trial.params,
+        metric=trained.metrics["accuracy"],
+        metric_name="accuracy",
+        direction="maximize",
+    )
+```
+
+### Step 4: Run the Search
+
+`tenant_id` and `actor_id` say which team owns the run and who started it. Both are required and are written to every record. `connection` is optional: with it, the trial records are saved in the database. The table is created the first time you use a ModelRegistry on the same connection.
+
+```python
+engine = AutoMLEngine(
+    config=config,
+    tenant_id="textbook",
+    actor_id="student",
+    connection=conn,
+)
+result = await engine.run(space=space, trial_fn=classification_trial)
+
+assert result.completed_trials == 4  # 2 model families x 2 depths
+assert result.failed_trials == 0
+assert result.best_trial is not None
+
+ranked = sorted(result.all_trials, key=lambda t: t.metric_value, reverse=True)
+for record in ranked:
+    print(record.params, record.metric_value)
+```
+
+### Step 5: Regression
+
+For an error metric, lower is better, so set `direction="minimize"`. The trial function trains a regression model and returns its `rmse`. The full script shows it.
 
 ```python
 reg_config = AutoMLConfig(
     task_type="regression",
-    metric_to_optimize="r2",
-    direction="maximize",
+    metric_name="rmse",
+    direction="minimize",
     search_strategy="random",
-    search_n_trials=2,
+    max_trials=3,
 )
-
-reg_result = await engine.run(
-    data=regression_df,
-    schema=reg_schema,
-    config=reg_config,
-    eval_spec=EvalSpec(metrics=["r2", "rmse"]),
-    experiment_name="automl_regression",
-)
+reg_space = [ParamSpec(name="alpha", kind="log_float", low=0.01, high=100.0)]
 ```
 
-### Step 5: LLM Cost Tracking
+### Step 6: Limit the Cost
+
+Each trial below costs 4 cents. Trials up to 5 cents are approved, and the whole run may spend 10 cents. Two trials fit; a third does not. `cheap_space` and `quick_trial` are small examples from the full script.
 
 ```python
-from kailash_ml.engines.automl_engine import LLMCostTracker, LLMBudgetExceededError
+def four_cents(trial: Trial) -> int:
+    return usd_to_microdollars(0.04)
 
-tracker = LLMCostTracker(max_budget_usd=0.10)
-tracker.record("test-model", input_tokens=100, output_tokens=50)
-assert tracker.total_spent > 0.0
+capped = await AutoMLEngine(
+    config=AutoMLConfig(
+        search_strategy="grid",
+        max_trials=4,
+        auto_approve_threshold_microdollars=usd_to_microdollars(0.05),
+        total_budget_microdollars=usd_to_microdollars(0.10),
+    ),
+    tenant_id="textbook",
+    actor_id="student",
+    connection=conn,
+).run(
+    space=cheap_space,
+    trial_fn=quick_trial,
+    estimate_trial_cost_microdollars=four_cents,
+)
+
+assert capped.early_stopped_reason == "cost_budget_exhausted"
+assert capped.completed_trials == 2
+```
+
+### Step 7: Use a CostTracker on Its Own
+
+```python
+tracker = CostTracker.from_usd(ceiling_usd=0.10, tenant_id="textbook")
+await tracker.record(microdollars=60_000, kind="trial")
+assert tracker.remaining_microdollars == 40_000
 
 try:
-    tracker.record("test-model", input_tokens=100000, output_tokens=100000)
-except LLMBudgetExceededError:
-    pass  # Budget exceeded
-```
-
-### Step 6: Agent Config (Double Opt-In)
-
-```python
-agent_config = AutoMLConfig(
-    task_type="classification",
-    agent=True,           # Opt-in 1: enable agents
-    auto_approve=False,   # Human approval gate
-    max_llm_cost_usd=5.0, # Cost budget
-)
+    await tracker.record(microdollars=50_000, kind="trial")
+except BudgetExceeded as exc:
+    print(exc)  # Nothing was added to the total
 ```
 
 ## Common Mistakes
 
-| Mistake                                                     | What Happens                              | Fix                                           |
-| ----------------------------------------------------------- | ----------------------------------------- | --------------------------------------------- |
-| Setting `agent=True` without `kailash-ml[agents]` installed | Falls back to algorithmic mode (no error) | Install the agents extra                      |
-| NaN/Inf/negative `max_llm_cost_usd`                         | `ValueError`                              | Use a positive finite number                  |
-| Zero `approval_timeout_seconds`                             | `ValueError`                              | Use a positive integer                        |
-| Invalid task type (e.g., "unsupervised")                    | `ValueError`                              | Use `classification` or `regression`          |
-| Forgetting to check `baseline_recommendation`               | Missing actionable insights               | Always review baseline even when using agents |
+| Mistake                                                    | What Happens                                                  | Fix                                                            |
+| ---------------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------- |
+| Using `best_trial` without a check                         | `AttributeError` when no trial finished, because it is `None` | Check `best_trial is not None` and look at `failed_trials`     |
+| An error inside the trial function                         | The run continues; the trial has status `failed`              | Read the `error` field of the failed records                   |
+| Giving trials a cost without an approval threshold         | The run stops with `promotion_requires_approval`              | Set `auto_approve_threshold_microdollars`                      |
+| Leaving `total_budget_microdollars` at 0 for costly trials | There is no spending limit                                    | Set a budget                                                   |
+| NaN, infinite, or negative `max_llm_cost_usd`              | `ValueError`                                                  | Use a finite number that is not negative                       |
+| Unknown task type (e.g., "unsupervised")                   | `ValueError`                                                  | Use `classification`, `regression`, `ranking`, or `clustering` |
 
 ## Exercises
 
-1. **Classification vs regression**: Run AutoML on a classification dataset and a regression dataset. Compare the model families that are ranked highest for each task type.
+1. **Add a model family**: Add `sklearn.ensemble.ExtraTreesClassifier` to the `model_class` choices and raise `max_trials` to 6. Does the winner change?
 
-2. **Cost budgeting**: Create an `LLMCostTracker` with a $0.01 budget. Record calls until the budget is exceeded. How many typical calls can you make?
+2. **Cost budgeting**: Create a `CostTracker` with a $0.01 budget. Record calls of $0.002 each until the budget is exceeded. How many calls fit?
 
-3. **Agent comparison**: Run AutoML twice -- once with `agent=False` and once with `agent=True` (if agents are installed). Compare `baseline_recommendation` with `agent_recommendation`.
+3. **Compare strategies**: Give `max_depth` a range of 2 to 10 and run the search with `grid` and with `random`, using `max_trials=6` for both. Which one finds the better model?
 
 ## Key Takeaways
 
-- AutoMLEngine automates model family selection and hyperparameter optimization.
-- The three-phase process (quick-train, deep search, optional agent augmentation) balances speed with quality.
-- Agent features require double opt-in: install `kailash-ml[agents]` and set `agent=True`.
-- LLMCostTracker enforces budget limits to prevent runaway API costs.
-- Financial fields (costs, budgets) reject NaN, Inf, and negative values.
-- `baseline_recommendation` is always available; `agent_recommendation` only when agents are enabled.
+- AutoMLEngine runs the search; your trial function does the training.
+- Put the model family in the search space to compare families and settings in one run.
+- Limits on trials, time, approval, and budget are checked before each trial.
+- Every trial is recorded, including the ones that fail.
+- `agent=True` sets a spending limit. It does not call an LLM.
 
 ## Next Chapter
 

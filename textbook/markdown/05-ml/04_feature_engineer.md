@@ -2,13 +2,14 @@
 
 ## Overview
 
-FeatureEngineer automates the two-step feature engineering workflow: **generate** candidate features, then **select** the best subset. The `generate()` method produces interaction terms, polynomial features, and binned columns from your existing numeric columns. The `select()` method ranks all features (original and generated) using importance, correlation, or mutual information, then picks the top-k.
+FeatureEngineer automates the two-step feature engineering workflow: **generate** candidate features, then **select** the best subset. The `generate()` method produces interaction terms, polynomial features, and binned columns from your existing numeric columns. The `select()` method ranks the numeric features (original and generated) using importance or mutual information, then picks the top-k.
 
 This chapter covers:
 
 - Defining a `FeatureSchema` to declare your feature columns
-- Generating candidates with interaction, polynomial, and binning strategies
-- Selecting the best features using importance, correlation, or mutual information
+- Generating candidates with interaction, polynomial, binning, and temporal strategies
+- Selecting the best features using importance or mutual information
+- Checking correlation with the target using polars
 - Understanding `GeneratedFeatures`, `GeneratedColumn`, `SelectedFeatures`, and `FeatureRank`
 - Serialization round-trips for all result types
 - Controlling output size with `max_features`
@@ -17,7 +18,7 @@ This chapter covers:
 
 | Requirement    | Details                                       |
 | -------------- | --------------------------------------------- |
-| Python         | 3.10+                                         |
+| Python         | 3.11+                                         |
 | kailash-ml     | `pip install kailash-ml`                      |
 | polars         | Installed with kailash-ml                     |
 | Prior chapters | 1-3 (DataExplorer, Preprocessing, Visualizer) |
@@ -30,25 +31,27 @@ This chapter covers:
 Feature engineering in kailash-ml follows a deliberate two-step process:
 
 1. **Generate** -- Cast a wide net. Create many candidate features (interactions, polynomials, bins) without worrying about usefulness.
-2. **Select** -- Narrow down. Rank all features (original + generated) by predictive value and keep only the best.
+2. **Select** -- Narrow down. Rank the numeric features (original + generated) by predictive value and keep only the best.
 
 This separation keeps the generation logic reusable across different targets and lets you compare selection methods on the same candidate pool.
 
 ### Generation Strategies
 
-| Strategy       | What It Produces                                     | Naming Convention |
-| -------------- | ---------------------------------------------------- | ----------------- |
-| `interactions` | Products of every numeric pair (C(n,2) combinations) | `col_a_x_col_b`   |
-| `polynomial`   | Squared value of each numeric column                 | `col_squared`     |
-| `binning`      | Quantile-binned version of each numeric column       | `col_binned`      |
+| Strategy       | What It Produces                                     | Naming Convention                  |
+| -------------- | ---------------------------------------------------- | ---------------------------------- |
+| `interactions` | Products of every numeric pair (C(n,2) combinations) | `col_a_x_col_b`                    |
+| `polynomial`   | Squared value of each numeric column                 | `col_squared`                      |
+| `binning`      | Quantile-binned version of each numeric column       | `col_binned`                       |
+| `temporal`     | Day of week, hour, and month of each datetime column | `col_dow`, `col_hour`, `col_month` |
 
 ### Selection Methods
 
 | Method        | How It Ranks                                                   |
 | ------------- | -------------------------------------------------------------- |
 | `importance`  | Trains a tree-based model, extracts `feature_importances_`     |
-| `correlation` | Computes absolute Pearson correlation with the target          |
 | `mutual_info` | Computes mutual information (non-linear relationship strength) |
+
+Only numeric columns are ranked, so the binned (categorical) columns do not appear in the rankings. `select()` also accepts `method="correlation"`, but in kailash-ml 2.2.2 it scores every feature 0.0, so that ranking tells you nothing. Use polars for correlation, and `importance` or `mutual_info` to select features.
 
 ### FeatureSchema
 
@@ -56,17 +59,17 @@ This separation keeps the generation logic reusable across different targets and
 
 ## Key API Reference
 
-| Class / Method                                             | Purpose                                                                                                        |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `FeatureEngineer(max_features=10)`                         | Instantiate with optional feature count limit                                                                  |
-| `engineer.generate(df, schema, strategies=[...])`          | Produce candidate features. Returns `GeneratedFeatures`                                                        |
-| `engineer.select(data, candidates, target, method, top_k)` | Rank and select. Returns `SelectedFeatures`                                                                    |
-| `FeatureSchema(name, features, entity_id_column)`          | Declare feature columns                                                                                        |
-| `FeatureField(name, dtype)`                                | Single feature declaration                                                                                     |
-| `GeneratedFeatures`                                        | Fields: `data` (augmented DataFrame), `generated_columns`, `total_candidates`                                  |
-| `GeneratedColumn`                                          | Fields: `name`, `strategy`, `source_columns`, `dtype`                                                          |
-| `SelectedFeatures`                                         | Fields: `selected_columns`, `dropped_columns`, `rankings`, `method`, `n_original`, `n_generated`, `n_selected` |
-| `FeatureRank`                                              | Fields: `column_name`, `rank`, `score`, `source` ("original" or "generated")                                   |
+| Class / Method                                                     | Purpose                                                                                                        |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `FeatureEngineer(max_features=50)`                                 | Instantiate with optional feature count limit (default 50)                                                     |
+| `engineer.generate(df, schema, strategies=[...])`                  | Produce candidate features. Returns `GeneratedFeatures`                                                        |
+| `engineer.select(data, candidates, target, method=..., top_k=...)` | Rank and select. Returns `SelectedFeatures`                                                                    |
+| `FeatureSchema(name, features, entity_id_column)`                  | Declare feature columns                                                                                        |
+| `FeatureField(name, dtype)`                                        | Single feature declaration                                                                                     |
+| `GeneratedFeatures`                                                | Fields: `data` (augmented DataFrame), `generated_columns`, `total_candidates`                                  |
+| `GeneratedColumn`                                                  | Fields: `name`, `strategy`, `source_columns`, `dtype`                                                          |
+| `SelectedFeatures`                                                 | Fields: `selected_columns`, `dropped_columns`, `rankings`, `method`, `n_original`, `n_generated`, `n_selected` |
+| `FeatureRank`                                                      | Fields: `column_name`, `rank`, `score`, `source` ("original" or "generated")                                   |
 
 ## Code Walkthrough
 
@@ -101,7 +104,7 @@ schema = FeatureSchema(
 ### Step 2: Generate Candidate Features
 
 ```python
-from kailash_ml.engines.feature_engineer import FeatureEngineer
+from kailash_ml import FeatureEngineer
 
 engineer = FeatureEngineer(max_features=10)
 candidates = engineer.generate(
@@ -113,6 +116,8 @@ candidates = engineer.generate(
 assert "age" in candidates.data.columns
 assert len(candidates.generated_columns) > 0
 ```
+
+Creating a `FeatureEngineer` prints an `ExperimentalWarning`. This is expected: the API may still change in a later release.
 
 ### Step 3: Inspect Generated Columns
 
@@ -153,15 +158,9 @@ for i in range(len(selected.rankings) - 1):
     assert selected.rankings[i].score >= selected.rankings[i + 1].score
 ```
 
-### Step 5: Try Other Selection Methods
+### Step 5: Select by Mutual Information
 
 ```python
-# Correlation-based
-selected_corr = engineer.select(
-    candidates.data, candidates,
-    target="churned", method="correlation", top_k=5,
-)
-
 # Mutual information
 selected_mi = engineer.select(
     candidates.data, candidates,
@@ -169,9 +168,45 @@ selected_mi = engineer.select(
 )
 ```
 
-### Step 6: Serialization
+### Step 6: Check Correlation with polars
+
+Correlation is a quick look at one feature against the target. polars computes it directly. Values near 0 mean no straight-line link.
 
 ```python
+correlations = {
+    name: abs(candidates.data.select(pl.corr(name, "churned")).item())
+    for name in ["age", "income", "tenure_months", "num_products"]
+}
+assert all(0.0 <= value <= 1.0 for value in correlations.values())
+```
+
+`select()` also accepts `method="correlation"`, but in kailash-ml 2.2.2 it scores every feature 0.0, so that ranking tells you nothing. Use polars for correlation, and `importance` or `mutual_info` to select features.
+
+### Step 7: Features from Dates
+
+`temporal` is not in the default strategies, so ask for it by name.
+
+```python
+from datetime import datetime, timedelta
+
+events_df = pl.DataFrame({
+    "entity_id": ["a", "b", "c"],
+    "signup": [datetime(2026, 1, 5, 9) + timedelta(days=i) for i in range(3)],
+})
+events_schema = FeatureSchema(
+    name="events",
+    features=[FeatureField(name="signup", dtype="datetime")],
+    entity_id_column="entity_id",
+)
+temporal = engineer.generate(events_df, events_schema, strategies=["temporal"])
+assert temporal.data["signup_dow"].to_list() == [1, 2, 3]  # Monday is 1
+```
+
+### Step 8: Serialization
+
+```python
+from kailash_ml.engines.feature_engineer import GeneratedColumn, SelectedFeatures
+
 # All result types support to_dict() / from_dict()
 gc_dict = candidates.generated_columns[0].to_dict()
 gc_restored = GeneratedColumn.from_dict(gc_dict)
@@ -186,24 +221,24 @@ assert sf_restored.n_selected == selected.n_selected
 | Mistake                                              | What Happens                              | Fix                                                     |
 | ---------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------- |
 | Requesting `interactions` with only 1 numeric column | Zero interactions generated (no error)    | Need at least 2 numeric columns for interactions        |
-| Using an invalid selection method                    | `ValueError`                              | Use `importance`, `correlation`, or `mutual_info`       |
-| Forgetting `entity_id_column` in schema              | Entity ID treated as a feature            | Always declare it in the schema                         |
-| Not casting boolean target to int                    | May cause issues with selection methods   | Cast with `pl.col("target").cast(pl.Int64)`             |
+| Using an invalid selection method                    | `ValueError`                              | Use `importance` or `mutual_info`                       |
+| Forgetting `entity_id_column` in schema              | `TypeError`                               | Always declare it in the schema                         |
+| Not casting boolean target to int                    | `InvalidOperationError` from polars       | Cast with `pl.col("target").cast(pl.Int64)`             |
 | Expecting `candidates.data` to serialize             | `data` field is `None` in serialized form | DataFrames are not serializable; only metadata persists |
 
 ## Exercises
 
-1. **Strategy comparison**: Generate features with only `interactions` vs only `polynomial` vs only `binning`. Which strategy produces features that rank highest for your target?
+1. **Strategy comparison**: Generate features with only `interactions`, then with only `polynomial`. Which strategy produces features that rank highest for your target?
 
-2. **Selection method agreement**: Run `importance`, `correlation`, and `mutual_info` selection on the same candidate pool. Do the top-5 features agree? When might they disagree?
+2. **Selection method agreement**: Run `importance` and `mutual_info` selection on the same candidate pool. Do the top-5 features agree with each other, and with the polars correlations? When might they disagree?
 
 3. **max_features control**: Create a `FeatureEngineer(max_features=3)` and run `select()` without specifying `top_k`. Verify that at most 3 features are selected.
 
 ## Key Takeaways
 
 - FeatureEngineer follows a two-step pattern: `generate()` then `select()`.
-- Three generation strategies (interactions, polynomial, binning) create diverse candidates.
-- Three selection methods (importance, correlation, mutual_info) rank features by predictive value.
+- Four generation strategies (interactions, polynomial, binning, temporal) create diverse candidates.
+- Two selection methods (importance, mutual_info) rank features by predictive value; polars gives you correlation.
 - Each generated column has metadata: strategy, source columns, naming convention.
 - Rankings distinguish between `original` and `generated` features so you know what the model relies on.
 - `max_features` provides a global cap when `top_k` is not specified.

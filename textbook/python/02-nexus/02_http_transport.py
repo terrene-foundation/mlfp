@@ -12,6 +12,7 @@
 # Run: uv run python textbook/python/02-nexus/02_http_transport.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 from nexus.transports import HTTPTransport, Transport
@@ -19,13 +20,16 @@ from nexus.transports import HTTPTransport, Transport
 # ── 1. Transport ABC ───────────────────────────────────────────────
 # Every Nexus transport implements the Transport abstract base class.
 # The ABC defines the contract: name, start(), stop(), is_running,
-# and an optional on_handler_registered() hook for hot-reload.
+# and an optional on_handler_registered() hook for new handlers.
 
 assert issubclass(HTTPTransport, Transport)
 
 # The Transport protocol mirrors kailash-rs Nexus transport architecture.
-# start(registry) is called by Nexus.start() with the HandlerRegistry.
-# stop() is called by Nexus.stop() for graceful shutdown.
+# start(registry) builds the server from the registered handlers, and
+# stop() shuts it down. If you create a transport yourself, you must also
+# call these methods yourself. In this version, Nexus.start() runs only its
+# own HTTP server and its built-in MCP server. It does not start transports
+# that you add with app.add_transport(). Chapter 3 shows this.
 
 # ── 2. Create an HTTPTransport ─────────────────────────────────────
 # HTTPTransport wraps FastAPI via the Core SDK enterprise gateway.

@@ -2,7 +2,7 @@
 
 ## Overview
 
-The EventBus is Nexus's internal event system for event-driven architectures. It provides thread-safe publishing, async subscriptions with optional filtering, bounded history with LRU eviction, and round-trip serialization. This chapter provides a deep dive into the `NexusEventType` enum, `NexusEvent` dataclass, the `EventBus` lifecycle (start/stop), and how Nexus integrates the EventBus internally.
+The EventBus is Nexus's internal event system for event-driven architectures. It provides thread-safe publishing, async subscriptions with optional filtering, bounded history that drops the oldest events first, and round-trip serialization. This chapter provides a deep dive into the `NexusEventType` enum, `NexusEvent` dataclass, the `EventBus` lifecycle (start/stop), and how Nexus integrates the EventBus internally.
 
 ## Prerequisites
 
@@ -16,7 +16,7 @@ The EventBus is Nexus's internal event system for event-driven architectures. It
 
 Events are typed via the `NexusEventType` enum. Each value is a dotted string matching the Rust SDK's event types:
 
-| Event Type           | Value                  | When Published                  |
+| Event Type           | Value                  | Meaning                         |
 | -------------------- | ---------------------- | ------------------------------- |
 | `HANDLER_REGISTERED` | `"handler.registered"` | A new handler is added          |
 | `HANDLER_CALLED`     | `"handler.called"`     | A handler begins execution      |
@@ -24,6 +24,8 @@ Events are typed via the `NexusEventType` enum. Each value is a dotted string ma
 | `HANDLER_ERROR`      | `"handler.error"`      | A handler throws an error       |
 | `HEALTH_CHECK`       | `"health.check"`       | A health check is performed     |
 | `CUSTOM`             | `"custom"`             | Application-defined events      |
+
+Nexus publishes `HANDLER_REGISTERED` for you. Publish the other types from your own code, as Step 3 shows.
 
 ### Janus Queue Bridge
 
@@ -174,9 +176,21 @@ async def multiply(x: int, y: int = 1) -> dict:
 
 handler_def = app._registry.get_handler("multiply")
 assert handler_def.name == "multiply"
+
+async def run_app_bus_briefly():
+    await app._event_bus.start()
+    await asyncio.sleep(0.1)
+    await app._event_bus.stop()
+
+asyncio.run(run_app_bus_briefly())
+
+registered = app._event_bus.get_history(event_type="handler.registered")
+assert [e["data"]["handler_name"] for e in registered] == ["multiply"]
 ```
 
 Nexus creates an EventBus internally (capacity=256). The HandlerRegistry publishes `HANDLER_REGISTERED` events automatically.
+
+In this version, `app.start()` does not start this bus. To run it with your server, call `app.add_startup_handler(app._event_bus.start)` before `app.start()`. Chapter 4 shows this.
 
 ## Common Mistakes
 

@@ -4,94 +4,182 @@
 # ════════════════════════════════════════════════════════════════════════
 # Kailash SDK Textbook — Integration / ML to Nexus Deployment
 # ════════════════════════════════════════════════════════════════════════
-# OBJECTIVE: Train a model → export to ONNX → serve via InferenceServer → Nexus
+# OBJECTIVE: Train a model → check its ONNX copy → serve via InferenceServer
+#            → expose it through Nexus
 # LEVEL: Advanced
 # PARITY: Python-only (full stack integration)
-# VALIDATES: OnnxBridge → InferenceServer → Nexus multi-channel deployment
+# VALIDATES: TrainingPipeline → ModelRegistry → OnnxBridge.validate()
+#            → InferenceServer.predict() → Nexus handler
 #
 # Run: uv run python textbook/python/08-integration/02_ml_to_nexus.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
-from kailash_ml import InferenceServer, OnnxBridge
+import asyncio
+import pickle
+import tempfile
+from pathlib import Path
+
+import httpx
+import numpy as np
+import polars as pl
+
+from kailash.db.connection import ConnectionManager
+from kailash_ml import (
+    FeatureField,
+    FeatureSchema,
+    InferenceServer,
+    ModelRegistry,
+    OnnxBridge,
+    TrainingPipeline,
+)
+from kailash_ml.engines.model_registry import LocalFileArtifactStore
+from kailash_ml.engines.training_pipeline import EvalSpec, ModelSpec
 from nexus import Nexus
 
 # ── 1. The deployment pipeline ──────────────────────────────────────
-# Full path from training to production:
+# Full path from training to a web request:
 #
-#   TrainingPipeline.train()
-#       → OnnxBridge.export(model)           # Convert to ONNX format
-#       → OnnxBridge.validate(onnx_model)    # Verify correctness
-#       → InferenceServer(model_path)        # Load for serving
-#       → InferenceServer.predict(input)     # Single prediction
-#       → InferenceServer.predict_batch(inputs)  # Batch prediction
-#       → Nexus.register("predict", workflow) # Expose via API+MCP
-#       → Nexus.start()                      # Go live
+#   TrainingPipeline.train()          train, score and register the model
+#   OnnxBridge.validate()             check the ONNX copy gives the same answers
+#   ModelRegistry.promote_model()     mark the version as production
+#   InferenceServer.from_registry()   find the production version
+#   InferenceServer.start()           load it
+#   @app.handler("predict")           let Nexus receive the requests
 
-# ── 2. InferenceServer configuration ───────────────────────────────
-# InferenceServer handles model loading, warm caching, and prediction.
-#
-# server = InferenceServer(model_path="model.onnx")
-# await server.initialize()
-# result = await server.predict(input_data)
-# results = await server.predict_batch(batch_data)
-# await server.warm_cache()  # Pre-load for low-latency
+rng = np.random.default_rng(42)
+income = rng.normal(5.0, 1.5, 200)
+debt_ratio = rng.uniform(0.0, 1.0, 200)
+risk = 4.0 * debt_ratio - 0.6 * income + rng.normal(0.0, 0.4, 200)
 
-# ── 3. OnnxBridge configuration ────────────────────────────────────
-# OnnxBridge converts trained models to ONNX format for portable serving.
-#
-# onnx_model = OnnxBridge.export(trained_model, input_schema)
-# is_valid = OnnxBridge.validate(onnx_model)
+df = pl.DataFrame(
+    {
+        "applicant_id": [f"a{i}" for i in range(200)],
+        "income": income,
+        "debt_ratio": debt_ratio,
+        "defaulted": (risk > np.median(risk)).astype(int),
+    }
+)
 
-# ── 4. Nexus deployment ────────────────────────────────────────────
-# Register the inference workflow with Nexus for multi-channel access.
-
-app = Nexus(enable_durability=False)
-
-
-@app.handler("predict", description="Run model prediction")
-async def predict(features: str) -> dict:
-    """Handler that wraps InferenceServer.predict()."""
-    # In production:
-    # result = await server.predict(json.loads(features))
-    # return {"prediction": result.prediction, "confidence": result.confidence}
-    return {"prediction": 1, "confidence": 0.92}
+schema = FeatureSchema(
+    name="credit_features",
+    features=[
+        FeatureField(name="income", dtype="float64"),
+        FeatureField(name="debt_ratio", dtype="float64"),
+    ],
+    entity_id_column="applicant_id",
+)
 
 
-# Verify registration
-assert app._registry is not None
+async def main(work_dir: Path) -> None:
+    conn = ConnectionManager(f"sqlite:///{work_dir / 'registry.db'}")
+    app = Nexus(enable_durability=False)
+    await conn.initialize()
 
-# ── 5. Multi-channel exposure ───────────────────────────────────────
-# After app.start(), the prediction endpoint is available on:
-#   - POST /workflows/predict/execute (HTTP API)
-#   - MCP tool: workflow_predict (for AI agents)
-#
-# This means: AI agents can call your ML model via MCP, and
-# web apps can call the same model via REST API. Single registration,
-# multi-channel deployment.
+    try:
+        # ── 2. Train and register ───────────────────────────────────
 
-# ── 6. Production pattern ───────────────────────────────────────────
-# In production, combine all engines:
-#
-#   from kailash_ml import TrainingPipeline, ModelRegistry, InferenceServer, OnnxBridge
-#   from nexus import Nexus
-#
-#   # Train
-#   model, metrics = pipeline.train(data, target="y")
-#
-#   # Register
-#   version = await registry.register_model("model", artifact=pickle.dumps(model))
-#   await registry.promote_model("model", version.version, "production")
-#
-#   # Export and serve
-#   onnx = OnnxBridge.export(model, schema)
-#   server = InferenceServer(onnx_path)
-#   await server.initialize()
-#
-#   # Deploy
-#   app = Nexus(preset="production")
-#   app.register("predict", prediction_workflow)
-#   app.start()
+        registry = ModelRegistry(conn, LocalFileArtifactStore(work_dir / "artifacts"))
+        trained = await TrainingPipeline(feature_store=None, registry=registry).train(
+            data=df,
+            schema=schema,
+            model_spec=ModelSpec(
+                model_class="sklearn.linear_model.LogisticRegression",
+                hyperparameters={"max_iter": 500},
+            ),
+            eval_spec=EvalSpec(metrics=["accuracy"], min_threshold={"accuracy": 0.75}),
+            experiment_name="credit_scorer",
+        )
+        version = trained.model_version
+        assert version is not None
+
+        # ── 3. Check the ONNX copy ──────────────────────────────────
+        # The registry saved two files: model.pkl (the Python object) and
+        # model.onnx (the copy that InferenceServer loads).  A conversion
+        # can finish without an error and still give wrong answers, so
+        # compare the two before you promote.
+
+        assert version.onnx_status == "success"
+        onnx_path = work_dir / "model.onnx"
+        onnx_path.write_bytes(
+            await registry.load_artifact("credit_scorer", version.version, "model.onnx")
+        )
+        # Only unpickle files that you or your team registered
+        model = pickle.loads(
+            await registry.load_artifact("credit_scorer", version.version)
+        )
+        check = OnnxBridge().validate(
+            model, onnx_path, df.select("income", "debt_ratio").to_numpy()
+        )
+        assert check.valid is True
+        assert check.n_samples == 200
+
+        await registry.promote_model(
+            "credit_scorer",
+            version.version,
+            "production",
+            reason="ONNX copy matches the trained model",
+        )
+
+        # ── 4. Start the InferenceServer ────────────────────────────
+        # start() loads the model but does not open a network port.
+        # Receiving requests is the job of Nexus.
+
+        server = await InferenceServer.from_registry(
+            "credit_scorer@production", registry=registry
+        )
+        await server.start()
+        assert server.health()["status"] == "healthy"
+
+        # ── 5. Register the Nexus handler ───────────────────────────
+        # Nexus reads the inputs from the function signature.  One
+        # registration makes "predict" available as a web endpoint, a
+        # command and an MCP tool for AI agents.
+
+        @app.handler("predict", description="Predict whether an applicant defaults")
+        async def predict(income: float, debt_ratio: float) -> dict:
+            # Keep the features in the same order as the schema
+            answer = await server.predict({"income": income, "debt_ratio": debt_ratio})
+            return {
+                "defaulted": answer["predictions"][0],
+                "model_version": server.config.model_version,
+            }
+
+        # ── 6. Send real requests ───────────────────────────────────
+        # ASGITransport passes HTTP requests straight to the app, so we can
+        # test the endpoint without opening a port.  In production, call
+        # app.start() instead and send requests to
+        #   POST http://<host>:8000/workflows/predict/execute
+
+        transport = httpx.ASGITransport(app=app.fastapi_app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://test"
+        ) as client:
+            for inputs, expected in (
+                ({"income": 9.0, "debt_ratio": 0.05}, 0),  # Safe applicant
+                ({"income": 1.5, "debt_ratio": 0.95}, 1),  # Risky applicant
+            ):
+                response = await client.post(
+                    "/workflows/predict/execute", json={"inputs": inputs}
+                )
+                assert response.status_code == 200
+                output = response.json()["outputs"]["handler"]
+                assert output == {"defaulted": expected, "model_version": 1}
+                print(f"{inputs} -> {output}")
+
+        # ── 7. Shut down ────────────────────────────────────────────
+
+        await server.stop()
+        assert server.status == "stopped"
+
+    finally:
+        app.close()
+        await conn.close()
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    asyncio.run(main(Path(tmp)))
 
 print("PASS: 08-integration/02_ml_to_nexus")

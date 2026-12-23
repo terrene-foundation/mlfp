@@ -13,6 +13,7 @@
 # Run: uv run python textbook/python/02-nexus/04_sse_transport.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 from nexus import Nexus, register_sse_endpoint
@@ -40,6 +41,7 @@ register_sse_endpoint(app)
 
 # The endpoint is now registered on the HTTP transport.
 # It will be available at GET /events/stream when the server starts.
+# But it sends no events until you also start the EventBus: see section 11.
 
 # ── 3. EventBus SSE URL ───────────────────────────────────────────
 # The EventBus class has a static method that returns the canonical
@@ -73,8 +75,9 @@ event = NexusEvent(
 bus.publish(event)
 
 # The event is queued in the janus sync queue for dispatch.
-# In production, bus.start() runs the dispatch loop which moves
-# events from the queue into history and fans them to subscribers.
+# bus.start() runs the dispatch loop, which moves events from the queue
+# into history and passes them to subscribers. In this version, app.start()
+# does not call it for you: see section 11.
 
 # ── 6. Convenience publish methods ────────────────────────────────
 # EventBus provides convenience methods for common event types.
@@ -99,7 +102,7 @@ assert restored.handler_name == event.handler_name
 # ── 8. Event history API ──────────────────────────────────────────
 # get_history() reads from the internal bounded deque with optional
 # filters by event_type, session_id, and limit. The history is
-# populated by the dispatch loop (bus.start()) in production.
+# filled by the dispatch loop, so it stays empty until bus.start() runs.
 # Here we verify the API shape.
 
 history = bus.get_history()
@@ -108,7 +111,7 @@ assert isinstance(history, list)
 history_filtered = bus.get_history(event_type="handler.called", limit=10)
 assert isinstance(history_filtered, list)
 
-# ── 8. SSE streaming format ───────────────────────────────────────
+# ── 9. SSE streaming format ───────────────────────────────────────
 # When a client connects to GET /events/stream, the SSE generator
 # yields events in the standard SSE format:
 #
@@ -124,7 +127,7 @@ assert isinstance(history_filtered, list)
 #   Connection: keep-alive
 #   X-Accel-Buffering: no  (for nginx proxies)
 
-# ── 9. Filtered SSE subscriptions ─────────────────────────────────
+# ── 10. Filtered SSE subscriptions ────────────────────────────────
 # Clients can filter by event type using the query parameter:
 #   GET /events/stream?event_type=handler.called
 #
@@ -147,8 +150,40 @@ assert isinstance(q_filtered, asyncio.Queue)
 # Track subscriber count
 assert bus.subscriber_count == 2  # one unfiltered + one filtered
 
-# ── 10. Key concepts ──────────────────────────────────────────────
+# ── 11. Start the EventBus with your app ──────────────────────────
+# In this version, app.start() does not start the EventBus. Clients can
+# connect to /events/stream, but they get only keepalive comments. Start
+# the bus yourself with add_startup_handler(), before app.start().
+#
+# The function below runs the startup steps of an app inside this process,
+# without opening a port.
+
+
+def events_delivered(start_the_bus: bool) -> int:
+    """Run an app's startup steps, publish one event, count what arrives."""
+    demo = Nexus(enable_durability=False)
+    register_sse_endpoint(demo)
+    if start_the_bus:
+        demo.add_startup_handler(demo._event_bus.start)
+        demo.add_shutdown_handler(demo._event_bus.stop)
+
+    async def run() -> int:
+        inbox = demo._event_bus.subscribe()  # The SSE endpoint does the same
+        server = demo.fastapi_app
+        async with server.router.lifespan_context(server):
+            demo._event_bus.publish(event)
+            await asyncio.sleep(0.2)
+        return inbox.qsize()
+
+    return asyncio.run(run())
+
+
+assert events_delivered(start_the_bus=False) == 0
+assert events_delivered(start_the_bus=True) == 1
+
+# ── 12. Key concepts ──────────────────────────────────────────────
 # - register_sse_endpoint(app) adds GET /events/stream
+# - app.add_startup_handler(app._event_bus.start) starts the EventBus
 # - EventBus.sse_url() returns the canonical path "/events/stream"
 # - Events are published via bus.publish(NexusEvent(...))
 # - SSE format: "data: {json}\n\n" with 15s keepalive

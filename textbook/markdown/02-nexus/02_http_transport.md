@@ -17,10 +17,12 @@ The HTTP transport is the primary channel through which Nexus serves workflows a
 Every Nexus transport implements the `Transport` abstract base class, which defines a uniform contract across all channel types (HTTP, MCP, SSE). The ABC requires:
 
 - **`name`** property -- a unique string identifier (e.g., `"http"`, `"mcp"`)
-- **`start(registry)`** -- called by `Nexus.start()` with the handler registry
-- **`stop()`** -- called by `Nexus.stop()` for graceful shutdown
+- **`start(registry)`** -- builds the server from the registered handlers
+- **`stop()`** -- shuts the server down
 - **`is_running`** -- boolean property indicating whether the transport is active
-- **`on_handler_registered()`** -- optional hook for hot-reloading new handlers
+- **`on_handler_registered()`** -- optional hook that adds one new handler
+
+If you create a transport yourself, you must also call these methods yourself. In this version, `Nexus.start()` runs only its own HTTP server and its built-in MCP server. It does not start transports that you add with `app.add_transport()`. Chapter 3 shows this.
 
 This architecture mirrors the Rust SDK's transport system for cross-SDK parity.
 
@@ -35,12 +37,12 @@ When you construct `Nexus(api_port=8080, cors_origins=[...])`, the constructor p
 ## Key API
 
 | Method / Property                                | Parameters                                                                                                                                                                          | Returns                | Description                                       |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------------------------------- | ---------------------------------------------- |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------------------------------- |
 | `HTTPTransport()`                                | `port`, `cors_origins`, `cors_allow_methods`, `cors_allow_headers`, `cors_allow_credentials`, `cors_max_age`, `enable_auth`, `enable_monitoring`, `enable_durability`, `rate_limit` | `HTTPTransport`        | Create an HTTP transport                          |
 | `http.name`                                      | --                                                                                                                                                                                  | `str`                  | Always returns `"http"`                           |
 | `http.port`                                      | --                                                                                                                                                                                  | `int`                  | The configured port number                        |
 | `http.is_running`                                | --                                                                                                                                                                                  | `bool`                 | Whether the transport is active                   |
-| `http.app`                                       | --                                                                                                                                                                                  | `FastAPI               | None`                                             | The underlying FastAPI app (None before start) |
+| `http.app`                                       | --                                                                                                                                                                                  | `FastAPI \| None`      | The underlying FastAPI app (None before start)    |
 | `http.add_middleware(cls, **kwargs)`             | middleware class + config                                                                                                                                                           | `None`                 | Queue middleware for later application            |
 | `http.register_endpoint(path, methods, handler)` | `path: str`, `methods: list`, `handler: callable`                                                                                                                                   | `None`                 | Queue a custom endpoint                           |
 | `http.health_check()`                            | --                                                                                                                                                                                  | `dict`                 | Transport health status                           |
@@ -187,7 +189,8 @@ assert last_mw.name == "ResponseCacheMiddleware"
 - Nexus creates `HTTPTransport` automatically from its constructor parameters.
 - `app.fastapi_app` provides access to the underlying FastAPI application.
 - `health_check()` returns transport status for monitoring.
-- The gateway (and thus the FastAPI app) is created during `start()`.
+- A transport you create yourself makes its FastAPI app in `start()`. `Nexus()` makes its own at once.
+- `Nexus.start()` does not start transports that you add with `app.add_transport()`.
 
 ## Next Chapter
 

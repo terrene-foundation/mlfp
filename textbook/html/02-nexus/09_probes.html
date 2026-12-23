@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
 </head>
 <body>
-  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="index.html">Nexus</a></p></header>
+  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="../index.html">Nexus</a></p></header>
 
   <h1>Chapter 9: Probes</h1>
 
@@ -44,7 +44,7 @@
     <tr><th>Probe</th><th>Endpoint</th><th>Passes When</th><th>Purpose</th></tr>
     <tr><td>Liveness</td><td><code>/healthz</code></td><td>Not FAILED</td><td>Should container be restarted?</td></tr>
     <tr><td>Readiness</td><td><code>/readyz</code></td><td>READY + callbacks pass</td><td>Should traffic be sent?</td></tr>
-    <tr><td>Startup</td><td><code>/startup</code></td><td>Past STARTING</td><td>Has initial boot completed?</td></tr>
+    <tr><td>Startup</td><td><code>/startup</code></td><td>READY or DRAINING</td><td>Has initial boot completed?</td></tr>
   </table>
 
   <h2>Code Walkthrough</h2>
@@ -129,7 +129,7 @@ assert probes4.mark_ready() is False</code></pre>
     <tr><th>Mistake</th><th>Problem</th><th>Fix</th></tr>
     <tr><td>Skipping STARTING &rarr; READY</td><td><code>mark_draining()</code> returns False</td><td>Must go through READY first</td></tr>
     <tr><td>Expecting recovery from FAILED</td><td><code>mark_ready()</code> returns False</td><td>Use <code>reset()</code> first</td></tr>
-    <tr><td>Readiness callback that raises</td><td>Unexpected behavior</td><td>Callbacks must return bool</td></tr>
+    <tr><td>Readiness callback that raises</td><td>Counts as a failed check (503)</td><td>Return False when a check fails</td></tr>
     <tr><td>Forgetting <code>mark_ready()</code></td><td>Readiness always 503</td><td>Transition after init</td></tr>
   </table>
 

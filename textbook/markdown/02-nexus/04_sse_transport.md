@@ -26,7 +26,7 @@ Nexus's `EventBus` is the source of all events. It uses a `janus.Queue` to bridg
 
 ### Why Is SSE Opt-In?
 
-SSE requires an active EventBus dispatch loop and adds an HTTP endpoint. Not every application needs real-time event streaming, so SSE is registered explicitly via `register_sse_endpoint(app)`.
+SSE adds an HTTP endpoint, and it needs a running EventBus. In this version, `app.start()` does not start the EventBus, so you start it yourself (Step 8). Not every application needs real-time event streaming, so SSE is registered explicitly via `register_sse_endpoint(app)`.
 
 ## Key API
 
@@ -94,7 +94,7 @@ bus.publish(event)
 bus.publish_handler_registered("my_handler")
 ```
 
-`publish()` is thread-safe and non-blocking. Events enter the janus sync queue and are dispatched to subscribers once `bus.start()` launches the async dispatch loop.
+`publish()` is thread-safe and non-blocking. Events enter the janus sync queue and are dispatched to subscribers once `bus.start()` launches the async dispatch loop. In this version, `app.start()` does not call `bus.start()` for you: see Step 8.
 
 ### Step 5: Event Serialization
 
@@ -137,13 +137,42 @@ assert isinstance(history, list)
 history_filtered = bus.get_history(event_type="handler.called", limit=10)
 ```
 
-`get_history()` reads from the internal bounded deque with optional filters. The history is populated by the dispatch loop in production.
+`get_history()` reads from the internal bounded deque with optional filters. The dispatch loop fills the history, so it stays empty until `bus.start()` runs.
+
+### Step 8: Start the EventBus with Your App
+
+In this version, `app.start()` does not start the EventBus. Clients can connect to `/events/stream`, but they get only keepalive comments. Start the bus yourself with `add_startup_handler()`, before `app.start()`. The function below runs the startup steps of an app inside this process, without opening a port:
+
+```python
+def events_delivered(start_the_bus: bool) -> int:
+    """Run an app's startup steps, publish one event, count what arrives."""
+    demo = Nexus(enable_durability=False)
+    register_sse_endpoint(demo)
+    if start_the_bus:
+        demo.add_startup_handler(demo._event_bus.start)
+        demo.add_shutdown_handler(demo._event_bus.stop)
+
+    async def run() -> int:
+        inbox = demo._event_bus.subscribe()  # The SSE endpoint does the same
+        server = demo.fastapi_app
+        async with server.router.lifespan_context(server):
+            demo._event_bus.publish(event)
+            await asyncio.sleep(0.2)
+        return inbox.qsize()
+
+    return asyncio.run(run())
+
+
+assert events_delivered(start_the_bus=False) == 0
+assert events_delivered(start_the_bus=True) == 1
+```
 
 ## Common Mistakes
 
 | Mistake                                         | Problem                                                         | Fix                                                      |
 | ----------------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------- |
 | Expecting history before `bus.start()`          | Events are in the janus queue, not history, until dispatch runs | Run the dispatch loop or check the queue directly        |
+| Not starting the EventBus                       | Clients connect but get no events                               | Call `app.add_startup_handler(app._event_bus.start)`     |
 | Forgetting to call `register_sse_endpoint(app)` | No SSE endpoint is created                                      | SSE is opt-in; register explicitly                       |
 | Not handling SSE keepalives                     | Client may disconnect after 15s silence                         | The SSE generator sends keepalive comments automatically |
 | Creating EventBus with very small capacity      | Events evicted before consumers read them                       | Use capacity >= 256 for production                       |
@@ -159,6 +188,7 @@ history_filtered = bus.get_history(event_type="handler.called", limit=10)
 ## Key Takeaways
 
 - `register_sse_endpoint(app)` adds `GET /events/stream` for real-time event streaming.
+- `app.start()` does not start the EventBus. Use `app.add_startup_handler(app._event_bus.start)`.
 - `EventBus.sse_url()` returns the canonical SSE path `"/events/stream"`.
 - Events are published via `bus.publish()` (sync, thread-safe).
 - SSE format: `data: {json}\n\n` with 15-second keepalive comments.

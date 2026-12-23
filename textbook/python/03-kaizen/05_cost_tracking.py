@@ -7,103 +7,167 @@
 # OBJECTIVE: Track LLM costs and enforce budget limits on agents
 # LEVEL: Advanced
 # PARITY: Full — Rust has cost module with same budget semantics
-# VALIDATES: Delegate budget_usd, cost estimation, BudgetExhausted event
+# VALIDATES: Delegate budget_usd, consumed_usd, budget_remaining,
+#            cost estimation, BudgetExhausted event
+#
+# No API key is needed. A scripted adapter stands in for the model.
 #
 # Run: uv run python textbook/python/03-kaizen/05_cost_tracking.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
-import os
-
-from dotenv import load_dotenv
-
-load_dotenv()
+import asyncio
+import math
 
 from kaizen_agents import Delegate
-from kaizen_agents.delegate.events import BudgetExhausted
+from kaizen_agents.delegate import BudgetExhausted, TurnComplete
+from kaizen_agents.delegate.adapters import StreamEvent
+
+# Cost is estimated from the start of the model name. This made-up name
+# selects the "claude-" prices. It is never sent to a provider.
+DEMO_MODEL = "claude-example"
+
+
+class ScriptedAdapter:
+    """Replays a fixed reply and reports a fixed number of tokens."""
+
+    def __init__(self, prompt_tokens: int, completion_tokens: int) -> None:
+        self.usage = {
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+        }
+        self.calls = 0
+
+    async def stream_chat(self, messages, tools=None, **options):
+        self.calls += 1
+        yield StreamEvent(event_type="text_delta", content="Done.", delta_text="Done.")
+        yield StreamEvent(event_type="done", content="Done.", usage=self.usage)
+
+
+async def collect(delegate: Delegate, prompt: str) -> list:
+    """Run the Delegate and return all its events."""
+    return [event async for event in delegate.run(prompt)]
+
 
 # ── 1. Budget-tracked Delegate ──────────────────────────────────────
-# budget_usd sets a hard cap on estimated cost. When the accumulated
-# cost exceeds the budget, the Delegate yields BudgetExhausted and stops.
+# budget_usd sets a budget in US dollars. Three properties show its state.
 
-model = os.environ.get("DEFAULT_LLM_MODEL", "claude-sonnet-4-20250514")
+delegate = Delegate(
+    model=DEMO_MODEL,
+    adapter=ScriptedAdapter(prompt_tokens=1000, completion_tokens=500),
+    budget_usd=1.0,
+)
 
-delegate = Delegate(model=model, budget_usd=1.0)
+assert delegate.budget_usd == 1.0
+assert delegate.consumed_usd == 0.0, "Starts at zero"
+assert delegate.budget_remaining == 1.0
 
-assert delegate._budget_usd == 1.0
-assert delegate._consumed_usd == 0.0, "Starts at zero"
-
-# ── 2. Cost estimation internals ────────────────────────────────────
-# The Delegate estimates cost after each turn using model prefix heuristics.
-# This is NOT billing data — it's an approximation for budget enforcement.
+# ── 2. How cost is estimated ────────────────────────────────────────
+# When a run finishes, the Delegate turns its tokens into an estimated cost.
+# This is an approximation for budgets, not billing data.
 #
-# Example: claude-sonnet with 1000 prompt tokens + 500 completion tokens
-#   input cost  = 1000 / 1_000_000 * $3  = $0.003
-#   output cost = 500 / 1_000_000 * $15  = $0.0075
-#   total = $0.0105 per turn
+# For "claude-" names the table says $3 per 1M input tokens and $15 per
+# 1M output tokens. So 1000 prompt tokens + 500 completion tokens cost:
+#   input  = 1000 / 1_000_000 * $3  = $0.0030
+#   output =  500 / 1_000_000 * $15 = $0.0075
+#   total  = $0.0105
 
 
-def estimate_cost(model: str, prompt_tokens: int, completion_tokens: int) -> float:
-    """Replicate the Delegate's cost estimation logic."""
-    rates = {
-        "claude-": (3.0, 15.0),
-        "gpt-4o": (2.5, 10.0),
-        "gemini-": (1.25, 5.0),
-    }
-    input_rate, output_rate = 3.0, 15.0  # defaults
-    for prefix, (ir, otr) in rates.items():
-        if model.startswith(prefix):
-            input_rate, output_rate = ir, otr
-            break
-    return (prompt_tokens * input_rate + completion_tokens * output_rate) / 1_000_000
+def estimate_cost(prompt_tokens: int, completion_tokens: int) -> float:
+    """The Delegate's sum, written out for the "claude-" prices."""
+    return (prompt_tokens * 3.0 + completion_tokens * 15.0) / 1_000_000
 
 
-# Verify cost calculation
-cost = estimate_cost("claude-sonnet-4-20250514", 1000, 500)
-assert 0.01 < cost < 0.02, f"Expected ~$0.01, got ${cost:.4f}"
+events = asyncio.run(collect(delegate, "Summarise this report."))
+assert isinstance(events[-1], TurnComplete)
+
+assert math.isclose(delegate.consumed_usd, 0.0105)
+assert math.isclose(delegate.consumed_usd, estimate_cost(1000, 500))
+assert math.isclose(delegate.budget_remaining, 1.0 - 0.0105)
+
+# Note: use a new Delegate for each task if you need this figure to be
+# accurate. When you call run() again on the same Delegate, it adds the
+# token total of the whole session again, not only the new tokens. The
+# estimate is then higher than the real cost.
 
 # ── 3. BudgetExhausted event ────────────────────────────────────────
-# When budget is exceeded during run(), the Delegate yields:
-#   BudgetExhausted(budget_usd=X, consumed_usd=Y)
-# This is a DelegateEvent, not an exception — the caller handles it.
+# The budget is compared with the cost of the runs that have FINISHED.
+# So the run that crosses the limit still completes, and may cost more than
+# the budget. The next run is refused before the model is called.
 
-event = BudgetExhausted(budget_usd=1.0, consumed_usd=1.05)
-assert event.budget_usd == 1.0
-assert event.consumed_usd == 1.05
+adapter = ScriptedAdapter(prompt_tokens=1000, completion_tokens=500)
+small = Delegate(model=DEMO_MODEL, adapter=adapter, budget_usd=0.01)
+
+first = asyncio.run(collect(small, "First question"))
+assert isinstance(first[-1], TurnComplete), "Completes, although it costs $0.0105"
+assert small.consumed_usd > small.budget_usd
+assert small.budget_remaining == 0.0, "Never goes below zero"
+
+second = asyncio.run(collect(small, "Second question"))
+assert len(second) == 1
+assert isinstance(second[0], BudgetExhausted)
+assert second[0].budget_usd == 0.01
+assert math.isclose(second[0].consumed_usd, 0.0105)
+assert adapter.calls == 1, "The model was not called again"
+
+# run() reports this as an event. run_sync() raises RuntimeError instead.
+try:
+    small.run_sync("Third question")
+    assert False, "run_sync() should raise when the budget is used up"
+except RuntimeError as e:
+    assert "Budget exhausted" in str(e)
 
 # ── 4. No budget = unlimited ────────────────────────────────────────
 
-unlimited = Delegate(model=model)
-assert unlimited._budget_usd is None, "No budget cap"
+unlimited = Delegate(model=DEMO_MODEL, adapter=adapter)
+assert unlimited.budget_usd is None, "No budget cap"
+assert unlimited.budget_remaining is None
 
 # ── 5. Budget validation ────────────────────────────────────────────
 # Budget must be finite and non-negative
 
 try:
-    Delegate(model=model, budget_usd=-0.01)
+    Delegate(model=DEMO_MODEL, adapter=adapter, budget_usd=-0.01)
     assert False, "Negative budget should fail"
-except ValueError:
-    pass
+except ValueError as e:
+    assert "non-negative" in str(e)
 
 try:
-    Delegate(model=model, budget_usd=float("nan"))
+    Delegate(model=DEMO_MODEL, adapter=adapter, budget_usd=float("nan"))
     assert False, "NaN budget should fail"
-except ValueError:
-    pass
+except ValueError as e:
+    assert "finite" in str(e)
 
-# Zero budget is valid (immediately exhausted on first turn)
-zero_budget = Delegate(model=model, budget_usd=0.0)
-assert zero_budget._budget_usd == 0.0
+# A zero budget is valid. The first run is refused straight away.
+zero_budget = Delegate(model=DEMO_MODEL, adapter=adapter, budget_usd=0.0)
+refused = asyncio.run(collect(zero_budget, "Hello"))
+assert isinstance(refused[0], BudgetExhausted)
 
 # ── 6. Production pattern: budget per request ───────────────────────
-# In production, create a new Delegate per request with a per-request budget:
-#
-#   async def handle_request(user_prompt: str):
-#       delegate = Delegate(model=model, budget_usd=0.50)
-#       async for event in delegate.run(user_prompt):
-#           if isinstance(event, BudgetExhausted):
-#               return "Request exceeded cost limit"
-#           yield event
+# In production, create a new Delegate, with its own budget, per request.
+# Limit the size of a single run with max_turns, because the budget is only
+# checked between runs.
+
+
+async def handle_request(prompt: str) -> str:
+    """Answer one request with its own budget."""
+    request_delegate = Delegate(
+        model=DEMO_MODEL,
+        adapter=ScriptedAdapter(prompt_tokens=200, completion_tokens=100),
+        budget_usd=0.50,
+        max_turns=5,
+    )
+    async for event in request_delegate.run(prompt):
+        if isinstance(event, BudgetExhausted):
+            return "Request exceeded cost limit"
+        if isinstance(event, TurnComplete):
+            return event.text
+    return "No answer"
+
+
+assert asyncio.run(handle_request("Hello")) == "Done."
 
 print("PASS: 03-kaizen/05_cost_tracking")

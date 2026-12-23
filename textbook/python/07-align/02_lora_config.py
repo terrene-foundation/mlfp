@@ -12,9 +12,8 @@
 # Run: uv run python textbook/python/07-align/02_lora_config.py
 # ════════════════════════════════════════════════════════════════════════
 """
-from __future__ import annotations
 
-import math
+from __future__ import annotations
 
 from kailash_align import LoRAConfig
 
@@ -140,12 +139,11 @@ assert high_rank.rank == 128
 # Typical convention: alpha = 2 * rank
 assert default.alpha == default.rank * 2, "Convention: alpha = 2 * rank"
 
-# ── 11. NaN/Inf rejection on rank and alpha ─────────────────────────
+# ── 11. alpha and rank set the LoRA scale ───────────────────────────
+# LoRA multiplies its update by alpha / rank. With alpha = 2 * rank the
+# scale is 2.0 at any rank, so you can change the rank on its own.
 
-try:
-    LoRAConfig(rank=int(float("inf")))
-    assert False, "Should have raised OverflowError or ValueError"
-except (ValueError, OverflowError):
-    pass
+for cfg in (low_rank, default, high_rank):
+    assert cfg.alpha / cfg.rank == 2.0
 
 print("PASS: 07-align/02_lora_config")

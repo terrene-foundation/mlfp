@@ -8,11 +8,16 @@
 # LEVEL: Advanced
 # PARITY: Equivalent — Rust has orchestration primitives (protocols module)
 # VALIDATES: SupervisorWorkerPattern, ConsensusPattern, DebatePattern,
-#            HandoffPattern, SequentialPipelinePattern
+#            HandoffPattern, SequentialPipelinePattern and their
+#            create_*() functions
+#
+# No API key is needed. We build each pattern and look at its agents. The
+# comments show the calls that need a real model.
 #
 # Run: uv run python textbook/python/04-agents/10_orchestration_patterns.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import os
@@ -21,6 +26,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from kaizen import InputField, OutputField, Signature
+from kaizen.core.base_agent import BaseAgent, BaseAgentConfig
 from kaizen_agents.patterns.patterns import (
     # Supervisor-Worker
     SupervisorWorkerPattern,
@@ -28,7 +35,6 @@ from kaizen_agents.patterns.patterns import (
     WorkerAgent,
     CoordinatorAgent,
     create_supervisor_worker_pattern,
-    TaskDelegationSignature,
     # Consensus
     ConsensusPattern,
     ProposerAgent,
@@ -47,19 +53,23 @@ from kaizen_agents.patterns.patterns import (
     create_handoff_pattern,
     # Sequential Pipeline
     SequentialPipelinePattern,
-    PipelineStageAgent,
     create_sequential_pipeline,
     # Base
     BaseMultiAgentPattern,
 )
 
-model = os.environ.get("DEFAULT_LLM_MODEL", "claude-sonnet-4-20250514")
+# "offline-demo" is only a label for when no model is configured.
+model = os.environ.get("DEFAULT_LLM_MODEL", "offline-demo")
+
+# "mock" is an offline provider. For real use, name your provider here,
+# for example "openai" or "anthropic".
+settings = {"llm_provider": "mock", "model": model}
 
 # ── 1. Pattern hierarchy ────────────────────────────────────────────
 # All patterns inherit from BaseMultiAgentPattern, which provides:
-#   - Agent registration
-#   - Execution lifecycle
-#   - Result aggregation
+#   - get_agents() and get_agent_ids()  -> who takes part
+#   - shared_memory                     -> where the agents leave results
+#   - validate_pattern()                -> is the pattern complete?
 
 assert issubclass(SupervisorWorkerPattern, BaseMultiAgentPattern)
 assert issubclass(ConsensusPattern, BaseMultiAgentPattern)
@@ -67,41 +77,61 @@ assert issubclass(DebatePattern, BaseMultiAgentPattern)
 assert issubclass(HandoffPattern, BaseMultiAgentPattern)
 assert issubclass(SequentialPipelinePattern, BaseMultiAgentPattern)
 
-# ── 2. Supervisor-Worker Pattern ────────────────────────────────────
-# A supervisor delegates tasks to workers and aggregates results.
-# The supervisor decides WHAT to delegate (LLM reasoning, not code).
-#
-# Use case: Complex analysis split across specialist agents.
-#
-#   supervisor = SupervisorAgent(model=model, ...)
-#   workers = [
-#       WorkerAgent(model=model, role="data_analyst", ...),
-#       WorkerAgent(model=model, role="model_builder", ...),
-#   ]
-#   pattern = create_supervisor_worker_pattern(supervisor, workers)
-#   result = await pattern.execute("Analyze and model the dataset")
+# Each pattern has a create_*() function that builds the agents for you.
+# Use it instead of creating SupervisorAgent, VoterAgent and so on yourself:
+# creating those classes directly is deprecated.
 
-assert SupervisorAgent is not None
-assert WorkerAgent is not None
-assert CoordinatorAgent is not None
-assert TaskDelegationSignature is not None
+# ── 2. Supervisor-Worker Pattern ────────────────────────────────────
+# A supervisor splits a request into tasks. Workers do the tasks. The
+# supervisor then combines the results. A coordinator watches progress.
+#
+# Use case: Complex analysis split across several agents.
+
+team = create_supervisor_worker_pattern(num_workers=2, **settings)
+
+assert isinstance(team.supervisor, SupervisorAgent)
+assert all(isinstance(worker, WorkerAgent) for worker in team.workers)
+assert isinstance(team.coordinator, CoordinatorAgent)
+assert team.get_agent_ids() == [
+    "supervisor_1",
+    "worker_1",
+    "worker_2",
+    "coordinator_1",
+]
+assert team.validate_pattern() is True
+
+# With a real model:
+#
+#   tasks = team.delegate("Analyze and model the dataset", num_tasks=2)
+#   for worker in team.workers:
+#       for task in worker.get_assigned_tasks():
+#           worker.execute_task(task)
+#   report = team.aggregate_results(tasks[0]["request_id"])
+#   print(report["final_result"])
 
 # ── 3. Consensus Pattern ───────────────────────────────────────────
-# Multiple agents propose solutions, vote, then aggregate.
-# Democratic decision-making for high-stakes decisions.
+# One agent makes a proposal, several agents vote on it, and an aggregator
+# reports the decision. Each voter can judge from its own point of view.
 #
-# Use case: Model selection — 3 agents each recommend a model,
-# then vote on which recommendation to adopt.
-#
-#   proposers = [ProposerAgent(...) for _ in range(3)]
-#   voters = [VoterAgent(...) for _ in range(3)]
-#   aggregator = AggregatorAgent(...)
-#   pattern = create_consensus_pattern(proposers, voters, aggregator)
-#   result = await pattern.execute("Select the best model for credit scoring")
+# Use case: Model selection — should we adopt the proposed model?
 
-assert ProposerAgent is not None
-assert VoterAgent is not None
-assert AggregatorAgent is not None
+panel = create_consensus_pattern(
+    voter_perspectives=["accuracy", "cost", "fairness"],
+    **settings,
+)
+
+assert isinstance(panel.proposer, ProposerAgent)
+assert all(isinstance(voter, VoterAgent) for voter in panel.voters)
+assert [voter.perspective for voter in panel.voters] == ["accuracy", "cost", "fairness"]
+assert isinstance(panel.aggregator, AggregatorAgent)
+
+# With a real model:
+#
+#   proposal = panel.create_proposal("Which model for credit scoring?")
+#   for voter in panel.voters:
+#       voter.vote(proposal)
+#   decision = panel.determine_consensus(proposal["proposal_id"])
+#   print(decision["consensus_reached"], decision["final_decision"])
 
 # ── 4. Debate Pattern ──────────────────────────────────────────────
 # Adversarial: proponent argues FOR, opponent argues AGAINST,
@@ -109,58 +139,95 @@ assert AggregatorAgent is not None
 #
 # Use case: Risk assessment — proponent argues the model is safe,
 # opponent challenges with failure scenarios, judge decides.
-#
-#   proponent = ProponentAgent(model=model, position="Model is production-ready")
-#   opponent = OpponentAgent(model=model, position="Model has risks")
-#   judge = JudgeAgent(model=model)
-#   pattern = create_debate_pattern(proponent, opponent, judge, rounds=3)
-#   result = await pattern.execute("Should we deploy the credit scoring model?")
 
-assert ProponentAgent is not None
-assert OpponentAgent is not None
-assert JudgeAgent is not None
+debate = create_debate_pattern(**settings)
+
+assert isinstance(debate.proponent, ProponentAgent)
+assert isinstance(debate.opponent, OpponentAgent)
+assert isinstance(debate.judge, JudgeAgent)
+
+# With a real model:
+#
+#   result = debate.debate("Should we deploy the credit model?", rounds=2)
+#   print(result["judgment"]["winner"], result["judgment"]["reasoning"])
 
 # ── 5. Handoff Pattern ─────────────────────────────────────────────
-# Sequential specialists — each agent handles one phase, then
-# hands off to the next. Like a relay race.
+# Agents are arranged in tiers, like a support desk. Tier 1 looks at the
+# task first. If it cannot handle the task, the next tier gets it.
 #
-# Use case: ML pipeline stages — data prep → feature eng → training → eval
-#
-#   agents = [
-#       HandoffAgent(model=model, role="data_prep"),
-#       HandoffAgent(model=model, role="feature_eng"),
-#       HandoffAgent(model=model, role="trainer"),
-#       HandoffAgent(model=model, role="evaluator"),
-#   ]
-#   pattern = create_handoff_pattern(agents)
-#   result = await pattern.execute("Build an end-to-end model")
+# Use case: Let a cheap model answer easy questions, and pass only the hard
+# ones to a stronger model. tier_configs sets the options for each tier.
 
-assert HandoffAgent is not None
+desk = create_handoff_pattern(
+    num_tiers=3,
+    tier_configs={3: {"temperature": 0.0}},
+    **settings,
+)
+
+assert sorted(desk.tiers) == [1, 2, 3]
+assert all(isinstance(tier, HandoffAgent) for tier in desk.tiers.values())
+assert desk.tiers[3].config.temperature == 0.0, "Only tier 3 was changed"
+assert desk.tiers[1].config.temperature == 0.7, "The default"
+
+# With a real model:
+#
+#   result = desk.execute_with_handoff("Debug this failing job", max_tier=3)
+#   print(result["final_tier"], result["escalation_count"], result["result"])
 
 # ── 6. Sequential Pipeline Pattern ─────────────────────────────────
-# Similar to handoff but with stage-level processing signatures.
-# Each stage processes and transforms the output for the next stage.
+# Stages run in order. Each stage gets the output of the stage before it.
 #
-#   stages = [
-#       PipelineStageAgent(model=model, stage_name="research"),
-#       PipelineStageAgent(model=model, stage_name="analyze"),
-#       PipelineStageAgent(model=model, stage_name="recommend"),
-#   ]
-#   pipeline = create_sequential_pipeline(stages)
-#   result = await pipeline.execute("Evaluate market opportunity")
+# A stage is a BaseAgent with a process_stage() method. This method returns
+# the stage's output and its status. Our stages use plain Python instead of
+# a model, so we can run the whole pipeline here.
 
-assert PipelineStageAgent is not None
+
+class StageSignature(Signature):
+    """Process one stage of a pipeline."""
+
+    stage_input: str = InputField(description="Output of the stage before")
+    stage_output: str = OutputField(description="Input for the next stage")
+
+
+class TextStage(BaseAgent):
+    """A pipeline stage that applies one function to the text."""
+
+    def __init__(self, name: str, function) -> None:
+        super().__init__(
+            config=BaseAgentConfig(**settings),
+            signature=StageSignature(),
+            agent_id=name,
+        )
+        self.function = function
+
+    def process_stage(self, stage_input: str, context: str = "", pipeline_id=None):
+        return {
+            "stage_output": self.function(stage_input),
+            "stage_status": "success",
+        }
+
+
+pipeline = create_sequential_pipeline()
+pipeline.add_stage(TextStage("clean", str.strip))
+pipeline.add_stage(TextStage("shout", str.upper))
+assert pipeline.get_agent_ids() == ["clean", "shout"]
+
+outcome = pipeline.execute_pipeline("  market opportunity ")
+assert outcome["final_output"] == "MARKET OPPORTUNITY"
+assert outcome["stage_count"] == 2
+assert outcome["status"] == "success"
 
 # ── 7. Choosing the right pattern ───────────────────────────────────
-# | Pattern     | Best for                          | Agent count |
-# |-------------|-----------------------------------|-------------|
-# | Supervisor  | Complex delegated tasks           | 1 + N       |
-# | Consensus   | High-stakes decisions             | 2N + 1      |
-# | Debate      | Risk assessment, policy review    | 3 (fixed)   |
-# | Handoff     | Sequential specialist pipeline    | N           |
-# | Pipeline    | Data transformation chains        | N           |
+# | Pattern     | Best for                          | Agent count      |
+# |-------------|-----------------------------------|------------------|
+# | Supervisor  | Complex delegated tasks           | N workers + 2    |
+# | Consensus   | High-stakes decisions             | N voters + 2     |
+# | Debate      | Risk assessment, policy review    | 3 (fixed)        |
+# | Handoff     | Easy tasks first, hard ones up    | N tiers          |
+# | Pipeline    | Step-by-step processing           | N stages         |
 #
-# All patterns use LLM reasoning for decisions (not code conditionals).
-# See rules/agent-reasoning.md for the LLM-First rule.
+# The supervisor count is for create_supervisor_worker_pattern(), which adds
+# a supervisor and a coordinator. Pipeline.supervisor_worker(), shown in
+# 08_pipeline.py, adds no coordinator, so there it is N workers + 1.
 
 print("PASS: 04-agents/10_orchestration_patterns")

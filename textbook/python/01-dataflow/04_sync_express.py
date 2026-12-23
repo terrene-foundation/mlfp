@@ -13,6 +13,7 @@
 # Run: uv run python textbook/python/01-dataflow/04_sync_express.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -22,7 +23,7 @@ import tempfile
 from dataflow import DataFlow
 
 # ── Setup ───────────────────────────────────────────────────────────
-# SyncExpress wraps the async ExpressDataFlow methods with synchronous
+# SyncExpress wraps the async db.express methods with synchronous
 # equivalents. Useful in CLI scripts, synchronous FastAPI handlers,
 # pytest without asyncio, and other non-async code.
 #
@@ -30,12 +31,14 @@ from dataflow import DataFlow
 # background daemon thread so that database connections survive
 # across multiple sync calls.
 
-db_path = os.path.join(tempfile.gettempdir(), "textbook_dataflow_04.db")
+tmp_dir = tempfile.TemporaryDirectory()
+db_path = os.path.join(tmp_dir.name, "textbook_dataflow_04.db")
 db = DataFlow(database_url=f"sqlite:///{db_path}")
 
 
 @db.model
 class Book:
+    id: str
     title: str
     author: str
     pages: int
@@ -61,20 +64,21 @@ assert sync is not None, "express_sync property returns SyncExpress instance"
 book1 = sync.create(
     "Book",
     {
+        "id": "book-1",
         "title": "The Pragmatic Programmer",
         "author": "Hunt & Thomas",
         "pages": 352,
     },
 )
 
-assert "id" in book1, "Created record gets an auto-generated id"
+assert book1["id"] == "book-1"
 assert book1["title"] == "The Pragmatic Programmer"
-assert book1["available"] is True, "Default value applied"
 print(f"Created: {book1['title']}")
 
 book2 = sync.create(
     "Book",
     {
+        "id": "book-2",
         "title": "Clean Code",
         "author": "Robert C. Martin",
         "pages": 464,
@@ -83,6 +87,7 @@ book2 = sync.create(
 book3 = sync.create(
     "Book",
     {
+        "id": "book-3",
         "title": "Refactoring",
         "author": "Martin Fowler",
         "pages": 448,
@@ -96,6 +101,9 @@ fetched = sync.read("Book", book1["id"])
 
 assert fetched is not None, "Record found by id"
 assert fetched["title"] == "The Pragmatic Programmer"
+
+# SQLite has no true/false type. It stores True as 1 and False as 0.
+assert fetched["available"] == 1, "Default value (True) applied"
 print(f"Read: {fetched['title']}")
 
 # Read non-existent record returns None
@@ -106,14 +114,16 @@ assert missing is None, "Missing record returns None"
 
 updated = sync.update("Book", book3["id"], {"available": True})
 
-assert updated["available"] is True, "Field updated"
+assert updated["available"] == 1, "Field updated"
 print(f"Updated: {updated['title']} is now available")
 
 # Verify persistence
 refetched = sync.read("Book", book3["id"])
-assert refetched["available"] is True, "Update persisted"
+assert refetched["available"] == 1, "Update persisted"
 
 # ── 5. DELETE — remove a record ─────────────────────────────────────
+# On SQLite, delete() also returns True when no record has that id, so True
+# does not prove that anything was deleted. If that matters, read it first.
 
 deleted = sync.delete("Book", book2["id"])
 assert deleted is True, "Delete returns True on success"
@@ -126,8 +136,8 @@ assert gone is None, "Deleted record returns None on read"
 all_books = sync.list("Book")
 assert len(all_books) == 2, "Two books remain after delete"
 
-# List with ordering
-ordered = sync.list("Book", order_by="pages")
+# List with ordering. Pass field names in a list.
+ordered = sync.list("Book", order_by=["pages"])
 assert len(ordered) == 2
 pages = [b["pages"] for b in ordered]
 assert pages == sorted(pages), "Ordered by pages ascending"
@@ -145,17 +155,10 @@ sync2 = db.express_sync
 assert sync2 is sync, "Same SyncExpress instance returned"
 
 # ── Cleanup ─────────────────────────────────────────────────────────
+# db.close() is the synchronous way to close the database connections.
 
+db.close()
 
-async def teardown():
-    await db.stop()
-
-
-asyncio.run(teardown())
-
-try:
-    os.unlink(db_path)
-except OSError:
-    pass
+tmp_dir.cleanup()
 
 print("PASS: 01-dataflow/04_sync_express")

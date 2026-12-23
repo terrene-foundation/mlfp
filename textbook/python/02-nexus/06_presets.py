@@ -9,11 +9,13 @@
 # LEVEL: Intermediate
 # PARITY: Full — Rust has Preset enum and NexusEngine::builder()
 # VALIDATES: Preset, PresetConfig, NexusConfig, apply_preset, get_preset,
-#            NexusEngine, NexusEngineBuilder, EnterpriseMiddlewareConfig
+#            NexusEngine, NexusEngineBuilder, EnterpriseMiddlewareConfig,
+#            NexusAuthPlugin
 #
 # Run: uv run python textbook/python/02-nexus/06_presets.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 from nexus import Nexus
@@ -44,7 +46,7 @@ assert len(lightweight.middleware_factories) == 2  # CORS + Security Headers
 assert len(lightweight.plugin_factories) == 0  # No plugins
 
 # ── 3. Inspect all presets ─────────────────────────────────────────
-# Each preset adds progressively more middleware and plugins.
+# Each preset lists more factories than the one before it.
 
 none_preset = get_preset("none")
 assert len(none_preset.middleware_factories) == 0
@@ -53,7 +55,7 @@ assert len(none_preset.plugin_factories) == 0
 standard = get_preset("standard")
 assert (
     len(standard.middleware_factories) == 5
-)  # CORS + SecHeaders + CSRF + RateLimit + ErrorHandler
+)  # CORS + SecHeaders + CSRF + RateLimit + RequestMetrics
 
 saas = get_preset("saas")
 assert len(saas.middleware_factories) == 5
@@ -62,6 +64,10 @@ assert len(saas.plugin_factories) == 4  # JWT + RBAC + Tenant + Audit
 enterprise = get_preset("enterprise")
 assert len(enterprise.middleware_factories) == 5
 assert len(enterprise.plugin_factories) == 6  # SaaS plugins + SSO + FeatureFlags
+
+# IMPORTANT: the plugin factories are placeholders in this version. They log
+# "not yet implemented" and install nothing. "saas" and "enterprise" do NOT
+# check logins. Section 8 shows how to add the login check yourself.
 
 # ── 4. get_preset validation ──────────────────────────────────────
 # get_preset() raises ValueError for unknown preset names.
@@ -140,6 +146,64 @@ custom_config = NexusConfig(
 apply_preset(app2, "lightweight", custom_config)
 
 # The preset middleware is now applied to app2.
+app2_middleware = [m.name for m in app2.middleware]
+assert app2_middleware == ["CORSMiddleware", "SecurityHeadersMiddleware"]
+
+# The "saas" preset adds CSRF and rate limiting, but no login check. Its
+# plugins stay empty even when you set jwt_secret.
+import secrets
+
+saas_app = Nexus(api_port=8002, enable_durability=False)
+apply_preset(saas_app, "saas", NexusConfig(jwt_secret=secrets.token_urlsafe(32)))
+
+assert "CSRFMiddleware" in [m.name for m in saas_app.middleware]
+assert saas_app.plugins == {}  # No JWT, RBAC, tenant or audit plugin
+
+# To check logins, install NexusAuthPlugin. In a real app, read the secret
+# from .env.
+from nexus.auth import JWTConfig, NexusAuthPlugin
+
+saas_app.add_plugin(
+    NexusAuthPlugin.basic_auth(jwt=JWTConfig(secret=secrets.token_urlsafe(32)))
+)
+
+assert "nexus_auth" in saas_app.plugins
+stack = [m.cls.__name__ for m in saas_app.fastapi_app.user_middleware]
+assert "JWTMiddleware" in stack
+
+# Now a request without a valid token gets a 401 answer, except on a short
+# list of open routes. By default these are /health, /metrics, /docs,
+# /openapi.json, /redoc, /auth/login, /auth/refresh and /auth/sso/*. So
+# everyone can read your metrics and your API description. To choose your
+# own list, use JWTConfig(secret=..., exempt_paths=["/health"]).
+
+import asyncio
+
+import httpx
+
+
+def send(app: Nexus, method: str, path: str) -> httpx.Response:
+    """Send one request, without a token, inside this process."""
+
+    async def run() -> httpx.Response:
+        transport = httpx.ASGITransport(app=app.fastapi_app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://localhost"
+        ) as client:
+            return await client.request(method, path)
+
+    return asyncio.run(run())
+
+
+assert send(saas_app, "GET", "/workflows").status_code == 401  # Protected
+assert send(saas_app, "GET", "/health").status_code == 200  # Open to everyone
+assert send(saas_app, "GET", "/metrics").status_code == 200  # Open to everyone
+
+# NexusAuthPlugin protects HTTP only. Nexus also starts a built-in MCP
+# server on mcp_port (default 3001), open on every network interface. It
+# answers without a login check, and enable_auth=True does not change that.
+# Block that port with a firewall, or do not publish it from your container.
+assert saas_app._mcp_server.auth_provider is None
 
 # ── 9. NexusEngine builder pattern ─────────────────────────────────
 # NexusEngine wraps Nexus with enterprise middleware and a fluent
@@ -174,8 +238,11 @@ assert isinstance(engine.nexus, Nexus)
 assert engine.bind_addr == "0.0.0.0:8080"
 
 # ── 11. EnterpriseMiddlewareConfig ─────────────────────────────────
-# For fine-grained control, pass an explicit EnterpriseMiddlewareConfig
-# to the builder. This overrides the preset.
+# For more control, pass an explicit EnterpriseMiddlewareConfig to the
+# builder. The engine passes the CORS origins and the metrics switch on to
+# Nexus. The other switches, such as enable_audit, are stored but do not
+# add middleware. rate_limit_rpm is stored too, but the server does not
+# use it. The checks below show this.
 
 enterprise_config = EnterpriseMiddlewareConfig(
     enable_csrf=True,
@@ -199,7 +266,33 @@ engine2 = (
 )
 
 assert engine2.enterprise_config is enterprise_config
+
+# This is only the stored value.
 assert engine2.enterprise_config.rate_limit_rpm == 500
+
+# The server tells each caller the real limit in a response header. It is
+# still 100, the default. Nexus(preset=..., rate_limit=500) has the same
+# problem. To change the limit, build without a preset and then call
+# apply_preset() with your own NexusConfig.
+
+
+def enforced_limit(app: Nexus) -> str:
+    """Read the limit header of one answer."""
+    return send(app, "GET", "/health").headers["X-RateLimit-Limit"]
+
+
+assert enforced_limit(engine2.nexus) == "100"  # Not 500
+
+engine3 = (
+    NexusEngine.builder().bind("0.0.0.0:9090").config(enable_durability=False).build()
+)
+apply_preset(
+    engine3.nexus,
+    "standard",
+    NexusConfig(cors_origins=["https://api.example.com"], rate_limit=500),
+)
+
+assert enforced_limit(engine3.nexus) == "500"
 
 # ── 12. NexusEngine registration ──────────────────────────────────
 # NexusEngine delegates register() and start() to the underlying
@@ -237,9 +330,11 @@ assert simple.enterprise_config is None  # No enterprise features
 # - NexusConfig: all settings factories need (CORS, JWT, rate limit, etc.)
 # - Nexus(preset="lightweight"): one-line middleware stack
 # - apply_preset(app, name, config): manual preset application
+# - NexusAuthPlugin: the login check that no preset adds for you
 # - NexusEngine.builder(): fluent builder with .preset(), .bind(), .build()
 # - Preset enum: NONE, SAAS, ENTERPRISE (cross-SDK parity)
-# - EnterpriseMiddlewareConfig: fine-grained override for the builder
+# - EnterpriseMiddlewareConfig: CORS and metrics for the builder
+# - Rate limit: apply_preset(app, name, NexusConfig(rate_limit=...))
 # - NOTE: We don't call start() because it blocks
 
 print("PASS: 02-nexus/06_presets")

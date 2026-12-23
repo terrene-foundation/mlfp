@@ -14,12 +14,13 @@ This chapter covers:
 - Data-quality alerts via `AlertConfig`
 - Comparing two datasets with `compare()`
 - Serialization round-trips for reproducible reporting
+- Charts with `visualize()` and an HTML report with `to_html()`
 
 ## Prerequisites
 
 | Requirement | Details                   |
 | ----------- | ------------------------- |
-| Python      | 3.10+                     |
+| Python      | 3.11+                     |
 | kailash-ml  | `pip install kailash-ml`  |
 | polars      | Installed with kailash-ml |
 | Level       | Basic                     |
@@ -45,16 +46,16 @@ Before training any model, you need to understand your data. DataExplorer automa
 
 Alerts are data-quality warnings that fire when a column exceeds a threshold. The eight alert types are:
 
-| Alert Type         | Trigger                                                         |
-| ------------------ | --------------------------------------------------------------- |
-| `high_nulls`       | Null percentage exceeds `high_null_pct_threshold`               |
-| `constant`         | Column has only one unique value                                |
-| `high_skewness`    | Absolute skewness exceeds `skewness_threshold`                  |
-| `high_zeros`       | Zero percentage exceeds `zero_pct_threshold`                    |
-| `high_cardinality` | Cardinality ratio exceeds `high_cardinality_ratio`              |
-| `high_correlation` | Correlation between a pair exceeds `high_correlation_threshold` |
-| `duplicates`       | Duplicate percentage exceeds `duplicate_pct_threshold`          |
-| `imbalanced`       | Class imbalance ratio exceeds `imbalance_ratio_threshold`       |
+| Alert Type         | Trigger                                                                           |
+| ------------------ | --------------------------------------------------------------------------------- |
+| `high_nulls`       | Null percentage exceeds `high_null_pct_threshold`                                 |
+| `constant`         | Column has only one unique value (`constant_threshold`)                           |
+| `high_skewness`    | Absolute skewness exceeds `skewness_threshold`                                    |
+| `high_zeros`       | Zero percentage exceeds `zero_pct_threshold`                                      |
+| `high_cardinality` | Cardinality ratio exceeds `high_cardinality_ratio`                                |
+| `high_correlation` | Correlation between a pair exceeds `high_correlation_threshold`                   |
+| `duplicates`       | Duplicate percentage exceeds `duplicate_pct_threshold`                            |
+| `imbalanced`       | In a string column, the rarest value's share is below `imbalance_ratio_threshold` |
 
 You create an `AlertConfig` with custom thresholds and pass it to `DataExplorer(alert_config=...)`.
 
@@ -69,6 +70,8 @@ You create an `AlertConfig` with custom thresholds and pass it to `DataExplorer(
 | `DataExplorer()`                                    | Instantiate the explorer, optionally with `AlertConfig`                                                                                                                                                                                                                  |
 | `explorer.profile(df, columns=None)`                | Async. Profile a DataFrame, optionally a subset of columns                                                                                                                                                                                                               |
 | `explorer.compare(df_a, df_b)`                      | Async. Profile both DataFrames and compute deltas                                                                                                                                                                                                                        |
+| `explorer.visualize(df)`                            | Async. Returns a `VisualizationReport` whose `figures` are plotly charts                                                                                                                                                                                                 |
+| `explorer.to_html(df, title=...)`                   | Async. Returns the full report as an HTML string                                                                                                                                                                                                                         |
 | `DataProfile`                                       | Result of `profile()`. Fields: `n_rows`, `n_columns`, `columns`, `correlation_matrix`, `spearman_matrix`, `alerts`, `duplicate_count`, `memory_bytes`, `sample_head`, `sample_tail`, `type_summary`                                                                      |
 | `ColumnProfile`                                     | Per-column stats. Fields: `name`, `dtype`, `count`, `null_count`, `null_pct`, `unique_count`, `cardinality_ratio`, `mean`, `std`, `min_val`, `max_val`, `q25`, `q50`, `q75`, `skewness`, `kurtosis`, `iqr`, `outlier_count`, `zero_count`, `inferred_type`, `top_values` |
 | `AlertConfig(...)`                                  | Configure alert thresholds                                                                                                                                                                                                                                               |
@@ -98,8 +101,11 @@ df = pl.DataFrame({
 
 ### Step 2: Instantiate and Profile
 
+> **Where await works:** In a notebook, you can run these lines as they are. In a `.py` file, `await` outside a function is a syntax error. Put the lines inside `async def main():` and call `asyncio.run(main())`, as the full script `textbook/python/05-ml/01_data_explorer.py` does.
+
 ```python
-from kailash_ml.engines.data_explorer import DataExplorer, DataProfile
+from kailash_ml import DataExplorer
+from kailash_ml.engines.data_explorer import DataProfile
 
 explorer = DataExplorer()
 profile = await explorer.profile(df)
@@ -132,8 +138,16 @@ assert age_col.cardinality_ratio == age_col.unique_count / age_col.count
 
 ### Step 4: Check Type Inference
 
+DataExplorer looks at the dtype and at how many distinct values a column holds. A number column is `constant` when it has one value, `boolean` when it holds only 0 and 1, `id` when every row has a different value, `categorical` when it has 10 or fewer distinct values, and `numeric` otherwise. Small samples can therefore give surprising labels.
+
 ```python
-assert age_col.inferred_type == "numeric"
+# Every age is different, so the column looks like a row identifier
+assert age_col.inferred_type == "id"
+
+# With more rows, ages repeat but still take many values: numeric
+ages_df = pl.DataFrame({"age": [20 + (i % 15) for i in range(40)]})
+ages_profile = await explorer.profile(ages_df)
+assert ages_profile.columns[0].inferred_type == "numeric"
 
 dept_col = next(cp for cp in profile.columns if cp.name == "department")
 assert dept_col.inferred_type == "categorical"
@@ -151,7 +165,7 @@ assert profile.spearman_matrix is not None
 ### Step 6: Configure Strict Alerts
 
 ```python
-from kailash_ml.engines.data_explorer import AlertConfig
+from kailash_ml import AlertConfig
 
 strict_config = AlertConfig(
     high_null_pct_threshold=0.01,    # Alert at >1% nulls
@@ -195,11 +209,25 @@ restored = DataProfile.from_dict(profile_dict)
 assert restored.n_rows == profile.n_rows
 ```
 
+### Step 10: Charts and an HTML Report
+
+`visualize()` returns plotly figures. `to_html()` returns the whole report as one HTML string that you can write to a file and open in a browser.
+
+```python
+report = await explorer.visualize(df)
+assert "age" in report.figures          # histogram
+assert "department" in report.figures   # bar chart
+assert "correlation" in report.figures  # heatmap
+
+html = await explorer.to_html(df, title="Staff Data Profile")
+assert "Staff Data Profile" in html
+```
+
 ## Common Mistakes
 
 | Mistake                                                 | What Happens                                       | Fix                                                                  |
 | ------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------- |
-| Passing a pandas DataFrame                              | `TypeError`                                        | Use `polars.DataFrame` only                                          |
+| Passing a pandas DataFrame                              | `AttributeError`                                   | Use `polars.DataFrame` only                                          |
 | Forgetting `await` on `profile()`                       | Returns a coroutine, not a `DataProfile`           | Always `await explorer.profile(df)`                                  |
 | Ignoring alerts                                         | Data quality issues silently propagate to training | Check `profile.alerts` and address them                              |
 | Using default thresholds for all domains                | Alerts may be too lenient or too strict            | Customize `AlertConfig` for your domain                              |

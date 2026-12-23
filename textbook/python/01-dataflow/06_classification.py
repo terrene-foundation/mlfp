@@ -15,6 +15,7 @@
 # Run: uv run python textbook/python/01-dataflow/06_classification.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -166,13 +167,18 @@ assert level == "pii", f"Expected 'pii', got '{level}'"
 level = policy.classify("Customer", "notes")
 assert level == "internal"
 
-# Unclassified field defaults to "public"
+# A field nobody classified gets the strictest level. This is called
+# "fail-closed": if you forget to label a field, it stays protected.
 level = policy.classify("Customer", "nonexistent")
-assert level == "public", "Unclassified defaults to public"
+assert level == "highly_confidential", "Unclassified gets the strictest level"
 
-# Unregistered model also defaults to "public"
+# The same rule applies to a model that was never registered
 level = policy.classify("UnknownModel", "field")
-assert level == "public"
+assert level == "highly_confidential"
+
+# So label harmless fields as PUBLIC yourself when anyone may see them.
+# get_field() tells you if a label exists: it returns None when there is none.
+assert policy.get_field("Customer", "nonexistent") is None
 
 print("ClassificationPolicy: classify() lookups verified")
 

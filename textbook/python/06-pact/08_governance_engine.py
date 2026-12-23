@@ -12,6 +12,7 @@
 # Run: uv run python textbook/python/06-pact/08_governance_engine.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 from kailash.trust import ConfidentialityLevel, TrustPosture
@@ -32,8 +33,6 @@ from kailash.trust.pact.config import (
     OrgDefinition,
     TeamConfig,
 )
-
-TrustPostureLevel = TrustPosture
 
 # ── 1. Create an OrgDefinition ──────────────────────────────────────
 
@@ -73,8 +72,8 @@ org_def = OrgDefinition(
 engine = GovernanceEngine(org_def)
 
 # The engine compiled the org internally
-assert engine._compiled_org.org_id == "engine-demo"
-assert "D1-R1" in engine._compiled_org.nodes
+assert engine.get_org().org_id == "engine-demo"
+assert "D1-R1" in engine.get_org().nodes
 
 # ── 3. Grant clearance through the engine ───────────────────────────
 # All state mutations go through the engine for thread safety.
@@ -184,6 +183,15 @@ low_cost_verdict = engine.verify_action(
 )
 assert low_cost_verdict.allowed is True
 
+# Above requires_approval_above_usd (5000) the action waits for a human.
+held_verdict = engine.verify_action("D1-R1-T1-R1", "provision", {"cost": 6000.0})
+assert held_verdict.level == "held"
+assert held_verdict.allowed is False
+
+# Above max_spend_usd (10000) the action is blocked.
+over_verdict = engine.verify_action("D1-R1-T1-R1", "provision", {"cost": 20000.0})
+assert over_verdict.level == "blocked"
+
 # ── 8. check_access — knowledge access through the engine ───────────
 # The engine gathers clearances, KSPs, and bridges from its stores.
 
@@ -196,13 +204,14 @@ ops_doc = KnowledgeItem(
 decision = engine.check_access(
     role_address="D1-R1-T1-R1-R1",
     knowledge_item=ops_doc,
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
 )
 
 assert decision.allowed is True  # SRE is in the same team
 
-# ── 9. check_access — fail-closed on errors ────────────────────────
-# The engine catches all exceptions and returns DENY.
+# ── 9. check_access — denied when clearance is too low ─────────────
+# The same five steps as can_access() decide. If the engine hits an
+# error while it checks, it also answers DENY.
 
 secret_doc = KnowledgeItem(
     item_id="doc-classified",
@@ -214,7 +223,7 @@ secret_doc = KnowledgeItem(
 secret_decision = engine.check_access(
     role_address="D1-R1-T1-R1-R1",
     knowledge_item=secret_doc,
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
 )
 
 assert secret_decision.allowed is False
@@ -244,24 +253,37 @@ from kailash.trust.pact import compile_org
 
 compiled = compile_org(org_def)
 engine2 = GovernanceEngine(compiled)
-assert engine2._compiled_org.org_id == "engine-demo"
+assert engine2.get_org().org_id == "engine-demo"
 
 # ── 12. Thread safety ───────────────────────────────────────────────
-# All public methods acquire self._lock. Verify the lock exists.
+# The engine uses a lock, so many threads can share one engine.
 
-import threading
+from concurrent.futures import ThreadPoolExecutor
 
-assert isinstance(engine._lock, threading.Lock)
+with ThreadPoolExecutor(max_workers=8) as pool:
+    parallel = list(
+        pool.map(lambda _: engine.verify_action("D1-R1-T1-R1", "deploy"), range(50))
+    )
 
-# ── 13. verify_action is fail-closed ────────────────────────────────
-# Any exception path returns BLOCKED. This is tested implicitly by the
-# engine's try/except in verify_action. We can verify the contract:
+assert len(parallel) == 50
+assert all(v.level == "auto_approved" for v in parallel)
 
-# Verify that the engine returns a GovernanceVerdict even for unknown roles
+# ── 13. Bad input is blocked, but a missing envelope is not ─────────
+# A cost that is not a real number cannot be compared with a limit, so the
+# engine blocks the action.
+
+nan_verdict = engine.verify_action("D1-R1-T1-R1", "provision", {"cost": float("nan")})
+assert nan_verdict.level == "blocked"
+
+# Watch out: no envelope means no limits. Even an address that does not
+# exist in the organization is approved, because nothing restricts it.
+
 unknown_verdict = engine.verify_action("D99-R99", "some_action")
-assert isinstance(unknown_verdict, GovernanceVerdict)
-# Unknown role with no envelope = auto_approved (no constraints)
-# or blocked (depending on vacancy/clearance checks)
-assert unknown_verdict.level in ("auto_approved", "blocked", "flagged", "held")
+assert unknown_verdict.level == "auto_approved"
+
+# So do two things. Give every role an envelope, and check that the
+# address exists before you ask for a verdict.
+assert engine.get_node("D99-R99") is None
+assert engine.get_node("D1-R1-T1-R1") is not None
 
 print("PASS: 06-pact/08_governance_engine")

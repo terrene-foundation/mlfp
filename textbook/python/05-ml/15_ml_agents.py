@@ -5,7 +5,7 @@
 # Kailash SDK Textbook — ML / ML Agents & AgentGuardrailMixin
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Demonstrate the 6 ML Kaizen agents, the AgentInfusionProtocol
-#            double opt-in pattern, and the 5 mandatory guardrails
+#            that connects an agent to an engine, and the 5 guardrails
 #            (confidence, cost budget, approval gate, baseline comparison,
 #            audit trail).
 # LEVEL: Advanced
@@ -16,13 +16,15 @@
 #            CostTracker, AuditEntry, ApprovalRequest, ApprovalResult,
 #            AgentInfusionProtocol
 #
-# NOTE: Running the agents requires `pip install kailash-ml[agents]`
-#       (kailash-kaizen).  This tutorial validates the types and
-#       guardrail machinery WITHOUT calling live LLMs.
+# NOTE: The agents need `pip install kailash-ml[agents]`
+#       (kailash-kaizen).  This tutorial loads the agent classes and runs
+#       the guardrails.  It does NOT ask an agent a question, so it makes
+#       no LLM call and needs no API key.
 #
 # Run: uv run python textbook/python/05-ml/15_ml_agents.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import math
@@ -44,7 +46,7 @@ from kailash_ml.types import AgentInfusionProtocol
 
 # ── 1. The 6 ML agents are lazy-loaded via __getattr__ ──────────────
 # They require `pip install kailash-ml[agents]`.  We verify the lazy
-# loading mechanism works by importing the module itself.
+# loading mechanism works by importing the module and then each class.
 
 from kailash_ml import agents  # noqa: F401
 
@@ -60,6 +62,19 @@ expected_agents = {
 
 assert set(agents.__all__) == expected_agents
 
+for agent_name in sorted(expected_agents):
+    agent_class = getattr(agents, agent_name)
+    assert agent_class.__name__ == agent_name
+
+# Each agent reads its model name from the DEFAULT_LLM_MODEL environment
+# variable.  Creating an agent does not contact an LLM.
+#
+# LIMIT: with the library versions this course installs, the agents' own
+# methods (for example ModelSelectorAgent.select()) stop with a TypeError
+# before they reach an LLM.  Until that is fixed in kailash-ml, build your
+# agent with Kaizen directly, as in the 03-kaizen and 04-agents chapters,
+# and put the guardrails from Parts C to E around it.
+
 # Attempting to import a non-existent agent raises AttributeError
 try:
     agents.__getattr__("NonExistentAgent")
@@ -68,7 +83,7 @@ except AttributeError:
     pass  # Expected
 
 # ════════════════════════════════════════════════════════════════════════
-# Part B: AgentInfusionProtocol (double opt-in)
+# Part B: AgentInfusionProtocol (how an engine accepts an agent)
 # ════════════════════════════════════════════════════════════════════════
 
 # ── 2. AgentInfusionProtocol is a runtime-checkable Protocol ─────────
@@ -78,10 +93,11 @@ assert hasattr(AgentInfusionProtocol, "suggest_features")
 assert hasattr(AgentInfusionProtocol, "interpret_results")
 assert hasattr(AgentInfusionProtocol, "interpret_drift")
 
-# Double opt-in means:
-#   1. pip install kailash-ml[agents]   (install the kaizen dependency)
-#   2. agent=True in config             (opt-in at call site)
-# Without BOTH, agent features are not used.
+# Any object with these four async methods can be passed to an engine:
+#   TrainingPipeline.train(..., agent=my_agent)
+#   DriftMonitor.check_drift(..., agent=my_agent)
+# If you do not pass one, no agent is used and nothing is spent.  The agent
+# only advises: the engine still trains, scores and measures by itself.
 
 # ════════════════════════════════════════════════════════════════════════
 # Part C: Guardrail Config & Validation

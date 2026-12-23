@@ -49,12 +49,13 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <li>Data-quality alerts via <code>AlertConfig</code></li>
 <li>Comparing two datasets with <code>compare()</code></li>
 <li>Serialization round-trips for reproducible reporting</li>
+<li>Charts with <code>visualize()</code> and an HTML report with <code>to_html()</code></li>
 </ul>
 
 <h2>Prerequisites</h2>
 <table>
 <tr><th>Requirement</th><th>Details</th></tr>
-<tr><td>Python</td><td>3.10+</td></tr>
+<tr><td>Python</td><td>3.11+</td></tr>
 <tr><td>kailash-ml</td><td><code>pip install kailash-ml</code></td></tr>
 <tr><td>polars</td><td>Installed with kailash-ml</td></tr>
 <tr><td>Level</td><td>Basic</td></tr>
@@ -80,13 +81,13 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <table>
 <tr><th>Alert Type</th><th>Trigger</th></tr>
 <tr><td><code>high_nulls</code></td><td>Null percentage exceeds <code>high_null_pct_threshold</code></td></tr>
-<tr><td><code>constant</code></td><td>Column has only one unique value</td></tr>
+<tr><td><code>constant</code></td><td>Column has only one unique value (<code>constant_threshold</code>)</td></tr>
 <tr><td><code>high_skewness</code></td><td>Absolute skewness exceeds <code>skewness_threshold</code></td></tr>
 <tr><td><code>high_zeros</code></td><td>Zero percentage exceeds <code>zero_pct_threshold</code></td></tr>
 <tr><td><code>high_cardinality</code></td><td>Cardinality ratio exceeds <code>high_cardinality_ratio</code></td></tr>
 <tr><td><code>high_correlation</code></td><td>Correlation between a pair exceeds <code>high_correlation_threshold</code></td></tr>
 <tr><td><code>duplicates</code></td><td>Duplicate percentage exceeds <code>duplicate_pct_threshold</code></td></tr>
-<tr><td><code>imbalanced</code></td><td>Class imbalance ratio exceeds <code>imbalance_ratio_threshold</code></td></tr>
+<tr><td><code>imbalanced</code></td><td>In a string column, the rarest value's share is below <code>imbalance_ratio_threshold</code></td></tr>
 </table>
 
 <h3>Dataset Comparison</h3>
@@ -98,6 +99,8 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <tr><td><code>DataExplorer()</code></td><td>Instantiate the explorer, optionally with <code>AlertConfig</code></td></tr>
 <tr><td><code>explorer.profile(df, columns=None)</code></td><td>Async. Profile a DataFrame, optionally a subset of columns</td></tr>
 <tr><td><code>explorer.compare(df_a, df_b)</code></td><td>Async. Profile both DataFrames and compute deltas</td></tr>
+<tr><td><code>explorer.visualize(df)</code></td><td>Async. Returns a <code>VisualizationReport</code> whose <code>figures</code> are plotly charts</td></tr>
+<tr><td><code>explorer.to_html(df, title=...)</code></td><td>Async. Returns the full report as an HTML string</td></tr>
 <tr><td><code>DataProfile</code></td><td>Result of <code>profile()</code> with fields: <code>n_rows</code>, <code>n_columns</code>, <code>columns</code>, <code>correlation_matrix</code>, <code>spearman_matrix</code>, <code>alerts</code>, <code>duplicate_count</code>, <code>memory_bytes</code>, etc.</td></tr>
 <tr><td><code>ColumnProfile</code></td><td>Per-column stats: <code>name</code>, <code>dtype</code>, <code>count</code>, <code>null_count</code>, <code>null_pct</code>, <code>mean</code>, <code>std</code>, <code>skewness</code>, <code>kurtosis</code>, <code>inferred_type</code>, <code>top_values</code></td></tr>
 <tr><td><code>AlertConfig(...)</code></td><td>Configure alert thresholds</td></tr>
@@ -122,17 +125,18 @@ df = pl.DataFrame({
 })</code></pre>
 
 <h3>Step 2: Instantiate and Profile</h3>
-<pre><code class="language-python">from kailash_ml.engines.data_explorer import DataExplorer, DataProfile
+<div class="callout">
+<strong>Where await works:</strong> In a notebook, you can run these lines as they are. In a <code>.py</code> file, <code>await</code> outside a function is a syntax error. Put the lines inside <code>async def main():</code> and call <code>asyncio.run(main())</code>, as the full script <code>textbook/python/05-ml/01_data_explorer.py</code> does.
+</div>
+
+<pre><code class="language-python">from kailash_ml import DataExplorer
+from kailash_ml.engines.data_explorer import DataProfile
 
 explorer = DataExplorer()
 profile = await explorer.profile(df)
 
 assert profile.n_rows == 10
 assert profile.n_columns == 5</code></pre>
-
-<div class="callout">
-<strong>Async by default:</strong> <code>profile()</code> is an async method. In scripts, wrap the call in <code>asyncio.run(main())</code>. In Jupyter, use top-level <code>await</code>.
-</div>
 
 <h3>Step 3: Inspect Column Statistics</h3>
 <pre><code class="language-python">age_col = next(cp for cp in profile.columns if cp.name == "age")
@@ -151,7 +155,14 @@ assert age_col.iqr is not None
 assert age_col.cardinality_ratio == age_col.unique_count / age_col.count</code></pre>
 
 <h3>Step 4: Check Type Inference</h3>
-<pre><code class="language-python">assert age_col.inferred_type == "numeric"
+<p>DataExplorer looks at the dtype and at how many distinct values a column holds. A number column is <code>constant</code> when it has one value, <code>boolean</code> when it holds only 0 and 1, <code>id</code> when every row has a different value, <code>categorical</code> when it has 10 or fewer distinct values, and <code>numeric</code> otherwise. Small samples can therefore give surprising labels.</p>
+<pre><code class="language-python"># Every age is different, so the column looks like a row identifier
+assert age_col.inferred_type == "id"
+
+# With more rows, ages repeat but still take many values: numeric
+ages_df = pl.DataFrame({"age": [20 + (i % 15) for i in range(40)]})
+ages_profile = await explorer.profile(ages_df)
+assert ages_profile.columns[0].inferred_type == "numeric"
 
 dept_col = next(cp for cp in profile.columns if cp.name == "department")
 assert dept_col.inferred_type == "categorical"
@@ -163,7 +174,7 @@ assert abs(profile.correlation_matrix["age"]["age"] - 1.0) &lt; 0.01
 assert profile.spearman_matrix is not None</code></pre>
 
 <h3>Step 6: Configure Strict Alerts</h3>
-<pre><code class="language-python">from kailash_ml.engines.data_explorer import AlertConfig
+<pre><code class="language-python">from kailash_ml import AlertConfig
 
 strict_config = AlertConfig(
     high_null_pct_threshold=0.01,    # Alert at >1% nulls
@@ -197,10 +208,20 @@ assert "column_deltas" in comparison</code></pre>
 restored = DataProfile.from_dict(profile_dict)
 assert restored.n_rows == profile.n_rows</code></pre>
 
+<h3>Step 10: Charts and an HTML Report</h3>
+<p><code>visualize()</code> returns plotly figures. <code>to_html()</code> returns the whole report as one HTML string that you can write to a file and open in a browser.</p>
+<pre><code class="language-python">report = await explorer.visualize(df)
+assert "age" in report.figures          # histogram
+assert "department" in report.figures   # bar chart
+assert "correlation" in report.figures  # heatmap
+
+html = await explorer.to_html(df, title="Staff Data Profile")
+assert "Staff Data Profile" in html</code></pre>
+
 <h2>Common Mistakes</h2>
 <table>
 <tr><th>Mistake</th><th>What Happens</th><th>Fix</th></tr>
-<tr><td>Passing a pandas DataFrame</td><td><code>TypeError</code></td><td>Use <code>polars.DataFrame</code> only</td></tr>
+<tr><td>Passing a pandas DataFrame</td><td><code>AttributeError</code></td><td>Use <code>polars.DataFrame</code> only</td></tr>
 <tr><td>Forgetting <code>await</code> on <code>profile()</code></td><td>Returns a coroutine, not a <code>DataProfile</code></td><td>Always <code>await explorer.profile(df)</code></td></tr>
 <tr><td>Ignoring alerts</td><td>Data quality issues silently propagate to training</td><td>Check <code>profile.alerts</code> and address them</td></tr>
 <tr><td>Using default thresholds for all domains</td><td>Alerts may be too lenient or too strict</td><td>Customize <code>AlertConfig</code> for your domain</td></tr>

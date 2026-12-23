@@ -31,7 +31,7 @@
 <body>
 
 <h1>Kailash SDK Textbook</h1>
-<p>Complete reference for the Kailash Python SDK. 83 tutorials across 9 packages, from workflow basics to production deployment. Each chapter includes working code, API reference, common mistakes, and exercises.</p>
+<p>Complete reference for the Kailash Python SDK. 83 tutorials across 9 packages, from workflow basics to production deployment. Chapters with a page include working code, API reference, common mistakes, and exercises. The others link to their runnable Python script.</p>
 
 <div class="stats">
   <div class="stat"><div class="stat-num">83</div><div class="stat-label">Tutorials</div></div>
@@ -48,14 +48,14 @@
   <ul class="chapter-list">
     <li><a href="00-core/01_workflow_builder.html"><span class="chapter-num">01</span> WorkflowBuilder Basics</a></li>
     <li><a href="00-core/02_node_types.html"><span class="chapter-num">02</span> Node Types and Configuration</a></li>
-    <li><a href="00-core/03_custom_nodes.html"><span class="chapter-num">03</span> Writing Custom Nodes</a></li>
-    <li><a href="00-core/04_connections.html"><span class="chapter-num">04</span> Node Connections and Data Flow</a></li>
-    <li><a href="00-core/05_runtime.html"><span class="chapter-num">05</span> LocalRuntime Execution</a></li>
-    <li><a href="00-core/06_conditional.html"><span class="chapter-num">06</span> Conditional Branching</a></li>
-    <li><a href="00-core/07_value_types.html"><span class="chapter-num">07</span> Value Type System</a></li>
-    <li><a href="00-core/08_error_handling.html"><span class="chapter-num">08</span> Error Handling Patterns</a></li>
-    <li><a href="00-core/09_async_patterns.html"><span class="chapter-num">09</span> Async Execution</a></li>
-    <li><a href="00-core/10_connection_manager.html"><span class="chapter-num">10</span> ConnectionManager</a></li>
+    <li><a href="../python/00-core/03_custom_nodes.py"><span class="chapter-num">03</span> Writing Custom Nodes (Python script)</a></li>
+    <li><a href="../python/00-core/04_connections.py"><span class="chapter-num">04</span> Node Connections and Data Flow (Python script)</a></li>
+    <li><a href="../python/00-core/05_local_runtime.py"><span class="chapter-num">05</span> LocalRuntime Execution (Python script)</a></li>
+    <li><a href="../python/00-core/06_python_code_node.py"><span class="chapter-num">06</span> PythonCodeNode Deep Dive (Python script)</a></li>
+    <li><a href="../python/00-core/07_conditional_node.py"><span class="chapter-num">07</span> Conditional Branching with SwitchNode (Python script)</a></li>
+    <li><a href="../python/00-core/08_value_types.py"><span class="chapter-num">08</span> Value Types in Workflows (Python script)</a></li>
+    <li><a href="../python/00-core/09_error_handling.py"><span class="chapter-num">09</span> Error Handling (Python script)</a></li>
+    <li><a href="../python/00-core/10_connection_manager.py"><span class="chapter-num">10</span> ConnectionManager (Python script)</a></li>
   </ul>
 </div>
 
@@ -63,15 +63,15 @@
   <h3>01 — DataFlow <span class="badge badge-basic">9 chapters</span></h3>
   <p>Zero-config database operations: models, express CRUD, filters, transactions, validators, multi-tenant, provenance.</p>
   <ul class="chapter-list">
-    <li><a href="01-dataflow/01_dataflow_model.html"><span class="chapter-num">01</span> DataFlow Models</a></li>
-    <li><a href="01-dataflow/02_express_crud.html"><span class="chapter-num">02</span> Express CRUD Operations</a></li>
-    <li><a href="01-dataflow/03_list_filters.html"><span class="chapter-num">03</span> List Filters and Queries</a></li>
-    <li><a href="01-dataflow/04_sync_express.html"><span class="chapter-num">04</span> Sync Express Operations</a></li>
-    <li><a href="01-dataflow/05_validators.html"><span class="chapter-num">05</span> Field Validators</a></li>
-    <li><a href="01-dataflow/06_classification.html"><span class="chapter-num">06</span> Data Classification</a></li>
-    <li><a href="01-dataflow/07_transactions.html"><span class="chapter-num">07</span> Transaction Management</a></li>
-    <li><a href="01-dataflow/08_multi_tenant.html"><span class="chapter-num">08</span> Multi-Tenant Operations</a></li>
-    <li><a href="01-dataflow/09_provenance.html"><span class="chapter-num">09</span> Data Provenance</a></li>
+    <li><a href="../python/01-dataflow/01_dataflow_model.py"><span class="chapter-num">01</span> DataFlow Models (Python script)</a></li>
+    <li><a href="../python/01-dataflow/02_express_crud.py"><span class="chapter-num">02</span> Express CRUD Operations (Python script)</a></li>
+    <li><a href="../python/01-dataflow/03_list_filters.py"><span class="chapter-num">03</span> List Filters and Queries (Python script)</a></li>
+    <li><a href="../python/01-dataflow/04_sync_express.py"><span class="chapter-num">04</span> Sync Express Operations (Python script)</a></li>
+    <li><a href="../python/01-dataflow/05_validators.py"><span class="chapter-num">05</span> Field Validators (Python script)</a></li>
+    <li><a href="../python/01-dataflow/06_classification.py"><span class="chapter-num">06</span> Data Classification (Python script)</a></li>
+    <li><a href="../python/01-dataflow/07_transactions.py"><span class="chapter-num">07</span> Transaction Management (Python script)</a></li>
+    <li><a href="../python/01-dataflow/08_multi_tenant.py"><span class="chapter-num">08</span> Multi-Tenant Operations (Python script)</a></li>
+    <li><a href="../python/01-dataflow/09_provenance.py"><span class="chapter-num">09</span> Data Provenance (Python script)</a></li>
   </ul>
 </div>
 
@@ -99,8 +99,8 @@
     <li><a href="03-kaizen/02_delegate.html"><span class="chapter-num">02</span> Delegate Pattern</a></li>
     <li><a href="03-kaizen/03_agent_config.html"><span class="chapter-num">03</span> Agent Configuration</a></li>
     <li><a href="03-kaizen/04_llm_providers.html"><span class="chapter-num">04</span> LLM Providers</a></li>
-    <li><a href="03-kaizen/05_cost_tracking.html"><span class="chapter-num">05</span> Cost Tracking</a></li>
-    <li><a href="03-kaizen/06_structured_output.html"><span class="chapter-num">06</span> Structured Output</a></li>
+    <li><a href="../python/03-kaizen/05_cost_tracking.py"><span class="chapter-num">05</span> Cost Tracking (Python script)</a></li>
+    <li><a href="../python/03-kaizen/06_structured_output.py"><span class="chapter-num">06</span> Structured Output (Python script)</a></li>
   </ul>
 </div>
 
@@ -108,16 +108,16 @@
   <h3>04 — Agents <span class="badge badge-intermediate">10 chapters</span></h3>
   <p>Specialized agents: Delegate, SimpleQA, ReAct, Chain-of-Thought, RAG, streaming, orchestration patterns.</p>
   <ul class="chapter-list">
-    <li><a href="04-agents/01_delegate.html"><span class="chapter-num">01</span> Delegate Agent</a></li>
-    <li><a href="04-agents/02_simple_qa.html"><span class="chapter-num">02</span> SimpleQA Agent</a></li>
-    <li><a href="04-agents/03_react_agent.html"><span class="chapter-num">03</span> ReAct Agent</a></li>
-    <li><a href="04-agents/04_chain_of_thought.html"><span class="chapter-num">04</span> Chain-of-Thought</a></li>
-    <li><a href="04-agents/05_rag_research.html"><span class="chapter-num">05</span> RAG Research Agent</a></li>
-    <li><a href="04-agents/06_streaming_chat.html"><span class="chapter-num">06</span> Streaming Chat</a></li>
-    <li><a href="04-agents/07_governed_supervisor.html"><span class="chapter-num">07</span> Governed Supervisor</a></li>
-    <li><a href="04-agents/08_pipeline.html"><span class="chapter-num">08</span> Pipeline Routing</a></li>
-    <li><a href="04-agents/09_tree_of_thoughts.html"><span class="chapter-num">09</span> Tree of Thoughts</a></li>
-    <li><a href="04-agents/10_orchestration_patterns.html"><span class="chapter-num">10</span> Orchestration Patterns</a></li>
+    <li><a href="../python/04-agents/01_delegate.py"><span class="chapter-num">01</span> Delegate Agent (Python script)</a></li>
+    <li><a href="../python/04-agents/02_simple_qa.py"><span class="chapter-num">02</span> SimpleQA Agent (Python script)</a></li>
+    <li><a href="../python/04-agents/03_react_agent.py"><span class="chapter-num">03</span> ReAct Agent (Python script)</a></li>
+    <li><a href="../python/04-agents/04_chain_of_thought.py"><span class="chapter-num">04</span> Chain-of-Thought (Python script)</a></li>
+    <li><a href="../python/04-agents/05_rag_research.py"><span class="chapter-num">05</span> RAG Research Agent (Python script)</a></li>
+    <li><a href="../python/04-agents/06_streaming_chat.py"><span class="chapter-num">06</span> Streaming Chat (Python script)</a></li>
+    <li><a href="../python/04-agents/07_governed_supervisor.py"><span class="chapter-num">07</span> Governed Supervisor (Python script)</a></li>
+    <li><a href="../python/04-agents/08_pipeline.py"><span class="chapter-num">08</span> Pipeline Routing (Python script)</a></li>
+    <li><a href="../python/04-agents/09_tree_of_thoughts.py"><span class="chapter-num">09</span> Tree of Thoughts (Python script)</a></li>
+    <li><a href="../python/04-agents/10_orchestration_patterns.py"><span class="chapter-num">10</span> Orchestration Patterns (Python script)</a></li>
   </ul>
 </div>
 
@@ -135,12 +135,12 @@
     <li><a href="05-ml/08_hyperparameter_search.html"><span class="chapter-num">08</span> HyperparameterSearch</a></li>
     <li><a href="05-ml/09_automl_engine.html"><span class="chapter-num">09</span> AutoMLEngine</a></li>
     <li><a href="05-ml/10_ensemble_engine.html"><span class="chapter-num">10</span> EnsembleEngine</a></li>
-    <li><a href="05-ml/11_model_registry.html"><span class="chapter-num">11</span> ModelRegistry</a></li>
-    <li><a href="05-ml/12_drift_monitor.html"><span class="chapter-num">12</span> DriftMonitor</a></li>
-    <li><a href="05-ml/13_inference_server.html"><span class="chapter-num">13</span> InferenceServer</a></li>
-    <li><a href="05-ml/14_onnx_bridge.html"><span class="chapter-num">14</span> OnnxBridge</a></li>
-    <li><a href="05-ml/15_ml_agents.html"><span class="chapter-num">15</span> ML Agents</a></li>
-    <li><a href="05-ml/16_rl_trainer.html"><span class="chapter-num">16</span> RLTrainer</a></li>
+    <li><a href="../python/05-ml/11_model_registry.py"><span class="chapter-num">11</span> ModelRegistry (Python script)</a></li>
+    <li><a href="../python/05-ml/12_drift_monitor.py"><span class="chapter-num">12</span> DriftMonitor (Python script)</a></li>
+    <li><a href="../python/05-ml/13_inference_server.py"><span class="chapter-num">13</span> InferenceServer (Python script)</a></li>
+    <li><a href="../python/05-ml/14_onnx_bridge.py"><span class="chapter-num">14</span> OnnxBridge (Python script)</a></li>
+    <li><a href="../python/05-ml/15_ml_agents.py"><span class="chapter-num">15</span> ML Agents (Python script)</a></li>
+    <li><a href="../python/05-ml/16_rl_trainer.py"><span class="chapter-num">16</span> RLTrainer (Python script)</a></li>
   </ul>
 </div>
 
@@ -148,15 +148,15 @@
   <h3>06 — PACT <span class="badge badge-advanced">9 chapters</span></h3>
   <p>Organizational governance: D/T/R addressing, operating envelopes, knowledge clearance, GovernanceEngine.</p>
   <ul class="chapter-list">
-    <li><a href="06-pact/01_addressing.html"><span class="chapter-num">01</span> D/T/R Addressing</a></li>
-    <li><a href="06-pact/02_compile_org.html"><span class="chapter-num">02</span> Organization Compilation</a></li>
-    <li><a href="06-pact/03_clearance.html"><span class="chapter-num">03</span> Knowledge Clearance</a></li>
-    <li><a href="06-pact/04_envelopes.html"><span class="chapter-num">04</span> Operating Envelopes</a></li>
-    <li><a href="06-pact/05_access.html"><span class="chapter-num">05</span> Access Control</a></li>
-    <li><a href="06-pact/06_knowledge.html"><span class="chapter-num">06</span> Knowledge Management</a></li>
-    <li><a href="06-pact/07_bridges.html"><span class="chapter-num">07</span> Trust Bridges</a></li>
-    <li><a href="06-pact/08_governance_engine.html"><span class="chapter-num">08</span> GovernanceEngine</a></li>
-    <li><a href="06-pact/09_governed_agents.html"><span class="chapter-num">09</span> Governed Agents</a></li>
+    <li><a href="../python/06-pact/01_addressing.py"><span class="chapter-num">01</span> D/T/R Addressing (Python script)</a></li>
+    <li><a href="../python/06-pact/02_compile_org.py"><span class="chapter-num">02</span> Organization Compilation (Python script)</a></li>
+    <li><a href="../python/06-pact/03_clearance.py"><span class="chapter-num">03</span> Knowledge Clearance (Python script)</a></li>
+    <li><a href="../python/06-pact/04_envelopes.py"><span class="chapter-num">04</span> Operating Envelopes (Python script)</a></li>
+    <li><a href="../python/06-pact/05_access.py"><span class="chapter-num">05</span> Access Control (Python script)</a></li>
+    <li><a href="../python/06-pact/06_knowledge.py"><span class="chapter-num">06</span> Knowledge Items &amp; Share Policies (Python script)</a></li>
+    <li><a href="../python/06-pact/07_bridges.py"><span class="chapter-num">07</span> Cross-Functional Bridges (Python script)</a></li>
+    <li><a href="../python/06-pact/08_governance_engine.py"><span class="chapter-num">08</span> GovernanceEngine (Python script)</a></li>
+    <li><a href="../python/06-pact/09_governed_agent.py"><span class="chapter-num">09</span> Governed Agents (Python script)</a></li>
   </ul>
 </div>
 
@@ -164,15 +164,15 @@
   <h3>07 — Align <span class="badge badge-advanced">9 chapters</span></h3>
   <p>LLM fine-tuning and alignment: SFT, DPO, LoRA/QLoRA, adapter registry, model merging, evaluation, serving.</p>
   <ul class="chapter-list">
-    <li><a href="07-align/01_alignment_config.html"><span class="chapter-num">01</span> AlignmentConfig</a></li>
-    <li><a href="07-align/02_lora_config.html"><span class="chapter-num">02</span> LoRA Configuration</a></li>
-    <li><a href="07-align/03_sft_config.html"><span class="chapter-num">03</span> SFT Configuration</a></li>
-    <li><a href="07-align/04_dpo_config.html"><span class="chapter-num">04</span> DPO Configuration</a></li>
-    <li><a href="07-align/05_advanced_methods.html"><span class="chapter-num">05</span> Advanced Methods</a></li>
-    <li><a href="07-align/06_adapter_registry.html"><span class="chapter-num">06</span> Adapter Registry</a></li>
-    <li><a href="07-align/07_merge.html"><span class="chapter-num">07</span> Model Merging</a></li>
-    <li><a href="07-align/08_evaluation.html"><span class="chapter-num">08</span> Evaluation</a></li>
-    <li><a href="07-align/09_serving.html"><span class="chapter-num">09</span> Model Serving</a></li>
+    <li><a href="../python/07-align/01_alignment_config.py"><span class="chapter-num">01</span> AlignmentConfig (Python script)</a></li>
+    <li><a href="../python/07-align/02_lora_config.py"><span class="chapter-num">02</span> LoRA Configuration (Python script)</a></li>
+    <li><a href="../python/07-align/03_sft_config.py"><span class="chapter-num">03</span> SFT Configuration (Python script)</a></li>
+    <li><a href="../python/07-align/04_dpo_config.py"><span class="chapter-num">04</span> DPO Configuration (Python script)</a></li>
+    <li><a href="../python/07-align/05_advanced_methods.py"><span class="chapter-num">05</span> Advanced Methods (Python script)</a></li>
+    <li><a href="../python/07-align/06_adapter_registry.py"><span class="chapter-num">06</span> Adapter Registry (Python script)</a></li>
+    <li><a href="../python/07-align/07_merge.py"><span class="chapter-num">07</span> Model Merging (Python script)</a></li>
+    <li><a href="../python/07-align/08_evaluation.py"><span class="chapter-num">08</span> Evaluation (Python script)</a></li>
+    <li><a href="../python/07-align/09_serving.py"><span class="chapter-num">09</span> Model Serving (Python script)</a></li>
   </ul>
 </div>
 
@@ -180,17 +180,17 @@
   <h3>08 — Integration <span class="badge badge-advanced">5 chapters</span></h3>
   <p>Cross-package patterns: ML to registry, ML to Nexus, agents with tools, governed pipelines, full platform.</p>
   <ul class="chapter-list">
-    <li><a href="08-integration/01_ml_to_registry.html"><span class="chapter-num">01</span> ML to ModelRegistry</a></li>
-    <li><a href="08-integration/02_ml_to_nexus.html"><span class="chapter-num">02</span> ML to Nexus Deployment</a></li>
-    <li><a href="08-integration/03_agent_with_tools.html"><span class="chapter-num">03</span> Agents with ML Tools</a></li>
-    <li><a href="08-integration/04_governed_pipeline.html"><span class="chapter-num">04</span> Governed ML Pipeline</a></li>
-    <li><a href="08-integration/05_full_platform.html"><span class="chapter-num">05</span> Full Platform Integration</a></li>
+    <li><a href="../python/08-integration/01_ml_to_registry.py"><span class="chapter-num">01</span> ML to ModelRegistry (Python script)</a></li>
+    <li><a href="../python/08-integration/02_ml_to_nexus.py"><span class="chapter-num">02</span> ML to Nexus Deployment (Python script)</a></li>
+    <li><a href="../python/08-integration/03_agent_with_tools.py"><span class="chapter-num">03</span> Agents with ML Tools (Python script)</a></li>
+    <li><a href="../python/08-integration/04_governed_pipeline.py"><span class="chapter-num">04</span> Governed ML Pipeline (Python script)</a></li>
+    <li><a href="../python/08-integration/05_full_platform.py"><span class="chapter-num">05</span> Full Platform Integration (Python script)</a></li>
   </ul>
 </div>
 
 <footer>
   <p>Kailash SDK Textbook -- Terrene Open Academy -- Terrene Foundation</p>
-  <p>License: Apache 2.0 | <a href="https://github.com/terrene-foundation/ascent">GitHub</a></p>
+  <p>License: Apache 2.0 | <a href="https://github.com/terrene-foundation/mlfp">GitHub</a></p>
 </footer>
 
 </body>

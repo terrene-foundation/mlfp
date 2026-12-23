@@ -13,6 +13,7 @@
 # Run: uv run python textbook/python/07-align/09_serving.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import os
@@ -33,7 +34,9 @@ from kailash_align import (
 from kailash_align.exceptions import ServingError
 from kailash_align.serving import QUANTIZATION_TYPES, SUPPORTED_ARCHITECTURES
 
-model_id = os.environ.get("DEFAULT_LLM_MODEL", "meta-llama/Llama-3.1-8B")
+# Fine-tuning needs a Hugging Face model id. Set SFT_BASE_MODEL in .env.
+# This tutorial does not load the model, so a placeholder name is enough.
+model_id = os.environ.get("SFT_BASE_MODEL") or "your-org/your-base-model"
 
 # ── 1. ServingConfig defaults ───────────────────────────────────────
 

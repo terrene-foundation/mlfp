@@ -15,6 +15,7 @@
 # Run: uv run python textbook/python/05-ml/07_training_pipeline.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -23,30 +24,28 @@ import tempfile
 import polars as pl
 
 from kailash.db.connection import ConnectionManager
-from kailash_ml import FeatureField, FeatureSchema
-from kailash_ml import FeatureStore
-from kailash_ml import LocalFileArtifactStore, ModelRegistry
-from kailash_ml import (
-    EvalSpec,
-    ModelSpec,
-    TrainingPipeline,
-    TrainingResult,
-)
+from kailash_ml import FeatureField, FeatureSchema, ModelRegistry, TrainingPipeline
+from kailash_ml.engines.model_registry import LocalFileArtifactStore
+
+# Import TrainingResult from the training_pipeline module.  The top-level
+# kailash_ml.TrainingResult is a different class, used by the ML Engine.
+from kailash_ml.engines.training_pipeline import EvalSpec, ModelSpec, TrainingResult
 
 
-async def main() -> None:
+async def run_tutorial(conn: ConnectionManager) -> None:
     # ── 1. Set up infrastructure ────────────────────────────────────────
-
-    conn = ConnectionManager("sqlite:///:memory:")
-    await conn.initialize()
+    # The registry records model versions in the database and saves the
+    # model files through the artifact store.
+    #
+    # The pipeline trains on the DataFrame you pass to train(), so it needs
+    # no feature store here.  To train on stored features, read them with
+    # FeatureStore first (Chapter 5) and pass the resulting DataFrame.
 
     with tempfile.TemporaryDirectory() as artifact_dir:
         artifact_store = LocalFileArtifactStore(artifact_dir)
         registry = ModelRegistry(conn, artifact_store)
-        fs = FeatureStore(conn)
-        await fs.initialize()
 
-        pipeline = TrainingPipeline(feature_store=fs, registry=registry)
+        pipeline = TrainingPipeline(feature_store=None, registry=registry)
         assert isinstance(pipeline, TrainingPipeline)
 
         # ── 2. Create synthetic classification data ─────────────────────
@@ -142,14 +141,18 @@ async def main() -> None:
             experiment_name="strict_experiment",
         )
 
-        # If threshold not met, model is not registered
-        if not strict_result.threshold_met:
-            assert strict_result.registered is False
-            assert strict_result.model_version is None
+        # The model scores below 0.99, so it is not registered
+        assert strict_result.metrics["accuracy"] < 0.99
+        assert strict_result.threshold_met is False
+        assert strict_result.registered is False
+        assert strict_result.model_version is None
 
         # ── 8. Different split strategies ───────────────────────────────
 
-        # K-fold split
+        # K-fold split: divide the rows into n_splits parts.  The pipeline
+        # tests on the first part and trains on the rest, so with
+        # n_splits=5 it tests on 20% of the rows.  It trains one model; it
+        # does not average a score over all five parts.
         kfold_eval = EvalSpec(
             metrics=["accuracy"],
             split_strategy="kfold",
@@ -280,9 +283,16 @@ async def main() -> None:
         except ValueError:
             pass  # Expected
 
-    # ── 15. Clean up ─────────────────────────────────────────────────────
 
-    await conn.close()
+async def main() -> None:
+    conn = ConnectionManager("sqlite:///:memory:")
+    await conn.initialize()
+    try:
+        await run_tutorial(conn)
+    finally:
+        # ── 15. Clean up ─────────────────────────────────────────────────
+        # Always close the connection, or the program cannot exit cleanly.
+        await conn.close()
 
     print("PASS: 05-ml/07_training_pipeline")
 

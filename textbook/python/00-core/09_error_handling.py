@@ -16,6 +16,7 @@
 # Run: uv run python textbook/python/00-core/09_error_handling.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 from kailash import LocalRuntime, WorkflowBuilder
@@ -33,6 +34,15 @@ from kailash.sdk_exceptions import (
     WorkflowExecutionError,
     WorkflowValidationError,
 )
+from kailash.security import SecurityConfig, set_security_config
+
+# ── Setup: memory limit ─────────────────────────────────────────────
+# PythonCodeNode limits memory to 512 MB by default. On Linux the limit
+# covers the whole Python program, and the data libraries the SDK loads
+# already reserve more than that. Without a higher limit, a small workflow
+# can stop with a MemoryError. Set it once, before you run a workflow.
+
+set_security_config(SecurityConfig(memory_limit=64 * 1024**3))  # 64 GB
 
 # ── 1. Exception hierarchy ─────────────────────────────────────────
 # All Kailash exceptions inherit from KailashException, enabling

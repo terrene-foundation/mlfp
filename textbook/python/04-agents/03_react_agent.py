@@ -13,6 +13,7 @@
 # Run: uv run python textbook/python/04-agents/03_react_agent.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import os
@@ -21,8 +22,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from kaizen_agents.agents import ReActAgent
 from kaizen_agents.agents.specialized.react import (
-    ReActAgent,
     ReActConfig,
     ReActSignature,
     ActionType,
@@ -30,7 +31,8 @@ from kaizen_agents.agents.specialized.react import (
 from kaizen.core.base_agent import BaseAgent
 from kaizen.strategies.multi_cycle import MultiCycleStrategy
 
-model = os.environ.get("DEFAULT_LLM_MODEL", "claude-sonnet-4-20250514")
+# "offline-demo" is only a label for when no model is configured.
+model = os.environ.get("DEFAULT_LLM_MODEL", "offline-demo")
 
 # ── 1. ReAct pattern: Reason + Act + Observe ──────────────────────────
 # ReAct agents operate in iterative cycles:
@@ -66,7 +68,7 @@ assert "confidence" in ReActSignature._signature_outputs
 assert "need_tool" in ReActSignature._signature_outputs
 assert (
     "tool_calls" in ReActSignature._signature_outputs
-), "ADR-013: tool_calls enables objective convergence detection"
+), "tool_calls enables objective convergence detection"
 
 # ── 4. ReActConfig — configuration with ReAct-specific settings ───────
 
@@ -106,8 +108,8 @@ assert isinstance(
 ), "ReAct MUST use MultiCycleStrategy for iterative execution"
 
 # ── 6. Convergence detection — objective (tool_calls) ─────────────────
-# ADR-013: Objective convergence uses the tool_calls field.
-# This implements Claude Code's while(tool_call_exists) pattern.
+# The most reliable signal is the tool_calls field: as long as the model
+# asks for tools, the agent keeps going.
 #
 # tool_calls present and non-empty -> NOT converged (continue)
 # tool_calls present but empty     -> CONVERGED (stop)

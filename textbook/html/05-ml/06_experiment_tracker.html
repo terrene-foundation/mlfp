@@ -37,112 +37,210 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <h1>Chapter 6: ExperimentTracker</h1>
 
 <h2>Overview</h2>
-<p>ExperimentTracker records every aspect of your ML experiments: parameters, step-based metrics, tags, and run status. It uses an async context manager pattern that automatically marks runs as COMPLETED on normal exit and FAILED on exception.</p>
+<p>ExperimentTracker records your ML experiments: parameters, metrics at each training step, tags, and how each run ended. You open a run with <code>async with tracker.track(...) as run:</code>. The run is marked <code>FINISHED</code> when the block ends normally and <code>FAILED</code> when an exception escapes from it. Afterwards you can list runs, search them, plot their metric histories, and compare two runs.</p>
+
+<p>This chapter covers:</p>
+
+<ul>
+<li>Creating a tracker with <code>ExperimentTracker.create()</code></li>
+<li>Tracking a run with the context manager pattern</li>
+<li>Logging parameters, metrics (single and step-based), and tags</li>
+<li>How a run gets its status</li>
+<li>Starting and ending a run by hand</li>
+<li>Listing and searching runs as polars DataFrames</li>
+<li>Reading metric histories for training curves</li>
+<li>Comparing two runs with <code>diff_runs()</code></li>
+</ul>
+
+<h2>Prerequisites</h2>
+<table>
+<tr><th>Requirement</th><th>Details</th></tr>
+<tr><td>Python</td><td>3.11+</td></tr>
+<tr><td>kailash-ml</td><td><code>pip install kailash-ml</code></td></tr>
+<tr><td>polars</td><td>Installed with kailash-ml</td></tr>
+<tr><td>Level</td><td>Intermediate</td></tr>
+</table>
 
 <h2>Concepts</h2>
-
 <h3>The Context Manager Pattern</h3>
-<p><code>async with tracker.run(experiment_name, run_name) as ctx:</code> handles the full lifecycle:</p>
+<p>The preferred way to track a run is <code>async with tracker.track(experiment=..., run_name=...) as run:</code>. This pattern:</p>
+
 <ol>
-<li>Auto-creates the experiment if it does not exist.</li>
-<li>Sets run status to <code>RUNNING</code> on entry.</li>
-<li>Marks <code>COMPLETED</code> on normal exit.</li>
-<li>Marks <code>FAILED</code> if an exception propagates out.</li>
+<li>Creates the experiment if it does not exist.</li>
+<li>Sets the run status to <code>RUNNING</code> on entry.</li>
+<li>Marks the run <code>FINISHED</code> on normal exit and records the end time.</li>
+<li>Marks the run <code>FAILED</code> if an exception escapes from the block, and records the error.</li>
 </ol>
 
-<div class="callout">
-<strong>NaN/Inf rejection:</strong> ExperimentTracker rejects <code>NaN</code> and <code>Inf</code> metric values. These indicate bugs in training code, and storing them would corrupt comparison logic.
-</div>
+<p>So every run has a clear outcome, even if your training code crashes. The fourth status, <code>KILLED</code>, is for runs that were stopped from outside.</p>
+
+<h3>Step-Based Metrics</h3>
+<p><code>run.log_metric(key, value, step=N)</code> records a value at one training step. Log the loss at every step, and you can plot a training curve later from <code>tracker.list_metrics(run_id)</code>.</p>
+
+<h3>Comparing Runs</h3>
+<p><code>tracker.diff_runs(run_a, run_b)</code> compares two runs. It shows which parameters changed, how far each metric moved, and whether the two runs used the same software versions and computer.</p>
+
+<h3>NaN and Infinity</h3>
+<p>ExperimentTracker rejects <code>NaN</code> and infinite metric values. They usually mean that there is a bug in the training code, and they would make comparisons meaningless.</p>
 
 <h2>Key API Reference</h2>
 <table>
 <tr><th>Method</th><th>Purpose</th></tr>
-<tr><td><code>ExperimentTracker(conn, artifact_root)</code></td><td>Create tracker</td></tr>
-<tr><td><code>tracker.run(exp_name, run_name)</code></td><td>Async context manager for a run</td></tr>
-<tr><td><code>ctx.log_params(dict)</code></td><td>Log parameters (string values)</td></tr>
-<tr><td><code>ctx.log_metric(key, value, step)</code></td><td>Log metric at a step</td></tr>
-<tr><td><code>ctx.log_metrics(dict, step)</code></td><td>Log multiple metrics</td></tr>
-<tr><td><code>ctx.set_tag(key, value)</code></td><td>Set a run tag</td></tr>
-<tr><td><code>tracker.compare_runs(run_ids)</code></td><td>Side-by-side comparison</td></tr>
-<tr><td><code>tracker.get_metric_history(run_id, key)</code></td><td>Step-based metric entries</td></tr>
-<tr><td><code>tracker.search_runs(exp, filter_params)</code></td><td>Find runs by parameters</td></tr>
+<tr><td><code>ExperimentTracker.create(store_url=None)</code></td><td>Async. Open the database and create the tracker</td></tr>
+<tr><td><code>tracker.track(experiment, run_name=...)</code></td><td>Async context manager for one run</td></tr>
+<tr><td><code>tracker.start_run(experiment, run_name=...)</code></td><td>Async. Start a run by hand</td></tr>
+<tr><td><code>tracker.end_run(run, status="FINISHED")</code></td><td>Async. End a run started by hand</td></tr>
+<tr><td><code>run.log_params(params)</code></td><td>Async. Log a dict of parameters</td></tr>
+<tr><td><code>run.log_metric(key, value, step=None)</code></td><td>Async. Log one metric, optionally at a step</td></tr>
+<tr><td><code>run.log_metrics(metrics, step=None)</code></td><td>Async. Log several metrics at once</td></tr>
+<tr><td><code>run.add_tag(key, value)</code></td><td>Async. Add a tag to the run</td></tr>
+<tr><td><code>run.run_id</code></td><td>The run's ID</td></tr>
+<tr><td><code>tracker.get_run(run_id)</code></td><td>Async. Return one run as a <code>RunRecord</code></td></tr>
+<tr><td><code>tracker.list_experiments()</code></td><td>Async. DataFrame with one row per experiment</td></tr>
+<tr><td><code>tracker.list_runs(experiment=None, status=None)</code></td><td>Async. DataFrame of runs</td></tr>
+<tr><td><code>tracker.search_runs(filter=...)</code></td><td>Async. DataFrame of runs that match a filter string</td></tr>
+<tr><td><code>tracker.list_metrics(run_id)</code></td><td>Async. DataFrame of logged metrics: <code>key</code>, <code>step</code>, <code>value</code>, <code>timestamp</code></td></tr>
+<tr><td><code>tracker.diff_runs(run_a, run_b)</code></td><td>Async. Compare two runs. Returns a <code>RunDiff</code></td></tr>
+<tr><td><code>tracker.close()</code></td><td>Async. Close the database</td></tr>
 </table>
 
+<h3>Result Types</h3>
+<table>
+<tr><th>Type</th><th>Main Fields</th></tr>
+<tr><td><code>RunRecord</code></td><td><code>run_id</code>, <code>experiment</code>, <code>status</code>, <code>params</code>, <code>wall_clock_start</code>, <code>wall_clock_end</code>, <code>error_type</code>, <code>error_message</code></td></tr>
+<tr><td><code>RunDiff</code></td><td><code>run_id_a</code>, <code>run_id_b</code>, <code>params</code>, <code>metrics</code>, <code>environment</code>, <code>summary</code></td></tr>
+</table>
+
+<p>A <code>RunRecord</code> does not hold the metrics. Use <code>list_metrics()</code> to read them.</p>
+
 <h2>Code Walkthrough</h2>
+<h3>Step 1: Create a Tracker</h3>
+<div class="callout">
+<strong>Where await works:</strong> In a notebook, you can run these lines as they are. In a <code>.py</code> file, <code>await</code> outside a function is a syntax error. Put the lines inside <code>async def main():</code> and call <code>asyncio.run(main())</code>, as the full script <code>textbook/python/05-ml/06_experiment_tracker.py</code> does.
+</div>
 
-<h3>Step 1: Track a Run</h3>
-<pre><code class="language-python">from kailash_ml.engines.experiment_tracker import ExperimentTracker
+<pre><code class="language-python">from kailash_ml import ExperimentTracker
 
-async with tracker.run("churn_experiment", run_name="baseline") as ctx:
-    await ctx.log_params({
+tracker = await ExperimentTracker.create(store_url="sqlite:///experiments.db")</code></pre>
+
+<p>If you leave out <code>store_url</code>, the tracker reads the <code>KAILASH_ML_STORE_URL</code> environment variable, or uses <code>~/.kailash_ml/ml.db</code>.</p>
+
+<h3>Step 2: Track a Run</h3>
+<pre><code class="language-python">async with tracker.track(experiment="churn_experiment", run_name="baseline") as run:
+    # Log parameters
+    await run.log_params({
         "model_class": "RandomForestClassifier",
         "n_estimators": "100",
+        "max_depth": "10",
     })
-    await ctx.log_metric("train_loss", 0.65, step=0)
-    await ctx.log_metric("train_loss", 0.42, step=1)
-    await ctx.log_metrics({"accuracy": 0.92, "f1": 0.89})
-    await ctx.set_tag("team", "ml-platform")
 
-baseline_run_id = ctx.run_id</code></pre>
+    # Log step-based metrics (training curve)
+    await run.log_metric("train_loss", 0.65, step=0)
+    await run.log_metric("train_loss", 0.42, step=1)
+    await run.log_metric("train_loss", 0.28, step=2)
 
-<h3>Step 2: Verify Completion</h3>
-<pre><code class="language-python">run = await tracker.get_run(baseline_run_id)
-assert run.status == "COMPLETED"
-assert run.metrics["accuracy"] == 0.92</code></pre>
+    # Log several metrics at once
+    await run.log_metrics({"accuracy": 0.92, "f1": 0.89}, step=0)
 
-<h3>Step 3: Failed Run Handling</h3>
+    # Tags help you find a run later
+    await run.add_tag("team", "ml-platform")
+
+baseline_run_id = run.run_id</code></pre>
+
+<h3>Step 3: Check That the Run Finished</h3>
+<pre><code class="language-python">completed = await tracker.get_run(baseline_run_id)
+assert completed.status == "FINISHED"
+assert completed.wall_clock_end is not None
+assert completed.params["model_class"] == "RandomForestClassifier"</code></pre>
+
+<h3>Step 4: Track a Second Run</h3>
+<pre><code class="language-python">async with tracker.track(experiment="churn_experiment", run_name="improved") as run2:
+    await run2.log_params({
+        "model_class": "GradientBoostingClassifier",
+        "n_estimators": "200",
+        "learning_rate": "0.05",
+    })
+    await run2.log_metrics({"accuracy": 0.95, "f1": 0.93})
+
+improved_run_id = run2.run_id</code></pre>
+
+<h3>Step 5: See What Happens When a Run Crashes</h3>
 <pre><code class="language-python">try:
-    async with tracker.run("churn_experiment", run_name="crashed") as ctx:
+    async with tracker.track(experiment="churn_experiment", run_name="broken") as run3:
         raise RuntimeError("Training crashed")
 except RuntimeError:
     pass
 
-failed = await tracker.get_run(ctx.run_id)
-assert failed.status == "FAILED"</code></pre>
+failed = await tracker.get_run(run3.run_id)
+assert failed.status == "FAILED"
+assert failed.error_type == "RuntimeError"</code></pre>
 
-<h3>Step 4: Compare Runs</h3>
-<pre><code class="language-python">comparison = await tracker.compare_runs([baseline_id, improved_id])
-assert comparison.metrics["accuracy"][0] == 0.92  # baseline
-assert comparison.metrics["accuracy"][1] == 0.95  # improved</code></pre>
+<h3>Step 6: Start and End a Run by Hand</h3>
+<p>Use this only when you cannot put the work inside an <code>async with</code> block. You must end every run that you start.</p>
 
-<h3>Step 5: Metric History</h3>
-<pre><code class="language-python">history = await tracker.get_metric_history(baseline_run_id, "train_loss")
-# Returns [MetricEntry(step=0, value=0.65), MetricEntry(step=1, value=0.42), ...]</code></pre>
+<pre><code class="language-python">manual_run = await tracker.start_run(experiment="churn_experiment", run_name="manual")
+await manual_run.log_metric("accuracy", 0.88)
+await tracker.end_run(manual_run, status="FINISHED")</code></pre>
 
-<h3>Step 6: Search Runs</h3>
-<pre><code class="language-python">results = await tracker.search_runs(
-    "churn_experiment",
-    filter_params={"model_class": "GradientBoostingClassifier"},
+<h3>Step 7: List and Search Runs</h3>
+<p>The results are polars DataFrames. A filter string refers to <code>params.&lt;key&gt;</code> or <code>metrics.&lt;key&gt;</code>.</p>
+
+<pre><code class="language-python">all_runs = await tracker.list_runs(experiment="churn_experiment")
+finished = all_runs.filter(all_runs["status"] == "FINISHED")
+assert finished.height &gt;= 3  # baseline, improved, manual
+
+found = await tracker.search_runs(
+    filter="params.model_class = 'GradientBoostingClassifier'",
 )
-assert len(results) == 1</code></pre>
+assert improved_run_id in found["run_id"].to_list()</code></pre>
+
+<div class="callout">
+<strong>Match the type you logged:</strong> Write a parameter that you logged as text in quotes (<code>params.n_estimators = '200'</code>). Write one that you logged as a number without quotes.
+</div>
+
+<h3>Step 8: Read a Metric History</h3>
+<pre><code class="language-python">history = await tracker.list_metrics(baseline_run_id)
+loss = history.filter(history["key"] == "train_loss").sort("step")
+assert loss["step"].to_list() == [0, 1, 2]
+assert loss["value"].to_list() == [0.65, 0.42, 0.28]</code></pre>
+
+<h3>Step 9: Compare Two Runs</h3>
+<pre><code class="language-python">diff = await tracker.diff_runs(baseline_run_id, improved_run_id)
+assert diff.params["model_class"].changed is True
+assert round(diff.metrics["accuracy"].delta, 2) == 0.03
+assert diff.environment["kailash_ml_version"].changed is False</code></pre>
+
+<h3>Step 10: Close the Tracker</h3>
+<pre><code class="language-python">await tracker.close()</code></pre>
 
 <h2>Common Mistakes</h2>
 <table>
 <tr><th>Mistake</th><th>What Happens</th><th>Fix</th></tr>
-<tr><td>Logging NaN/Inf metrics</td><td><code>ValueError</code></td><td>Fix training bugs producing non-finite values</td></tr>
-<tr><td>Non-existent experiment</td><td><code>ExperimentNotFoundError</code></td><td>Check name or use <code>list_experiments()</code></td></tr>
-<tr><td>Non-existent run</td><td><code>RunNotFoundError</code></td><td>Verify run_id</td></tr>
-<tr><td>Not using <code>async with</code></td><td>Run never gets status update</td><td>Always use context manager</td></tr>
+<tr><td>Logging <code>NaN</code> or infinite metrics</td><td><code>MetricValueError</code> (a kind of <code>ValueError</code>)</td><td>Fix the training bug that produces them</td></tr>
+<tr><td>Calling <code>ExperimentTracker.create()</code> without <code>await</code></td><td>You get a coroutine, not a tracker</td><td>Write <code>await ExperimentTracker.create(...)</code></td></tr>
+<tr><td>Asking for a run that does not exist</td><td><code>RunNotFoundError</code></td><td>Check the run ID, or use <code>list_runs()</code></td></tr>
+<tr><td>Using <code>start_run()</code> without <code>end_run()</code></td><td>The run stays <code>RUNNING</code></td><td>Prefer <code>async with tracker.track(...)</code></td></tr>
+<tr><td>Quoting a number in a search filter</td><td>No rows match</td><td>Match the type you logged</td></tr>
+<tr><td>Not closing the tracker</td><td>The program may not exit cleanly</td><td>Call <code>await tracker.close()</code> when done</td></tr>
 </table>
 
 <h2>Exercises</h2>
 <div class="exercise">
-<p><strong>Exercise 1:</strong> Track a run with 20 steps of <code>train_loss</code> and <code>val_loss</code>. Retrieve the histories and plot them.</p>
+<p><strong>Exercise 1:</strong> Track a run with 20 steps of <code>train_loss</code> and <code>val_loss</code>. Read the history with <code>list_metrics()</code> and plot it with ModelVisualizer's <code>training_history()</code>.</p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 2:</strong> Train three models with different hyperparameters. Use <code>compare_runs()</code> to see which performed best.</p>
+<p><strong>Exercise 2:</strong> Track three models with different hyperparameters. Use <code>diff_runs()</code> to compare each one with the first. Which model did best on which metric?</p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 3:</strong> Create 10 runs with varying parameters. Use <code>search_runs()</code> to find runs with a specific learning rate.</p>
+<p><strong>Exercise 3:</strong> Create 10 runs with different <code>learning_rate</code> and <code>batch_size</code> parameters. Use <code>search_runs()</code> to find all runs with one learning rate.</p>
 </div>
-
 <h2>Key Takeaways</h2>
 <ul>
-<li>The <code>async with tracker.run()</code> pattern automatically manages run lifecycle.</li>
-<li>Step-based metrics enable training curve visualization.</li>
-<li><code>compare_runs()</code> provides instant side-by-side comparison.</li>
-<li><code>search_runs()</code> filters by parameter values.</li>
-<li>NaN/Inf values are rejected to maintain data integrity.</li>
+<li><code>async with tracker.track(...)</code> gives every run a clear outcome: <code>FINISHED</code> or <code>FAILED</code>.</li>
+<li>Step-based metrics let you plot training curves.</li>
+<li><code>list_runs()</code>, <code>search_runs()</code>, and <code>list_metrics()</code> return polars DataFrames.</li>
+<li><code>diff_runs()</code> compares the parameters, metrics, and environment of two runs.</li>
+<li>NaN and infinite metric values are rejected.</li>
 </ul>
 
 <div class="callout">

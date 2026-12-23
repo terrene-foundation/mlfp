@@ -9,7 +9,7 @@ Nexus is the Kailash SDK's multi-channel deployment platform. It provides a sing
 - Kailash Core SDK installed (`pip install kailash`)
 - Kailash Nexus installed (`pip install kailash-nexus`)
 - Familiarity with `WorkflowBuilder` from the Core SDK (Package 00)
-- Python 3.10+ with `async`/`await` syntax
+- Python 3.13+ with `async`/`await` syntax
 
 ## Concepts
 
@@ -17,11 +17,13 @@ Nexus is the Kailash SDK's multi-channel deployment platform. It provides a sing
 
 Nexus is analogous to web frameworks like FastAPI, but with a key difference: instead of exposing only HTTP endpoints, Nexus exposes every registered workflow across **three channels** simultaneously:
 
-| Channel  | Protocol               | Endpoint Pattern                 |
-| -------- | ---------------------- | -------------------------------- |
-| HTTP API | REST over HTTP         | `POST /workflows/{name}/execute` |
-| CLI      | Command-line           | `nexus run {name} --param value` |
-| MCP      | Model Context Protocol | Tool `workflow_{name}`           |
+| Channel  | Protocol               | How to Call It                                     |
+| -------- | ---------------------- | -------------------------------------------------- |
+| HTTP API | REST over HTTP         | `POST /workflows/{name}/execute`                   |
+| CLI      | Command-line           | `python -m nexus.cli run {name} --param key=value` |
+| MCP      | Model Context Protocol | Tool named `{name}`                                |
+
+The CLI is a small client. It sends its request to a Nexus server that is already running.
 
 This means you write the workflow once and it becomes available to web clients, terminal users, and AI agents at the same time.
 
@@ -34,7 +36,7 @@ Without Nexus, deploying a workflow requires writing separate HTTP routes, CLI a
 Nexus provides two registration mechanisms:
 
 1. **`register(name, workflow)`** -- registers an existing Kailash workflow by name. The workflow's nodes define the input/output schema.
-2. **`@handler` decorator** -- registers an async function directly. Nexus inspects the function's type annotations to derive parameters automatically.
+2. **`@handler` decorator** -- registers a function directly. Nexus inspects the function's type annotations to derive parameters automatically.
 
 ### When to Use Each Registration Method
 
@@ -42,15 +44,15 @@ Use `register()` when you have a pre-built workflow with multiple nodes and comp
 
 ## Key API
 
-| Method / Property                 | Parameters                                                                                  | Returns                   | Description                                |
-| --------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------- | ------------------------------------------ |
-| `Nexus()`                         | `api_port: int = 8000`, `cors_origins: list[str]`, `enable_durability: bool`, `preset: str` | `Nexus`                   | Create a new Nexus instance                |
-| `app.register(name, workflow)`    | `name: str`, `workflow: Workflow`                                                           | `None`                    | Register a workflow on all channels        |
-| `@app.handler(name, description)` | `name: str`, `description: str`                                                             | decorator                 | Register an async function as a handler    |
-| `app._registry`                   | --                                                                                          | `HandlerRegistry`         | Access the handler registry                |
-| `app.start()`                     | --                                                                                          | `None`                    | Start listening on all channels (blocking) |
-| `get_preset(name)`                | `name: str`                                                                                 | `PresetConfig`            | Retrieve a named middleware preset         |
-| `PRESETS`                         | --                                                                                          | `dict[str, PresetConfig]` | All available preset configurations        |
+| Method / Property                 | Parameters                                                                                  | Returns                   | Description                                                 |
+| --------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------- | ----------------------------------------------------------- |
+| `Nexus()`                         | `api_port: int = 8000`, `cors_origins: list[str]`, `enable_durability: bool`, `preset: str` | `Nexus`                   | Create a new Nexus instance                                 |
+| `app.register(name, workflow)`    | `name: str`, `workflow: Workflow`                                                           | `None`                    | Register a workflow on all channels                         |
+| `@app.handler(name, description)` | `name: str`, `description: str`                                                             | decorator                 | Register a function as a handler                            |
+| `app._registry`                   | --                                                                                          | `HandlerRegistry`         | Access the registry (`list_workflows()`, `list_handlers()`) |
+| `app.start()`                     | --                                                                                          | `None`                    | Start listening on all channels (blocking)                  |
+| `get_preset(name)`                | `name: str`                                                                                 | `PresetConfig`            | Retrieve a named middleware preset                          |
+| `PRESETS`                         | --                                                                                          | `dict[str, PresetConfig]` | All available preset configurations                         |
 
 ## Code Walkthrough
 
@@ -89,6 +91,8 @@ app.register("greet", workflow)
 
 `register()` makes the workflow available on all channels. After this call, the workflow is accessible at `POST /workflows/greet/execute` (HTTP), as a CLI command, and as an MCP tool.
 
+> **MCP arguments:** In this version, a handler with named arguments, such as `greet(name)`, works over HTTP but not when an agent calls it over MCP. Chapter 3 shows the form that works for MCP.
+
 ### Step 3: Register via @handler
 
 ```python
@@ -107,10 +111,12 @@ The `@handler` decorator is the preferred pattern for simple functions. Nexus in
 
 ```python
 registry = app._registry
-print(f"Registered entries: {registry}")
+
+assert set(registry.list_workflows()) == {"greet", "add"}
+assert [h.name for h in registry.list_handlers()] == ["add"]
 ```
 
-The handler registry tracks all registered workflows and handlers. Both the workflow-based `greet` and the function-based `add` appear in the registry.
+Nexus wraps each handler in a workflow. So `list_workflows()` shows both `greet` and `add`, while `list_handlers()` shows only the function-based `add`.
 
 ### Step 5: Use Presets
 
@@ -124,18 +130,18 @@ app_prod = Nexus(
 )
 ```
 
-Presets provide one-line middleware configuration. The `"lightweight"` preset adds CORS and security headers. Other presets (`"standard"`, `"saas"`, `"enterprise"`) add progressively more middleware.
+Presets provide one-line middleware configuration. The `"lightweight"` preset adds CORS and security headers. The `"standard"` preset adds CSRF protection and rate limiting. Read Chapter 6 before you use `"saas"` or `"enterprise"`: they do not add a login check.
 
 > **Important:** `app.start()` is not called in this tutorial because it blocks the process, listening for incoming requests. In production, `start()` is the final call.
 
 ## Common Mistakes
 
-| Mistake                                           | Problem                                           | Fix                                                   |
-| ------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------- |
-| Calling `app.start()` before `register()`         | Handlers are not available when the server starts | Always register all handlers before calling `start()` |
-| Using synchronous functions with `@handler`       | Nexus handlers must be async                      | Define handler functions with `async def`             |
-| Hardcoding port numbers across environments       | Port conflicts in deployment                      | Use environment variables for port configuration      |
-| Forgetting `enable_durability=False` in tutorials | Response caching interferes with testing          | Disable durability for development and tutorials      |
+| Mistake                                           | Problem                                           | Fix                                                               |
+| ------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------- |
+| Calling `app.start()` before `register()`         | Handlers are not available when the server starts | Always register all handlers before calling `start()`             |
+| Slow blocking calls inside an `async def` handler | The server cannot answer other requests meanwhile | Use async libraries, or a plain `def` (Nexus runs it in a thread) |
+| Hardcoding port numbers across environments       | Port conflicts in deployment                      | Use environment variables for port configuration                  |
+| Forgetting `enable_durability=False` in tutorials | Response caching interferes with testing          | Disable durability for development and tutorials                  |
 
 ## Exercises
 
@@ -148,7 +154,7 @@ Presets provide one-line middleware configuration. The `"lightweight"` preset ad
 ## Key Takeaways
 
 - Nexus is a multi-channel deployment platform: one registration exposes workflows via HTTP, CLI, and MCP simultaneously.
-- `register(name, workflow)` registers existing workflows; `@handler` registers async functions directly.
+- `register(name, workflow)` registers existing workflows; `@handler` registers functions directly.
 - The `@handler` decorator derives parameters from Python type annotations automatically.
 - Presets provide one-line middleware stacks (lightweight, standard, saas, enterprise).
 - Never call `start()` until all handlers are registered.

@@ -13,6 +13,7 @@
 # Run: uv run python textbook/python/02-nexus/08_openapi.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import json
@@ -204,8 +205,11 @@ assert parsed["info"]["title"] == "My ML Platform API"
 #   str -> string, int -> integer, float -> number,
 #   bool -> boolean, list -> array, dict -> object,
 #   bytes -> string (format: binary)
-# Optional[X] unwraps to the inner type.
+# Optional[X] unwraps to the inner type. The X | None spelling does not:
+# it falls back to "string", so write Optional[X] in handler signatures.
 # Unknown types fall back to "string".
+
+from typing import Optional
 
 from nexus.openapi import _python_type_to_openapi
 
@@ -216,6 +220,8 @@ assert _python_type_to_openapi(bool) == {"type": "boolean"}
 assert _python_type_to_openapi(dict) == {"type": "object"}
 assert _python_type_to_openapi(list) == {"type": "array", "items": {"type": "string"}}
 assert _python_type_to_openapi(bytes) == {"type": "string", "format": "binary"}
+assert _python_type_to_openapi(Optional[int]) == {"type": "integer"}
+assert _python_type_to_openapi(int | None) == {"type": "string"}  # Fallback
 
 # ── 13. Key concepts ──────────────────────────────────────────────
 # - OpenApiInfo: title, version, description, contact, license

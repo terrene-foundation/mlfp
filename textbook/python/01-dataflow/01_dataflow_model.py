@@ -13,6 +13,7 @@
 # Run: uv run python textbook/python/01-dataflow/01_dataflow_model.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -25,7 +26,8 @@ from dataflow import DataFlow
 # DataFlow connects to a database. SQLite is simplest for tutorials.
 # In production, use PostgreSQL via DATABASE_URL environment variable.
 
-db_path = os.path.join(tempfile.gettempdir(), "textbook_dataflow_01.db")
+tmp_dir = tempfile.TemporaryDirectory()
+db_path = os.path.join(tmp_dir.name, "textbook_dataflow_01.db")
 db = DataFlow(database_url=f"sqlite:///{db_path}")
 
 # ── 2. Define a model with @db.model ───────────────────────────────
@@ -106,7 +108,7 @@ async def main():
     # Override with __tablename__ class attribute if needed.
 
     # Cleanup
-    await db.stop()
+    await db.close_async()
 
 
 asyncio.run(main())
@@ -127,10 +129,8 @@ class AuditLog:
 model_info = db2._models.get("AuditLog", {})
 assert model_info.get("table_name") == "custom_audit_logs"
 
-# Cleanup temp file
-try:
-    os.unlink(db_path)
-except OSError:
-    pass
+# Cleanup: close the connection, then remove the temporary folder
+db2.close()
+tmp_dir.cleanup()
 
 print("PASS: 01-dataflow/01_dataflow_model")

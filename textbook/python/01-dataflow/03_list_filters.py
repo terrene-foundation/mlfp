@@ -7,11 +7,13 @@
 # OBJECTIVE: Query records using filters, ordering, limit, and offset
 # LEVEL: Basic
 # PARITY: Full — Rust uses FilterCondition builder; Python uses dict filters
-# VALIDATES: express.list() with filters, order_by, limit, offset
+# VALIDATES: express.list() with filter, order_by, limit, offset;
+#            express.count() with filter
 #
 # Run: uv run python textbook/python/01-dataflow/03_list_filters.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -22,12 +24,14 @@ from dataflow import DataFlow
 
 # ── Setup ───────────────────────────────────────────────────────────
 
-db_path = os.path.join(tempfile.gettempdir(), "textbook_dataflow_03.db")
+tmp_dir = tempfile.TemporaryDirectory()
+db_path = os.path.join(tmp_dir.name, "textbook_dataflow_03.db")
 db = DataFlow(database_url=f"sqlite:///{db_path}")
 
 
 @db.model
 class Employee:
+    id: str
     name: str
     department: str
     salary: float
@@ -46,8 +50,8 @@ async def main():
         {"name": "Eve", "department": "Engineering", "salary": 110000.0},
         {"name": "Frank", "department": "Sales", "salary": 68000.0, "active": False},
     ]
-    for emp in employees:
-        await db.express.create("Employee", emp)
+    for number, emp in enumerate(employees, start=1):
+        await db.express.create("Employee", {"id": f"emp-{number}", **emp})
 
     # ── 1. List all ─────────────────────────────────────────────────
 
@@ -55,38 +59,46 @@ async def main():
     assert len(all_emps) == 6, "Six employees created"
 
     # ── 2. Filter by exact value ────────────────────────────────────
-    # Pass filters as a dict: {field: value}
+    # Pass filter as a dict: {field: value}
 
-    engineers = await db.express.list("Employee", filters={"department": "Engineering"})
+    engineers = await db.express.list("Employee", filter={"department": "Engineering"})
     assert len(engineers) == 3, "Three engineers"
 
-    active_only = await db.express.list("Employee", filters={"active": True})
+    active_only = await db.express.list("Employee", filter={"active": True})
     assert len(active_only) == 5, "Five active employees"
 
-    # ── 3. Order by field ───────────────────────────────────────────
+    # Use an operator for other comparisons: {field: {operator: value}}
+    # $gt, $gte, $lt, $lte, $ne and $in are the common ones.
+    well_paid = await db.express.list("Employee", filter={"salary": {"$gte": 85000.0}})
+    assert len(well_paid) == 3, "Alice, Bob and Eve"
 
-    by_salary = await db.express.list("Employee", order_by="salary")
+    # ── 3. Order by field ───────────────────────────────────────────
+    # Pass field names in a list. Put "-" in front for highest first.
+    # A plain string such as order_by="salary" does not sort the rows,
+    # and it gives no error, so always use a list.
+
+    by_salary = await db.express.list("Employee", order_by=["salary"])
     salaries = [e["salary"] for e in by_salary]
     assert salaries == sorted(salaries), "Ordered by salary ascending"
 
+    highest_first = await db.express.list("Employee", order_by=["-salary"])
+    assert highest_first[0]["name"] == "Eve", "Highest salary comes first"
+
     # ── 4. Limit and offset (pagination) ────────────────────────────
 
-    page1 = await db.express.list("Employee", order_by="name", limit=2, offset=0)
+    page1 = await db.express.list("Employee", order_by=["name"], limit=2, offset=0)
     assert len(page1) == 2, "Page 1: 2 records"
 
-    page2 = await db.express.list("Employee", order_by="name", limit=2, offset=2)
+    page2 = await db.express.list("Employee", order_by=["name"], limit=2, offset=2)
     assert len(page2) == 2, "Page 2: 2 records"
 
-    # No overlap between pages
-    page1_names = {e["name"] for e in page1}
-    page2_names = {e["name"] for e in page2}
-    assert len(page1_names & page2_names) == 0, "Pages don't overlap"
+    # Sorting by the same field keeps the pages in step: no overlap
+    assert [e["name"] for e in page1] == ["Alice", "Bob"]
+    assert [e["name"] for e in page2] == ["Carol", "Dave"]
 
-    # ── 5. Count with filters ───────────────────────────────────────
+    # ── 5. Count with a filter ──────────────────────────────────────
 
-    eng_count = await db.express.count(
-        "Employee", filters={"department": "Engineering"}
-    )
+    eng_count = await db.express.count("Employee", filter={"department": "Engineering"})
     assert eng_count == 3
 
     total = await db.express.count("Employee")
@@ -96,22 +108,19 @@ async def main():
 
     top_engineers = await db.express.list(
         "Employee",
-        filters={"department": "Engineering"},
-        order_by="salary",
+        filter={"department": "Engineering"},
+        order_by=["-salary"],
         limit=2,
     )
-    assert len(top_engineers) == 2
+    assert [e["name"] for e in top_engineers] == ["Eve", "Alice"]
     print(f"Top 2 engineers by salary: {[e['name'] for e in top_engineers]}")
 
     # ── Cleanup ─────────────────────────────────────────────────────
-    await db.stop()
+    await db.close_async()
 
 
 asyncio.run(main())
 
-try:
-    os.unlink(db_path)
-except OSError:
-    pass
+tmp_dir.cleanup()
 
 print("PASS: 01-dataflow/03_list_filters")

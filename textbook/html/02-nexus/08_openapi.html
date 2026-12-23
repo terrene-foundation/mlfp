@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
 </head>
 <body>
-  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="index.html">Nexus</a></p></header>
+  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="../index.html">Nexus</a></p></header>
 
   <h1>Chapter 8: OpenAPI</h1>
 
@@ -41,7 +41,11 @@
     <tr><td><code>list</code></td><td><code>array</code></td></tr>
     <tr><td><code>dict</code></td><td><code>object</code></td></tr>
     <tr><td><code>bytes</code></td><td><code>string</code> (format: binary)</td></tr>
+    <tr><td><code>Optional[X]</code></td><td>unwraps to the inner type</td></tr>
+    <tr><td><code>X | None</code></td><td><code>string</code> (fallback)</td></tr>
   </table>
+
+  <p>Write <code>Optional[int]</code>, not <code>int | None</code>, in handler signatures. The generator does not unwrap the second spelling.</p>
 
   <h3>Handler vs Workflow Paths</h3>
   <p>Handlers create <code>POST /workflows/{name}/execute</code>. Workflows additionally create <code>GET /workflows/{name}/workflow/info</code>.</p>

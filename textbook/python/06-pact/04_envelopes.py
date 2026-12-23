@@ -8,28 +8,36 @@
 # LEVEL: Intermediate
 # PARITY: Full — Rust has equivalent envelope intersection semantics
 # VALIDATES: RoleEnvelope, TaskEnvelope, intersect_envelopes,
-#            compute_effective_envelope, MonotonicTighteningError
+#            compute_effective_envelope, MonotonicTighteningError,
+#            read and write paths checked by GovernanceEngine
 #
 # Run: uv run python textbook/python/06-pact/04_envelopes.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
 from kailash.trust import ConfidentialityLevel
 from kailash.trust.pact import (
+    GovernanceEngine,
     MonotonicTighteningError,
+    RoleDefinition,
     RoleEnvelope,
     TaskEnvelope,
     compute_effective_envelope,
     intersect_envelopes,
 )
 from kailash.trust.pact.config import (
+    CommunicationConstraintConfig,
     ConstraintEnvelopeConfig,
     DataAccessConstraintConfig,
+    DepartmentConfig,
     FinancialConstraintConfig,
     OperationalConstraintConfig,
+    OrgDefinition,
+    TemporalConstraintConfig,
 )
 
 # ── 1. Create a ConstraintEnvelopeConfig ─────────────────────────────
@@ -50,8 +58,8 @@ cto_envelope = ConstraintEnvelopeConfig(
         blocked_actions=["delete_production"],
     ),
     data_access=DataAccessConstraintConfig(
-        read_paths=["/engineering/**", "/shared/**"],
-        write_paths=["/engineering/**", "/shared/**"],
+        read_paths=["/engineering", "/shared"],
+        write_paths=["/engineering", "/shared"],
     ),
 )
 
@@ -77,8 +85,8 @@ lead_envelope = ConstraintEnvelopeConfig(
         blocked_actions=["delete_production", "approve"],
     ),
     data_access=DataAccessConstraintConfig(
-        read_paths=["/engineering/**"],
-        write_paths=["/engineering/**"],
+        read_paths=["/engineering"],
+        write_paths=["/engineering"],
     ),
 )
 
@@ -88,7 +96,8 @@ lead_envelope = ConstraintEnvelopeConfig(
 # intersect_envelopes() computes the most restrictive combination.
 # Financial: min() of numeric limits
 # Operational: intersection of allowed, union of blocked
-# Data access: intersection of paths
+# Data access: paths that appear in both lists, compared as exact text
+# (section 13 explains how to write paths safely)
 
 intersection = intersect_envelopes(cto_envelope, lead_envelope)
 
@@ -108,9 +117,9 @@ assert "approve" in intersection.operational.blocked_actions
 assert "delete_production" in intersection.operational.blocked_actions
 
 # Data access: intersection of paths
-assert "/engineering/**" in intersection.data_access.read_paths
-# "/shared/**" only in CTO, not in lead, so excluded from intersection
-assert "/shared/**" not in intersection.data_access.read_paths
+assert "/engineering" in intersection.data_access.read_paths
+# "/shared" only in CTO, not in lead, so excluded from intersection
+assert "/shared" not in intersection.data_access.read_paths
 
 # Confidentiality: min of levels
 assert intersection.confidentiality_clearance == ConfidentialityLevel.CONFIDENTIAL
@@ -180,8 +189,8 @@ task_env = TaskEnvelope(
             allowed_actions=["read", "deploy"],
         ),
         data_access=DataAccessConstraintConfig(
-            read_paths=["/engineering/backend/**"],
-            write_paths=["/engineering/backend/deployments/**"],
+            read_paths=["/engineering"],
+            write_paths=["/engineering"],
         ),
     ),
     expires_at=datetime.now(UTC) + timedelta(hours=4),
@@ -259,6 +268,11 @@ assert effective_with_task is not None
 assert effective_with_task.financial is not None
 assert effective_with_task.financial.max_spend_usd == 500.0  # min(5000, 500)
 
+# The task repeats the role's path, so the limit stays in place.
+# Section 13 shows what goes wrong when the paths differ.
+assert effective_with_task.data_access.read_paths == ["/engineering"]
+assert effective_with_task.data_access.write_paths == ["/engineering"]
+
 # ── 9. Expired task envelopes are ignored ────────────────────────────
 
 effective_expired_task = compute_effective_envelope(
@@ -332,5 +346,152 @@ assert scoped.financial is not None
 assert scoped.financial.max_spend_usd == 1000.0  # Intersected
 # Operational is preserved from base (not intersected)
 assert "deploy" in scoped.operational.allowed_actions
+
+# ── 13. Paths: an empty list means NO LIMIT ─────────────────────────
+# GovernanceEngine enforces read_paths and write_paths. Three rules:
+#
+#   1. Write a plain folder, such as "/engineering". It covers every file
+#      inside. "*" and "**" have no special meaning.
+#   2. An EMPTY list does not mean "nothing allowed". It means the engine
+#      skips the check, so every path is allowed.
+#   3. Layers are compared as exact text. "/engineering" and
+#      "/engineering/backend" have nothing in common, so their intersection
+#      is empty. By rule 2, that removes the limit.
+
+
+def path_envelope(paths: list[str]) -> ConstraintEnvelopeConfig:
+    """An envelope with the same read and write paths."""
+    return ConstraintEnvelopeConfig(
+        id="env-paths",
+        operational=OperationalConstraintConfig(allowed_actions=["read", "write"]),
+        data_access=DataAccessConstraintConfig(read_paths=paths, write_paths=paths),
+    )
+
+
+def engine_with(envelope: ConstraintEnvelopeConfig) -> GovernanceEngine:
+    """An engine with one role, D1-R1, that has this envelope."""
+    engine = GovernanceEngine(
+        OrgDefinition(
+            org_id="path-demo",
+            name="Path Demo",
+            departments=[DepartmentConfig(department_id="eng", name="Engineering")],
+            roles=[
+                RoleDefinition(role_id="cto", name="CTO", is_primary_for_unit="eng")
+            ],
+        )
+    )
+    engine.set_role_envelope(
+        RoleEnvelope(
+            id="re-paths",
+            defining_role_address="R1",
+            target_role_address="D1-R1",
+            envelope=envelope,
+        )
+    )
+    return engine
+
+
+def level(engine: GovernanceEngine, access: str, path: str, **extra: str) -> str:
+    """Ask the engine whether D1-R1 may read or write this path."""
+    context = {"resource_path": path, "access_type": access, **extra}
+    return engine.verify_action("D1-R1", access, context).level
+
+
+OWN_FILE = "/engineering/backend/app.py"
+OTHER_FILE = "/finance/salaries.csv"
+
+plain = engine_with(path_envelope(["/engineering"]))
+stars = engine_with(path_envelope(["/engineering/**"]))
+
+for access in ("read", "write"):
+    # Rule 1: a plain folder covers its files, and nothing else.
+    assert level(plain, access, OWN_FILE) == "auto_approved"
+    assert level(plain, access, OTHER_FILE) == "blocked"
+    # With "**" the role cannot even reach its own files.
+    assert level(stars, access, OWN_FILE) == "blocked"
+
+# Rules 2 and 3: two different folders give an empty list, and the engine
+# then allows a file that neither envelope allowed.
+no_overlap = intersect_envelopes(
+    path_envelope(["/engineering"]), path_envelope(["/engineering/backend"])
+)
+assert no_overlap.data_access.read_paths == []
+assert no_overlap.data_access.write_paths == []
+
+unlimited = engine_with(no_overlap)
+for access in ("read", "write"):
+    assert level(unlimited, access, OTHER_FILE) == "auto_approved"  # Danger!
+
+# A task envelope that leaves out its paths has the same effect. The
+# engine accepts it, and the role loses its path limit during that task.
+plain.set_task_envelope(
+    TaskEnvelope(
+        id="te-no-paths",
+        task_id="task-no-paths",
+        parent_envelope_id="re-paths",
+        envelope=ConstraintEnvelopeConfig(
+            id="env-no-paths",
+            operational=OperationalConstraintConfig(allowed_actions=["read", "write"]),
+        ),
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
+    )
+)
+for access in ("read", "write"):
+    assert level(plain, access, OTHER_FILE, task_id="task-no-paths") == "auto_approved"
+
+# So repeat the same paths in every envelope, and check that the effective
+# lists are not empty before you rely on them.
+
+# ── 14. What an empty field means in the other dimensions ───────────
+# allowed_actions is the safe one: an empty list means nothing is allowed.
+# For the paths, channels, money and hours below, an empty or missing field
+# means no limit.
+
+
+def ask(context: dict, **dimensions) -> str:
+    """Ask for the action "send" under an envelope with these dimensions."""
+    limits = {
+        "operational": OperationalConstraintConfig(allowed_actions=["send"]),
+        **dimensions,
+    }
+    engine = engine_with(ConstraintEnvelopeConfig(id="env-empty", **limits))
+    return engine.verify_action("D1-R1", "send", context).level
+
+
+# Actions: an empty list blocks everything
+no_actions = OperationalConstraintConfig(allowed_actions=[])
+assert ask({}, operational=no_actions) == "blocked"
+
+# Channels: an empty list allows every channel
+mail = {"channel": "email"}
+only_chat = CommunicationConstraintConfig(allowed_channels=["chat"])
+no_channels = CommunicationConstraintConfig(allowed_channels=[])
+assert ask(mail, communication=only_chat) == "blocked"
+assert ask(mail, communication=no_channels) == "auto_approved"
+
+# One limit stays on: external messages need a person's approval by
+# default. "held" means the action waits for that approval.
+external_mail = {"channel": "email", "is_external": True}
+assert ask(external_mail, communication=no_channels) == "held"
+assert ask(external_mail) == "held"  # Even with no communication part
+
+# Money: without a financial part, any cost is allowed
+cost = {"cost": 1_000_000.0}
+small_budget = FinancialConstraintConfig(max_spend_usd=100.0)
+assert ask(cost, financial=small_budget) == "blocked"
+assert ask(cost, financial=None) == "auto_approved"
+
+# Hours: you need both a start and an end. One alone sets no limit.
+now = datetime.now(UTC)
+start = (now + timedelta(hours=2)).strftime("%H:%M")
+end = (now + timedelta(hours=3)).strftime("%H:%M")
+later = TemporalConstraintConfig(active_hours_start=start, active_hours_end=end)
+no_end = TemporalConstraintConfig(active_hours_start=start)
+assert ask({}, temporal=later) == "blocked"
+assert ask({}, temporal=no_end) == "auto_approved"
+
+# The engine can only check what you tell it. Leave out the channel, and
+# the channel limit is not checked.
+assert ask({}, communication=only_chat) == "auto_approved"
 
 print("PASS: 06-pact/04_envelopes")

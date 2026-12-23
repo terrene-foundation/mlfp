@@ -15,14 +15,24 @@
 # Run: uv run python textbook/python/00-core/05_local_runtime.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
-from kailash import WorkflowBuilder, LocalRuntime
+from kailash import LocalRuntime, Workflow, WorkflowBuilder
+from kailash.security import SecurityConfig, set_security_config
+
+# ── Setup: memory limit ─────────────────────────────────────────────
+# PythonCodeNode limits memory to 512 MB by default. On Linux the limit
+# covers the whole Python program, and the data libraries the SDK loads
+# already reserve more than that. Without a higher limit, a small workflow
+# can stop with a MemoryError. Set it once, before you run a workflow.
+
+set_security_config(SecurityConfig(memory_limit=64 * 1024**3))  # 64 GB
 
 # ── Helper: build a simple workflow ─────────────────────────────────
 
 
-def build_math_workflow() -> "Workflow":
+def build_math_workflow() -> Workflow:
     """Two-node workflow: generate a number, then double it."""
     builder = WorkflowBuilder()
     builder.add_node(
@@ -45,22 +55,26 @@ def build_math_workflow() -> "Workflow":
 
 # ── 1. Basic execution ──────────────────────────────────────────────
 # LocalRuntime.execute() returns (results_dict, run_id).
-# Results are keyed by node_id.
+# Results are keyed by node_id. Open the runtime in a "with" block: it
+# closes the event loop and other resources for you, even after an error.
 
 workflow = build_math_workflow()
 
-runtime = LocalRuntime()
-results, run_id = runtime.execute(workflow)
-runtime.close()
+with LocalRuntime() as runtime:
+    results, run_id = runtime.execute(workflow)
 
 assert isinstance(results, dict), "Results is a dict"
 assert run_id is not None, "run_id is always returned"
 assert "generate" in results, "Each node produces output"
 assert "double" in results
 
+# Each result holds the node's settings and every variable its code set
+assert results["generate"]["output"] == 21
+assert results["double"]["output"] == 42
+
 print(f"Run ID: {run_id}")
-print(f"Generate: {results['generate']}")
-print(f"Double: {results['double']}")
+print(f"Generate: {results['generate']['output']}")
+print(f"Double: {results['double']['output']}")
 
 # ── 2. Context manager pattern (recommended) ────────────────────────
 # Ensures proper cleanup of the runtime's event loop and resources.

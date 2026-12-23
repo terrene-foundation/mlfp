@@ -2,205 +2,236 @@
 
 ## Overview
 
-ExperimentTracker records every aspect of your ML experiments: parameters, step-based metrics, tags, and run status. It uses an async context manager pattern (`async with tracker.run(...) as ctx:`) that automatically marks runs as COMPLETED on normal exit and FAILED on exception. You can compare runs side-by-side, retrieve metric histories for training curves, and search runs by parameters.
+ExperimentTracker records your ML experiments: parameters, metrics at each training step, tags, and how each run ended. You open a run with `async with tracker.track(...) as run:`. The run is marked `FINISHED` when the block ends normally and `FAILED` when an exception escapes from it. Afterwards you can list runs, search them, plot their metric histories, and compare two runs.
 
 This chapter covers:
 
-- Creating experiments and tracking runs with the context manager pattern
-- Logging parameters, metrics (scalar and step-based), and tags
-- Automatic run status management (RUNNING, COMPLETED, FAILED)
-- Comparing multiple runs with `compare_runs()`
-- Retrieving step-based metric histories for training curves
-- Searching runs by parameter filters
-- Deleting runs and experiments
-- Serialization round-trips for all data types
+- Creating a tracker with `ExperimentTracker.create()`
+- Tracking a run with the context manager pattern
+- Logging parameters, metrics (single and step-based), and tags
+- How a run gets its status
+- Starting and ending a run by hand
+- Listing and searching runs as polars DataFrames
+- Reading metric histories for training curves
+- Comparing two runs with `diff_runs()`
 
 ## Prerequisites
 
-| Requirement        | Details                  |
-| ------------------ | ------------------------ |
-| Python             | 3.10+                    |
-| kailash-ml         | `pip install kailash-ml` |
-| kailash (core SDK) | For `ConnectionManager`  |
-| Level              | Intermediate             |
+| Requirement | Details                   |
+| ----------- | ------------------------- |
+| Python      | 3.11+                     |
+| kailash-ml  | `pip install kailash-ml`  |
+| polars      | Installed with kailash-ml |
+| Level       | Intermediate              |
 
 ## Concepts
 
 ### The Context Manager Pattern
 
-The preferred way to track runs is `async with tracker.run(experiment_name, run_name) as ctx:`. This pattern:
+The preferred way to track a run is `async with tracker.track(experiment=..., run_name=...) as run:`. This pattern:
 
-1. Auto-creates the experiment if it does not exist.
+1. Creates the experiment if it does not exist.
 2. Sets the run status to `RUNNING` on entry.
-3. Marks `COMPLETED` on normal exit with `end_time` recorded.
-4. Marks `FAILED` if an exception propagates out of the block.
+3. Marks the run `FINISHED` on normal exit and records the end time.
+4. Marks the run `FAILED` if an exception escapes from the block, and records the error.
 
-This ensures every run has a definitive outcome, even if your training code crashes.
+So every run has a clear outcome, even if your training code crashes. The fourth status, `KILLED`, is for runs that were stopped from outside.
 
 ### Step-Based Metrics
 
-`log_metric(key, value, step=N)` records a value at a specific training step. This enables training curve visualization -- you can retrieve the full history with `get_metric_history(run_id, "train_loss")` and plot loss over epochs.
+`run.log_metric(key, value, step=N)` records a value at one training step. Log the loss at every step, and you can plot a training curve later from `tracker.list_metrics(run_id)`.
 
-### Run Comparison
+### Comparing Runs
 
-`compare_runs([run_id_a, run_id_b])` returns a `RunComparison` with metrics and parameters aligned side-by-side. This is the quickest way to see which run performed better and what parameters differed.
+`tracker.diff_runs(run_a, run_b)` compares two runs. It shows which parameters changed, how far each metric moved, and whether the two runs used the same software versions and computer.
 
-### NaN/Inf Rejection
+### NaN and Infinity
 
-ExperimentTracker rejects `NaN` and `Inf` metric values. These indicate bugs in training code, and storing them would corrupt comparison logic.
+ExperimentTracker rejects `NaN` and infinite metric values. They usually mean that there is a bug in the training code, and they would make comparisons meaningless.
 
 ## Key API Reference
 
-| Class / Method                                   | Purpose                                                  |
-| ------------------------------------------------ | -------------------------------------------------------- |
-| `ExperimentTracker(conn, artifact_root)`         | Create tracker with DB connection and artifact directory |
-| `tracker.run(experiment_name, run_name)`         | Async context manager for tracking a run                 |
-| `ctx.log_params(dict)`                           | Log string parameters within a run                       |
-| `ctx.log_metric(key, value, step)`               | Log a single metric at a step                            |
-| `ctx.log_metrics(dict, step)`                    | Log multiple metrics at once                             |
-| `ctx.set_tag(key, value)`                        | Set a tag on the current run                             |
-| `tracker.get_run(run_id)`                        | Async. Retrieve a completed run                          |
-| `tracker.get_experiment(name)`                   | Async. Retrieve experiment metadata                      |
-| `tracker.list_experiments()`                     | Async. List all experiments                              |
-| `tracker.list_runs(experiment, status=None)`     | Async. List runs, optionally filtered by status          |
-| `tracker.compare_runs(run_ids)`                  | Async. Side-by-side metric/param comparison              |
-| `tracker.get_metric_history(run_id, key)`        | Async. Step-based metric entries                         |
-| `tracker.search_runs(experiment, filter_params)` | Async. Find runs by parameter values                     |
-| `tracker.delete_run(run_id)`                     | Async. Remove a run                                      |
-| `tracker.delete_experiment(name)`                | Async. Remove experiment and all its runs                |
+| Method                                            | Purpose                                                                 |
+| ------------------------------------------------- | ----------------------------------------------------------------------- |
+| `ExperimentTracker.create(store_url=None)`        | Async. Open the database and create the tracker                         |
+| `tracker.track(experiment, run_name=...)`         | Async context manager for one run                                       |
+| `tracker.start_run(experiment, run_name=...)`     | Async. Start a run by hand                                              |
+| `tracker.end_run(run, status="FINISHED")`         | Async. End a run started by hand                                        |
+| `run.log_params(params)`                          | Async. Log a dict of parameters                                         |
+| `run.log_metric(key, value, step=None)`           | Async. Log one metric, optionally at a step                             |
+| `run.log_metrics(metrics, step=None)`             | Async. Log several metrics at once                                      |
+| `run.add_tag(key, value)`                         | Async. Add a tag to the run                                             |
+| `run.run_id`                                      | The run's ID                                                            |
+| `tracker.get_run(run_id)`                         | Async. Return one run as a `RunRecord`                                  |
+| `tracker.list_experiments()`                      | Async. DataFrame with one row per experiment                            |
+| `tracker.list_runs(experiment=None, status=None)` | Async. DataFrame of runs                                                |
+| `tracker.search_runs(filter=...)`                 | Async. DataFrame of runs that match a filter string                     |
+| `tracker.list_metrics(run_id)`                    | Async. DataFrame of logged metrics: `key`, `step`, `value`, `timestamp` |
+| `tracker.diff_runs(run_a, run_b)`                 | Async. Compare two runs. Returns a `RunDiff`                            |
+| `tracker.close()`                                 | Async. Close the database                                               |
 
-### Data Types
+### Result Types
 
-| Type            | Fields                                                                        |
-| --------------- | ----------------------------------------------------------------------------- |
-| `Experiment`    | `id`, `name`, `created_at`                                                    |
-| `Run`           | `id`, `name`, `status`, `start_time`, `end_time`, `params`, `metrics`, `tags` |
-| `RunContext`    | `run_id`, `run` (the Run object)                                              |
-| `MetricEntry`   | `key`, `value`, `step`, `timestamp`                                           |
-| `RunComparison` | `run_ids`, `run_names`, `metrics` (dict of lists), `params` (dict of lists)   |
+| Type        | Main Fields                                                                                                     |
+| ----------- | --------------------------------------------------------------------------------------------------------------- |
+| `RunRecord` | `run_id`, `experiment`, `status`, `params`, `wall_clock_start`, `wall_clock_end`, `error_type`, `error_message` |
+| `RunDiff`   | `run_id_a`, `run_id_b`, `params`, `metrics`, `environment`, `summary`                                           |
+
+A `RunRecord` does not hold the metrics. Use `list_metrics()` to read them.
 
 ## Code Walkthrough
 
-### Step 1: Set Up Infrastructure
+### Step 1: Create a Tracker
+
+> **Where await works:** In a notebook, you can run these lines as they are. In a `.py` file, `await` outside a function is a syntax error. Put the lines inside `async def main():` and call `asyncio.run(main())`, as the full script `textbook/python/05-ml/06_experiment_tracker.py` does.
 
 ```python
-from kailash.db.connection import ConnectionManager
-from kailash_ml.engines.experiment_tracker import ExperimentTracker
+from kailash_ml import ExperimentTracker
 
-conn = ConnectionManager("sqlite:///:memory:")
-await conn.initialize()
-
-tracker = ExperimentTracker(conn, artifact_root="/tmp/artifacts")
+tracker = await ExperimentTracker.create(store_url="sqlite:///experiments.db")
 ```
 
-### Step 2: Track a Run with the Context Manager
+If you leave out `store_url`, the tracker reads the `KAILASH_ML_STORE_URL` environment variable, or uses `~/.kailash_ml/ml.db`.
+
+### Step 2: Track a Run
 
 ```python
-async with tracker.run("churn_experiment", run_name="baseline") as ctx:
+async with tracker.track(experiment="churn_experiment", run_name="baseline") as run:
     # Log parameters
-    await ctx.log_params({
+    await run.log_params({
         "model_class": "RandomForestClassifier",
         "n_estimators": "100",
         "max_depth": "10",
     })
 
     # Log step-based metrics (training curve)
-    await ctx.log_metric("train_loss", 0.65, step=0)
-    await ctx.log_metric("train_loss", 0.42, step=1)
-    await ctx.log_metric("train_loss", 0.28, step=2)
+    await run.log_metric("train_loss", 0.65, step=0)
+    await run.log_metric("train_loss", 0.42, step=1)
+    await run.log_metric("train_loss", 0.28, step=2)
 
-    # Log scalar metrics
-    await ctx.log_metrics({"accuracy": 0.92, "f1": 0.89}, step=0)
+    # Log several metrics at once
+    await run.log_metrics({"accuracy": 0.92, "f1": 0.89}, step=0)
 
-    # Set tags
-    await ctx.set_tag("team", "ml-platform")
+    # Tags help you find a run later
+    await run.add_tag("team", "ml-platform")
 
-baseline_run_id = ctx.run_id
+baseline_run_id = run.run_id
 ```
 
-### Step 3: Verify Run Completed
+### Step 3: Check That the Run Finished
 
 ```python
-completed_run = await tracker.get_run(baseline_run_id)
-assert completed_run.status == "COMPLETED"
-assert completed_run.params["model_class"] == "RandomForestClassifier"
-assert completed_run.metrics["accuracy"] == 0.92
+completed = await tracker.get_run(baseline_run_id)
+assert completed.status == "FINISHED"
+assert completed.wall_clock_end is not None
+assert completed.params["model_class"] == "RandomForestClassifier"
 ```
 
-### Step 4: Failed Run
+### Step 4: Track a Second Run
+
+```python
+async with tracker.track(experiment="churn_experiment", run_name="improved") as run2:
+    await run2.log_params({
+        "model_class": "GradientBoostingClassifier",
+        "n_estimators": "200",
+        "learning_rate": "0.05",
+    })
+    await run2.log_metrics({"accuracy": 0.95, "f1": 0.93})
+
+improved_run_id = run2.run_id
+```
+
+### Step 5: See What Happens When a Run Crashes
 
 ```python
 try:
-    async with tracker.run("churn_experiment", run_name="failed_run") as ctx3:
-        failed_run_id = ctx3.run_id
+    async with tracker.track(experiment="churn_experiment", run_name="broken") as run3:
         raise RuntimeError("Training crashed")
 except RuntimeError:
     pass
 
-failed_run = await tracker.get_run(failed_run_id)
-assert failed_run.status == "FAILED"
+failed = await tracker.get_run(run3.run_id)
+assert failed.status == "FAILED"
+assert failed.error_type == "RuntimeError"
 ```
 
-### Step 5: Compare Runs
+### Step 6: Start and End a Run by Hand
+
+Use this only when you cannot put the work inside an `async with` block. You must end every run that you start.
 
 ```python
-comparison = await tracker.compare_runs([baseline_run_id, improved_run_id])
-assert comparison.metrics["accuracy"][0] == 0.92  # baseline
-assert comparison.metrics["accuracy"][1] == 0.95  # improved
+manual_run = await tracker.start_run(experiment="churn_experiment", run_name="manual")
+await manual_run.log_metric("accuracy", 0.88)
+await tracker.end_run(manual_run, status="FINISHED")
 ```
 
-### Step 6: Retrieve Metric History
+### Step 7: List and Search Runs
+
+The results are polars DataFrames. A filter string refers to `params.<key>` or `metrics.<key>`.
 
 ```python
-history = await tracker.get_metric_history(baseline_run_id, "train_loss")
-assert len(history) == 3  # steps 0, 1, 2
-assert history[0].value == 0.65
-assert history[2].value == 0.28
-```
+all_runs = await tracker.list_runs(experiment="churn_experiment")
+finished = all_runs.filter(all_runs["status"] == "FINISHED")
+assert finished.height >= 3  # baseline, improved, manual
 
-### Step 7: Search Runs by Parameters
-
-```python
-results = await tracker.search_runs(
-    "churn_experiment",
-    filter_params={"model_class": "GradientBoostingClassifier"},
+found = await tracker.search_runs(
+    filter="params.model_class = 'GradientBoostingClassifier'",
 )
-assert len(results) == 1
+assert improved_run_id in found["run_id"].to_list()
 ```
 
-### Step 8: Delete Operations
+> **Match the type you logged:** Write a parameter that you logged as text in quotes (`params.n_estimators = '200'`). Write one that you logged as a number without quotes.
+
+### Step 8: Read a Metric History
 
 ```python
-await tracker.delete_run(failed_run_id)
-await tracker.delete_experiment("throwaway")
+history = await tracker.list_metrics(baseline_run_id)
+loss = history.filter(history["key"] == "train_loss").sort("step")
+assert loss["step"].to_list() == [0, 1, 2]
+assert loss["value"].to_list() == [0.65, 0.42, 0.28]
+```
+
+### Step 9: Compare Two Runs
+
+```python
+diff = await tracker.diff_runs(baseline_run_id, improved_run_id)
+assert diff.params["model_class"].changed is True
+assert round(diff.metrics["accuracy"].delta, 2) == 0.03
+assert diff.environment["kailash_ml_version"].changed is False
+```
+
+### Step 10: Close the Tracker
+
+```python
+await tracker.close()
 ```
 
 ## Common Mistakes
 
-| Mistake                             | What Happens                           | Fix                                              |
-| ----------------------------------- | -------------------------------------- | ------------------------------------------------ |
-| Logging `NaN` or `Inf` metrics      | `ValueError`                           | Fix training bugs that produce non-finite values |
-| Accessing a non-existent experiment | `ExperimentNotFoundError`              | Check name spelling or use `list_experiments()`  |
-| Accessing a non-existent run        | `RunNotFoundError`                     | Verify run_id or use `list_runs()`               |
-| Forgetting to use `async with`      | Run never gets COMPLETED/FAILED status | Always use the context manager pattern           |
-| Logging params as non-strings       | Implicit conversion may lose precision | Pass string values explicitly                    |
+| Mistake                                              | What Happens                                | Fix                                         |
+| ---------------------------------------------------- | ------------------------------------------- | ------------------------------------------- |
+| Logging `NaN` or infinite metrics                    | `MetricValueError` (a kind of `ValueError`) | Fix the training bug that produces them     |
+| Calling `ExperimentTracker.create()` without `await` | You get a coroutine, not a tracker          | Write `await ExperimentTracker.create(...)` |
+| Asking for a run that does not exist                 | `RunNotFoundError`                          | Check the run ID, or use `list_runs()`      |
+| Using `start_run()` without `end_run()`              | The run stays `RUNNING`                     | Prefer `async with tracker.track(...)`      |
+| Quoting a number in a search filter                  | No rows match                               | Match the type you logged                   |
+| Not closing the tracker                              | The program may not exit cleanly            | Call `await tracker.close()` when done      |
 
 ## Exercises
 
-1. **Training curve visualization**: Track a run with 20 steps of `train_loss` and `val_loss`. Retrieve the histories and plot them (using ModelVisualizer's `training_history()`).
+1. **Training curve**: Track a run with 20 steps of `train_loss` and `val_loss`. Read the history with `list_metrics()` and plot it with ModelVisualizer's `training_history()`.
 
-2. **Run comparison**: Train three models with different hyperparameters. Use `compare_runs()` to create a side-by-side view. Which model performed best on which metric?
+2. **Run comparison**: Track three models with different hyperparameters. Use `diff_runs()` to compare each one with the first. Which model did best on which metric?
 
-3. **Search and filter**: Create 10 runs with varying `learning_rate` and `batch_size` parameters. Use `search_runs()` to find all runs with a specific learning rate.
+3. **Search and filter**: Create 10 runs with different `learning_rate` and `batch_size` parameters. Use `search_runs()` to find all runs with one learning rate.
 
 ## Key Takeaways
 
-- The `async with tracker.run()` context manager automatically manages run lifecycle (RUNNING -> COMPLETED/FAILED).
-- Step-based metrics enable training curve tracking and visualization.
-- `compare_runs()` provides instant side-by-side comparison of metrics and parameters.
-- `search_runs()` filters runs by parameter values for finding specific configurations.
-- NaN and Inf metric values are rejected to maintain data integrity.
-- All data types support serialization round-trips via `to_dict()` / `from_dict()`.
+- `async with tracker.track(...)` gives every run a clear outcome: `FINISHED` or `FAILED`.
+- Step-based metrics let you plot training curves.
+- `list_runs()`, `search_runs()`, and `list_metrics()` return polars DataFrames.
+- `diff_runs()` compares the parameters, metrics, and environment of two runs.
+- NaN and infinite metric values are rejected.
 
 ## Next Chapter
 

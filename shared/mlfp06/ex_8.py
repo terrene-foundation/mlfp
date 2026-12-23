@@ -474,7 +474,8 @@ def _attach_envelopes(engine: "GovernanceEngine") -> None:
             ),
             temporal=TemporalConstraintConfig(blackout_periods=[]),
             data_access=DataAccessConstraintConfig(
-                read_paths=["/public/*"],
+                read_paths=["/public"],
+                # An empty list sets NO limit. Only allowed_actions limits writes here.
                 write_paths=[],
                 blocked_data_types=[],
             ),

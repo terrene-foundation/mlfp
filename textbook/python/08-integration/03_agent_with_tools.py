@@ -7,22 +7,34 @@
 # OBJECTIVE: Give a Kaizen agent access to ML engines as tools
 # LEVEL: Advanced
 # PARITY: Python-only (full stack integration)
-# VALIDATES: ReActAgent + custom tools wrapping kailash-ml engines
+# VALIDATES: Signature, ToolRegistry, DataExplorer as a tool, Delegate,
+#            MLToolProtocol, AgentInfusionProtocol
 #
 # Run: uv run python textbook/python/08-integration/03_agent_with_tools.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 
+import polars as pl
 from dotenv import load_dotenv
 
 load_dotenv()
 
-from kaizen import Signature, InputField, OutputField
+from kailash_ml import DataExplorer
+from kailash_ml.types import AgentInfusionProtocol, MLToolProtocol
+from kaizen import InputField, OutputField, Signature
+from kaizen_agents import Delegate
+from kaizen_agents.delegate import ErrorEvent, TextDelta, ToolCallStart
+from kaizen_agents.delegate.adapters import get_adapter_for_model
+from kaizen_agents.delegate.loop import ToolRegistry
 
 # ── 1. Define the agent's signature ─────────────────────────────────
+# A signature describes the job: what goes in and what must come out.
 
 
 class DataAnalystSignature(Signature):
@@ -32,8 +44,8 @@ class DataAnalystSignature(Signature):
     __intent__ = "Analyze datasets and provide actionable insights"
     __guidelines__ = [
         "Always profile data before analysis",
-        "Use DataExplorer for initial profiling",
-        "Use ModelVisualizer for charts",
+        "Use profile_data to look at one dataset",
+        "Use compare_data to find differences between two datasets",
         "Stay within budget",
     ]
 
@@ -46,67 +58,176 @@ class DataAnalystSignature(Signature):
 assert "question" in DataAnalystSignature._signature_inputs
 assert "analysis" in DataAnalystSignature._signature_outputs
 
-# ── 2. Tool wrapping pattern ────────────────────────────────────────
-# ML engines become agent tools by wrapping them in async functions.
-# The agent decides WHEN to call each tool (LLM reasoning, not code logic).
+# ── 2. Wrap ML engines as tools ─────────────────────────────────────
+# A tool is an async function that returns text. Here each tool calls the
+# DataExplorer engine and returns a short JSON summary. Keep the summary
+# short: the model reads all of it, and every token costs money.
 #
-# Pattern:
-#   async def profile_data(dataset: str) -> dict:
-#       """Profile a dataset using DataExplorer."""
-#       df = loader.load(dataset)
-#       explorer = DataExplorer()
-#       profile = await explorer.profile(df)
-#       return profile.to_dict()
-#
-#   async def create_chart(data: str, chart_type: str) -> str:
-#       """Create a visualization using ModelVisualizer."""
-#       viz = ModelVisualizer()
-#       fig = viz.create(json.loads(data), chart_type=chart_type)
-#       return fig.to_html()
+# The agent sends a dataset NAME, not the data. So it can only reach the
+# datasets that you put in this dictionary.
 
-# ── 3. ReActAgent with ML tools ─────────────────────────────────────
-# ReActAgent uses Reason → Act → Observe loops:
-#   1. Reason about what to do next
-#   2. Call a tool (Act)
-#   3. Observe the result
-#   4. Decide if done or need more info
-#
-# from kaizen_agents.agents.specialized.react import ReActAgent
-#
-# agent = ReActAgent(
-#     config=agent_config,
-#     tools=[profile_data, create_chart, run_query],
-# )
-# result = await agent.solve("What are the key trends in HDB prices?")
+DATASETS = {
+    "flats_2023": pl.DataFrame(
+        {
+            "price": [410_000.0, 455_000.0, None, 520_000.0, 398_000.0],
+            "area_sqm": [67.0, 82.0, 90.0, 104.0, 65.0],
+        }
+    ),
+    "flats_2024": pl.DataFrame(
+        {
+            "price": [450_000.0, 498_000.0, 560_000.0, 575_000.0, 431_000.0],
+            "area_sqm": [67.0, 84.0, 93.0, 104.0, 66.0],
+        }
+    ),
+}
 
-# ── 4. AgentInfusionProtocol — double opt-in ───────────────────────
-# When ML agents interact with ML engines, both sides must consent:
-#   1. The engine declares: "I accept agent guidance" (MLToolProtocol)
-#   2. The agent declares: "I respect engine constraints" (AgentInfusionProtocol)
-#
-# This prevents agents from bypassing engine safety checks.
 
-from kailash_ml.types import AgentInfusionProtocol, MLToolProtocol
+async def profile_data(dataset: str) -> str:
+    """Summarize each column of one dataset."""
+    profile = await DataExplorer().profile(DATASETS[dataset])
+    return json.dumps(
+        {
+            "rows": profile.n_rows,
+            "columns": [
+                {"name": c.name, "mean": c.mean, "missing": c.null_count}
+                for c in profile.columns
+            ],
+        }
+    )
 
-assert AgentInfusionProtocol is not None
-assert MLToolProtocol is not None
 
-# ── 5. Production pattern: budget-governed analyst ──────────────────
-# In production, always set a cost budget:
-#
-# from kaizen_agents import Delegate
-#
-# delegate = Delegate(
-#     model=os.environ["DEFAULT_LLM_MODEL"],
-#     tools=[profile_data, create_chart, run_query],
-#     budget_usd=2.0,  # MANDATORY: cap LLM costs
-#     system_prompt="You are a data analyst. Use tools to answer questions.",
-# )
-#
-# async for event in delegate.run("Analyze the credit scoring dataset"):
-#     handle_event(event)
+async def compare_data(first: str, second: str) -> str:
+    """Compare the column averages of two datasets."""
+    means = []
+    for name in (first, second):
+        profile = await DataExplorer().profile(DATASETS[name])
+        means.append({c.name: c.mean for c in profile.columns})
+    return json.dumps(
+        {column: means[1][column] - means[0][column] for column in means[0]}
+    )
 
-model = os.environ.get("DEFAULT_LLM_MODEL", "claude-sonnet-4-20250514")
-assert len(model) > 0
+
+# ── 3. Register the tools ───────────────────────────────────────────
+# The model never sees your Python code. It sees the name, the description
+# and the parameters, and decides from them WHEN to call each tool.
+
+DATASET_NAME = {"type": "string", "enum": sorted(DATASETS)}
+
+registry = ToolRegistry()
+registry.register(
+    name="profile_data",
+    description="Summarize each column of one dataset",
+    parameters={
+        "type": "object",
+        "properties": {"dataset": DATASET_NAME},
+        "required": ["dataset"],
+    },
+    executor=profile_data,
+)
+registry.register(
+    name="compare_data",
+    description="Show how column averages change from first to second dataset",
+    parameters={
+        "type": "object",
+        "properties": {"first": DATASET_NAME, "second": DATASET_NAME},
+        "required": ["first", "second"],
+    },
+    executor=compare_data,
+)
+
+assert registry.tool_names == ["profile_data", "compare_data"]
+
+# ── 4. Test the tools without a model ───────────────────────────────
+# execute() is what the agent uses when the model asks for a tool. Test
+# your tools this way first. It is free and needs no API key.
+
+
+async def test_tools() -> None:
+    summary = json.loads(
+        await registry.execute("profile_data", {"dataset": "flats_2023"})
+    )
+    assert summary["rows"] == 5
+    price = summary["columns"][0]
+    assert price["name"] == "price"
+    assert price["missing"] == 1
+
+    change = json.loads(
+        await registry.execute(
+            "compare_data", {"first": "flats_2023", "second": "flats_2024"}
+        )
+    )
+    assert change["price"] > 0, "Prices went up"
+
+
+asyncio.run(test_tools())
+
+# ── 5. Two protocols between agents and engines ─────────────────────
+# A protocol lists the methods a class must have. kailash-ml has two:
+#
+#   MLToolProtocol         what an ML engine offers to an agent
+#                          (predict, get_metrics, get_model_info)
+#   AgentInfusionProtocol  what an agent offers to an ML engine
+#                          (suggest_model, suggest_features,
+#                           interpret_results, interpret_drift)
+#
+# You can check any object against them with isinstance().
+
+
+class CreditModelTools:
+    """An example class with the three methods of MLToolProtocol."""
+
+    async def predict(self, model_name, features, *, options=None):
+        return {"prediction": 0, "probabilities": [0.9, 0.1], "model_version": "1"}
+
+    async def get_metrics(self, model_name, version=None, *, options=None):
+        return {"metrics": {"accuracy": 0.91}, "version": "1"}
+
+    async def get_model_info(self, model_name, *, options=None):
+        return {"name": model_name, "stage": "production"}
+
+
+assert isinstance(CreditModelTools(), MLToolProtocol)
+assert not isinstance(CreditModelTools(), AgentInfusionProtocol)
+
+# ── 6. The agent: Delegate, tools and a budget ──────────────────────
+# Delegate runs the loop: ask the model, run the tool it chose, send the
+# result back, repeat. Always set budget_usd, so that a long loop cannot
+# cost more than you planned.
+#
+# get_adapter_for_model() picks the provider from the model name.
+
+live_model = os.environ.get("DEFAULT_LLM_MODEL", "")
+key_names = ["OPENAI_API_KEY"]
+if live_model.startswith("claude-"):
+    key_names = ["ANTHROPIC_API_KEY"]
+elif live_model.startswith("gemini-"):
+    key_names = ["GOOGLE_API_KEY", "GEMINI_API_KEY"]
+
+
+async def ask(agent: Delegate, question: str) -> None:
+    """Print the tools the agent uses, then its answer."""
+    async for event in agent.run(question):
+        match event:
+            case ToolCallStart(name=name):
+                print(f"[tool {name}]")
+            case TextDelta(text=text):
+                print(text, end="")
+            case ErrorEvent(error=error):
+                raise RuntimeError(error)
+    print()
+
+
+if live_model and any(os.environ.get(name) for name in key_names):
+    analyst = Delegate(
+        model=live_model,
+        adapter=get_adapter_for_model(live_model),
+        tools=registry,
+        system_prompt="You are a data analyst. Use the tools to answer questions.",
+        max_turns=5,
+        budget_usd=0.10,
+    )
+    asyncio.run(ask(analyst, "How did flat prices change from 2023 to 2024?"))
+else:
+    print("Live call skipped: set DEFAULT_LLM_MODEL and its API key in .env to try it.")
 
 print("PASS: 08-integration/03_agent_with_tools")

@@ -22,46 +22,75 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
 </head>
 <body>
-  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="index.html">Kaizen</a></p></header>
+  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="../index.html">Kaizen</a></p></header>
 
   <h1>Chapter 1: Signatures</h1>
 
   <h2>Overview</h2>
-  <p>Signatures are the foundational abstraction in Kaizen's agent system. A Signature declares WHAT an agent does &mdash; its inputs and outputs &mdash; without specifying HOW. The docstring becomes the agent's system instructions, and <code>InputField</code>/<code>OutputField</code> descriptors define the structured interface.</p>
+  <p>Signatures are the foundational abstraction in Kaizen's agent system. A Signature declares WHAT an agent does &mdash; its inputs and outputs &mdash; without specifying HOW it does it. The docstring becomes the agent's system instructions, and <code>InputField</code>/<code>OutputField</code> descriptors define the structured interface. This chapter covers class-based signatures, programmatic creation, inheritance, field metadata, and the metaclass machinery that powers the system.</p>
 
   <h2>Prerequisites</h2>
   <ul>
     <li>Kailash Kaizen installed (<code>pip install kailash-kaizen</code>)</li>
-    <li>Understanding of Python class syntax and type annotations</li>
+    <li>Understanding of Python class syntax and metaclasses (conceptual)</li>
+    <li>Familiarity with type annotations</li>
   </ul>
 
   <h2>Concepts</h2>
 
   <h3>What Is a Signature?</h3>
-  <p>A declarative contract between programmer and AI agent. It specifies:</p>
+  <p>A Signature is a declarative contract between the programmer and the AI agent. It specifies:</p>
   <ul>
-    <li><strong>System prompt</strong>: The class docstring</li>
-    <li><strong>Inputs</strong>: Fields the agent receives</li>
-    <li><strong>Outputs</strong>: Fields the agent must produce</li>
+    <li><strong>System prompt</strong>: The class docstring becomes the agent's instructions.</li>
+    <li><strong>Inputs</strong>: Fields the agent receives (e.g., a question, context, data).</li>
+    <li><strong>Outputs</strong>: Fields the agent must produce (e.g., an answer, confidence score).</li>
   </ul>
+  <p>The agent framework handles the LLM call, prompt construction, and response parsing. You only declare the interface.</p>
 
   <h3>Why Signatures?</h3>
-  <p>Signatures separate interface declaration from execution strategy, making agents composable, testable, and auditable.</p>
+  <p>Without signatures, agent code mixes prompt engineering, I/O parsing, and business logic. Signatures separate the interface declaration from the execution strategy, making agents:</p>
+  <ul>
+    <li><strong>Composable</strong>: Swap execution strategies without changing the interface.</li>
+    <li><strong>Testable</strong>: Verify input/output contracts without calling an LLM.</li>
+    <li><strong>Auditable</strong>: Every field has a description, making the agent's capabilities transparent.</li>
+  </ul>
+
+  <h3>How Does SignatureMeta Work?</h3>
+  <p>The <code>Signature</code> class uses a metaclass (<code>SignatureMeta</code>) that processes class definitions at import time. It extracts <code>InputField</code> and <code>OutputField</code> instances from class annotations and stores them in two dictionaries, <code>_signature_inputs</code> and <code>_signature_outputs</code>.</p>
+  <p>Each field is stored as a plain dictionary, not as an <code>InputField</code> object. An input field has the keys <code>type</code>, <code>desc</code>, <code>default</code>, <code>required</code> and <code>metadata</code>. An output field has <code>type</code>, <code>desc</code> and <code>metadata</code>.</p>
+
+  <h3>Intent and Guidelines</h3>
+  <p>Beyond the docstring, signatures support:</p>
+  <ul>
+    <li><code>__intent__</code>: A high-level statement of WHY the agent exists.</li>
+    <li><code>__guidelines__</code>: A list of behavioral constraints (HOW the agent should behave).</li>
+  </ul>
 
   <h2>Key API</h2>
   <table>
-    <tr><th>API</th><th>Description</th></tr>
-    <tr><td><code>InputField(description=, default=)</code></td><td>Declare an input field</td></tr>
-    <tr><td><code>OutputField(description=)</code></td><td>Declare an output field</td></tr>
-    <tr><td><code>cls._signature_inputs</code></td><td>Dict of all input fields</td></tr>
-    <tr><td><code>cls._signature_outputs</code></td><td>Dict of all output fields</td></tr>
-    <tr><td><code>field.required</code></td><td>True if no default value</td></tr>
-    <tr><td><code>field.metadata</code></td><td>Extra keyword arguments</td></tr>
+    <tr><th>Method / Property</th><th>Parameters</th><th>Returns</th><th>Description</th></tr>
+    <tr><td><code>Signature</code> (class-based)</td><td>class body with fields</td><td>Signature class</td><td>Declare a signature via class definition</td></tr>
+    <tr><td><code>Signature()</code> (programmatic)</td><td><code>inputs</code>, <code>outputs</code>, <code>name</code>, <code>description</code></td><td><code>Signature</code> instance</td><td>Create a signature dynamically</td></tr>
+    <tr><td><code>InputField(description, default)</code></td><td><code>description: str</code>, <code>default</code> (optional)</td><td><code>InputField</code></td><td>Declare an input field</td></tr>
+    <tr><td><code>OutputField(description)</code></td><td><code>description: str</code></td><td><code>OutputField</code></td><td>Declare an output field</td></tr>
+    <tr><td><code>sig.inputs</code>, <code>sig.outputs</code></td><td>&mdash;</td><td><code>list[str]</code></td><td>Field names, in order</td></tr>
+    <tr><td><code>sig.input_fields</code></td><td>&mdash;</td><td><code>dict[str, dict]</code></td><td>Input fields by name</td></tr>
+    <tr><td><code>sig.output_fields</code></td><td>&mdash;</td><td><code>dict[str, dict]</code></td><td>Output fields by name</td></tr>
+    <tr><td><code>sig.instructions</code></td><td>&mdash;</td><td><code>str</code></td><td>The class docstring</td></tr>
+    <tr><td><code>sig.intent</code></td><td>&mdash;</td><td><code>str</code></td><td>The intent statement</td></tr>
+    <tr><td><code>sig.guidelines</code></td><td>&mdash;</td><td><code>list[str]</code></td><td>Behavioral guidelines</td></tr>
+    <tr><td><code>cls._signature_inputs</code></td><td>&mdash;</td><td><code>dict[str, dict]</code></td><td>Input fields, read from the class</td></tr>
+    <tr><td><code>cls._signature_outputs</code></td><td>&mdash;</td><td><code>dict[str, dict]</code></td><td>Output fields, read from the class</td></tr>
+    <tr><td><code>field["type"]</code></td><td>&mdash;</td><td><code>type</code></td><td>The type from the annotation</td></tr>
+    <tr><td><code>field["required"]</code></td><td>&mdash;</td><td><code>bool</code></td><td>True if no default value (input fields only)</td></tr>
+    <tr><td><code>field["default"]</code></td><td>&mdash;</td><td><code>Any</code></td><td>Default value, or <code>None</code> (input fields only)</td></tr>
+    <tr><td><code>field["metadata"]</code></td><td>&mdash;</td><td><code>dict</code></td><td>Extra keyword arguments</td></tr>
   </table>
+  <p><code>sig</code> is an instance, for example <code>QASignature()</code>. <code>cls</code> is the class itself.</p>
 
   <h2>Code Walkthrough</h2>
 
-  <h3>Step 1: Class-Based Signature</h3>
+  <h3>Step 1: Class-Based Signature (Recommended)</h3>
   <pre><code class="language-python">from kaizen import Signature, InputField, OutputField
 
 class QASignature(Signature):
@@ -71,18 +100,30 @@ class QASignature(Signature):
     context: str = InputField(description="Additional context", default="")
     answer: str = OutputField(description="Clear, accurate answer")
     confidence: float = OutputField(description="Confidence score 0.0 to 1.0")</code></pre>
-  <p>The docstring becomes the system prompt. <code>question</code> is required (no default); <code>context</code> is optional.</p>
+  <p>The docstring becomes the system prompt. <code>question</code> is required (no default); <code>context</code> is optional (has a default).</p>
 
-  <h3>Step 2: Verify Fields</h3>
+  <h3>Step 2: Verify Metaclass Processing</h3>
   <pre><code class="language-python">assert "question" in QASignature._signature_inputs
+assert "context" in QASignature._signature_inputs
 assert "answer" in QASignature._signature_outputs
+assert "confidence" in QASignature._signature_outputs
 
 question_field = QASignature._signature_inputs["question"]
-assert question_field.required is True
+assert question_field["type"] is str
+assert question_field["required"] is True
 
 context_field = QASignature._signature_inputs["context"]
-assert context_field.required is False
-assert context_field.default == ""</code></pre>
+assert context_field["required"] is False
+assert context_field["default"] == ""
+
+confidence_field = QASignature._signature_outputs["confidence"]
+assert confidence_field["type"] is float</code></pre>
+  <p>An instance gives you the same information through public properties:</p>
+  <pre><code class="language-python">qa = QASignature()
+assert qa.inputs == ["question", "context"]
+assert qa.outputs == ["answer", "confidence"]
+assert qa.input_fields["question"]["required"] is True
+assert qa.instructions == "You are a helpful question-answering assistant."</code></pre>
 
   <h3>Step 3: Intent and Guidelines</h3>
   <pre><code class="language-python">class CustomerSupportSignature(Signature):
@@ -96,23 +137,44 @@ assert context_field.default == ""</code></pre>
     ]
 
     customer_message: str = InputField(description="Customer's message")
+    order_history: str = InputField(description="Recent order history", default="")
     response: str = OutputField(description="Support response")
-    action: str = OutputField(description="Action: resolve, escalate, transfer")</code></pre>
+    action: str = OutputField(description="Action to take: resolve, escalate, transfer")
 
-  <h3>Step 4: Inheritance</h3>
+assert CustomerSupportSignature._signature_intent == (
+    "Resolve customer issues efficiently and empathetically"
+)
+assert len(CustomerSupportSignature._signature_guidelines) == 3
+
+support = CustomerSupportSignature()
+assert support.intent == "Resolve customer issues efficiently and empathetically"
+assert support.guidelines[1] == "Use empathetic language"</code></pre>
+
+  <h3>Step 4: Programmatic Creation</h3>
+  <pre><code class="language-python">sig = Signature(
+    inputs=["query", "context"],
+    outputs=["result"],
+    name="search",
+    description="Search for relevant information",
+)
+
+assert sig.inputs == ["query", "context"]
+assert sig.outputs == ["result"]
+assert sig.name == "search"</code></pre>
+  <p>Use programmatic creation when inputs/outputs are determined at runtime.</p>
+
+  <h3>Step 5: Signature Inheritance</h3>
   <pre><code class="language-python">class DetailedQA(QASignature):
     """Extended QA with source citations."""
 
     sources: str = OutputField(description="List of sources used")
 
 assert "question" in DetailedQA._signature_inputs   # Inherited
+assert "answer" in DetailedQA._signature_outputs     # Inherited
 assert "sources" in DetailedQA._signature_outputs    # Added</code></pre>
+  <p>Child fields merge with parent fields. On name collision, the child field wins.</p>
 
-  <div class="callout">
-    <strong>Note:</strong> Child fields merge with parent fields. On name collision, the child field overrides the parent.
-  </div>
-
-  <h3>Step 5: Field Metadata</h3>
+  <h3>Step 6: Field Metadata</h3>
   <pre><code class="language-python">class RichSignature(Signature):
     """Signature with rich field metadata."""
 
@@ -124,25 +186,36 @@ assert "sources" in DetailedQA._signature_outputs    # Added</code></pre>
     result: str = OutputField(description="Processed result")
 
 data_field = RichSignature._signature_inputs["data"]
-assert data_field.metadata.get("format") == "json"
-assert data_field.metadata.get("max_length") == 10000</code></pre>
+assert data_field["metadata"]["format"] == "json"
+assert data_field["metadata"]["max_length"] == 10000</code></pre>
+  <p>Extra keyword arguments on <code>InputField</code>/<code>OutputField</code> are stored under the field's <code>"metadata"</code> key.</p>
 
   <h2>Common Mistakes</h2>
   <table>
     <tr><th>Mistake</th><th>Problem</th><th>Fix</th></tr>
     <tr><td>Forgetting the docstring</td><td>Agent has no system prompt</td><td>Always include a descriptive docstring</td></tr>
-    <tr><td>All fields required</td><td>Agent fails on partial input</td><td>Use <code>default=""</code> for optional fields</td></tr>
-    <tr><td>Minimal output fields</td><td>Response lacks structure</td><td>Include all expected dimensions</td></tr>
-    <tr><td>Logic in signatures</td><td>Signatures are data, not code</td><td>Put logic in execution strategy</td></tr>
+    <tr><td>Making all fields required</td><td>Agent fails on partial input</td><td>Use <code>default=""</code> for optional fields</td></tr>
+    <tr><td>Minimal output fields</td><td>Agent response lacks structure</td><td>Include all expected output dimensions</td></tr>
+    <tr><td>Writing <code>field.required</code></td><td>Fields are dictionaries</td><td>Write <code>field["required"]</code></td></tr>
+    <tr><td>Putting logic in signatures</td><td>Signatures are data, not code</td><td>Put logic in the agent's execution strategy</td></tr>
   </table>
+
+  <h2>Exercises</h2>
+  <ol>
+    <li><strong>Sentiment Analyzer</strong>: Create a <code>SentimentSignature</code> with inputs <code>text</code> (required) and <code>language</code> (optional, default <code>"en"</code>), and outputs <code>sentiment</code>, <code>confidence</code>, and <code>keywords</code>. Verify all fields via <code>_signature_inputs</code> and <code>_signature_outputs</code>.</li>
+    <li><strong>Inheritance Chain</strong>: Create a base <code>AnalysisSignature</code> with <code>data</code> input and <code>result</code> output. Create <code>DetailedAnalysis</code> that adds <code>methodology</code> output. Create <code>PeerReviewedAnalysis</code> that adds <code>reviewer_notes</code> output. Verify the inheritance chain.</li>
+    <li><strong>Field Metadata</strong>: Create a signature where one input field has <code>format="csv"</code>, <code>max_rows=1000</code>, and <code>encoding="utf-8"</code> metadata. Access the metadata dictionary and verify all three values.</li>
+  </ol>
 
   <h2>Key Takeaways</h2>
   <ul>
     <li>Signatures declare WHAT an agent does (inputs/outputs), not HOW.</li>
     <li>The class docstring becomes the agent's system prompt.</li>
+    <li><code>InputField(description=, default=)</code> marks inputs; <code>OutputField(description=)</code> marks outputs.</li>
     <li>Fields without defaults are required; fields with defaults are optional.</li>
-    <li><code>__intent__</code> and <code>__guidelines__</code> provide purpose and constraints.</li>
-    <li>Signatures support inheritance and field metadata.</li>
+    <li><code>__intent__</code> and <code>__guidelines__</code> provide high-level purpose and behavioral constraints.</li>
+    <li>Signatures support inheritance &mdash; child fields merge with parent fields.</li>
+    <li>Extra keyword arguments on fields are stored under the field's <code>"metadata"</code> key.</li>
   </ul>
 
   <div class="nav">

@@ -15,10 +15,20 @@
 # Run: uv run python textbook/python/00-core/06_python_code_node.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 from kailash import LocalRuntime, WorkflowBuilder
 from kailash.nodes.code.python import PythonCodeNode
+from kailash.security import SecurityConfig, set_security_config
+
+# ── Setup: memory limit ─────────────────────────────────────────────
+# PythonCodeNode limits memory to 512 MB by default. On Linux the limit
+# covers the whole Python program, and the data libraries the SDK loads
+# already reserve more than that. Without a higher limit, a small workflow
+# can stop with a MemoryError. Set it once, before you run a workflow.
+
+set_security_config(SecurityConfig(memory_limit=64 * 1024**3))  # 64 GB
 
 # ── 1. Simple code string — no inputs ──────────────────────────────
 # The most basic pattern: a code string that sets the "output" variable.
@@ -173,6 +183,8 @@ print(f"Chained pipeline result: {sum_out}")
 # ── 6. Direct instantiation — PythonCodeNode constructor ───────────
 # Beyond the config-dict pattern, you can instantiate PythonCodeNode
 # directly with typed parameters and add the instance to a workflow.
+# add_node() prints a UserWarning for instances. It is advice, not an error:
+# the {config} form is easier to save and reload.
 
 direct_node = PythonCodeNode(
     name="direct_greet",
@@ -190,7 +202,7 @@ builder6 = WorkflowBuilder()
 builder6.add_node(direct_node, "greeter")
 
 workflow6 = builder6.build(name="direct-instance")
-assert "greeter" in workflow6.node_instances
+assert workflow6.get_node("greeter") is direct_node, "The same object is used"
 
 # ── 7. from_function — wrap a Python function as a node ────────────
 # PythonCodeNode.from_function() introspects the function signature
@@ -212,7 +224,14 @@ builder7 = WorkflowBuilder()
 builder7.add_node(fn_node, "converter")
 
 workflow7 = builder7.build(name="from-function-demo")
-assert "converter" in workflow7.node_instances
+assert workflow7.get_node("converter") is fn_node
+
+with LocalRuntime() as rt:
+    results7, _ = rt.execute(workflow7, parameters={"converter": {"temp_f": 212.0}})
+
+# The function's return value arrives under the name "result"
+assert results7["converter"]["result"] == 100.0
+print(f"212 F in Celsius: {results7['converter']['result']}")
 
 # ── 8. from_class — wrap a stateful class as a node ────────────────
 # Classes maintain state across invocations within the same workflow run.
@@ -235,8 +254,8 @@ assert cls_node.class_type is RunningTotal
 assert cls_node.instance is not None, "Class is pre-instantiated"
 
 # ── 9. Edge case: code with no output variable ─────────────────────
-# If the code does not set "output" or "result", the runtime captures
-# all local variables as outputs.
+# "output" is only a naming habit. Every variable the code sets becomes a
+# named output, except names that start with an underscore.
 
 builder9 = WorkflowBuilder()
 builder9.add_node(
@@ -254,6 +273,9 @@ with LocalRuntime() as rt:
     results9, _ = rt.execute(workflow9)
 
 no_output = results9.get("no_output_var", {})
-print(f"No explicit output variable: {no_output}")
+assert no_output["x"] == 10
+assert no_output["y"] == 20
+assert no_output["total"] == 30
+print(f"No explicit output variable: total={no_output['total']}")
 
 print("PASS: 00-core/06_python_code_node")

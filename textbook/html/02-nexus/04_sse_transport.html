@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
 </head>
 <body>
-  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="index.html">Nexus</a></p></header>
+  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="../index.html">Nexus</a></p></header>
 
   <h1>Chapter 4: SSE Transport</h1>
 
@@ -99,6 +99,30 @@ q_filtered = bus.subscribe_filtered(
 
 assert bus.subscriber_count == 2</code></pre>
 
+  <h3>Step 5: Start the EventBus with Your App</h3>
+  <p>In this version, <code>app.start()</code> does not start the EventBus. Clients can connect to <code>/events/stream</code>, but they get only keepalive comments. Start the bus yourself with <code>add_startup_handler()</code>, before <code>app.start()</code>. The function below runs the startup steps of an app inside this process, without opening a port:</p>
+  <pre><code class="language-python">def events_delivered(start_the_bus: bool) -&gt; int:
+    """Run an app's startup steps, publish one event, count what arrives."""
+    demo = Nexus(enable_durability=False)
+    register_sse_endpoint(demo)
+    if start_the_bus:
+        demo.add_startup_handler(demo._event_bus.start)
+        demo.add_shutdown_handler(demo._event_bus.stop)
+
+    async def run() -&gt; int:
+        inbox = demo._event_bus.subscribe()  # The SSE endpoint does the same
+        server = demo.fastapi_app
+        async with server.router.lifespan_context(server):
+            demo._event_bus.publish(event)
+            await asyncio.sleep(0.2)
+        return inbox.qsize()
+
+    return asyncio.run(run())
+
+
+assert events_delivered(start_the_bus=False) == 0
+assert events_delivered(start_the_bus=True) == 1</code></pre>
+
   <div class="callout">
     <strong>SSE Streaming Format:</strong> Events are sent as <code>data: {json}\n\n</code>. If no events arrive within 15 seconds, a keepalive comment (<code>: keepalive\n\n</code>) is sent. Clients can filter by event type via <code>?event_type=handler.called</code>.
   </div>
@@ -107,6 +131,7 @@ assert bus.subscriber_count == 2</code></pre>
   <table>
     <tr><th>Mistake</th><th>Problem</th><th>Fix</th></tr>
     <tr><td>Expecting history before dispatch loop</td><td>Events queued but not dispatched</td><td>Run <code>bus.start()</code> first</td></tr>
+    <tr><td>Not starting the EventBus</td><td>Clients connect but get no events</td><td>Call <code>app.add_startup_handler(app._event_bus.start)</code></td></tr>
     <tr><td>Forgetting <code>register_sse_endpoint()</code></td><td>No SSE endpoint created</td><td>SSE is opt-in</td></tr>
     <tr><td>Very small EventBus capacity</td><td>Events evicted too quickly</td><td>Use capacity &ge; 256</td></tr>
   </table>
@@ -114,10 +139,11 @@ assert bus.subscriber_count == 2</code></pre>
   <h2>Key Takeaways</h2>
   <ul>
     <li><code>register_sse_endpoint(app)</code> adds <code>GET /events/stream</code>.</li>
+    <li><code>app.start()</code> does not start the EventBus. Use <code>app.add_startup_handler(app._event_bus.start)</code>.</li>
     <li>Events are published via <code>bus.publish()</code> (sync, thread-safe).</li>
     <li>SSE format: <code>data: {json}\n\n</code> with 15s keepalive.</li>
     <li>Optional <code>?event_type=</code> query parameter for server-side filtering.</li>
-    <li>EventBus stores bounded history with LRU eviction.</li>
+    <li>EventBus stores bounded history and drops the oldest events first.</li>
   </ul>
 
   <div class="nav">

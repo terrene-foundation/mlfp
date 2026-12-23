@@ -12,6 +12,7 @@
 # Run: uv run python textbook/python/07-align/07_merge.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -22,10 +23,11 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from kailash_align import AdapterMerger, AdapterRegistry, AdapterSignature
-from kailash_align.exceptions import MergeError
-from kailash_align.registry import AdapterVersion
+from kailash_align.exceptions import AlignmentError, MergeError
 
-model_id = os.environ.get("DEFAULT_LLM_MODEL", "meta-llama/Llama-3.1-8B")
+# Fine-tuning needs a Hugging Face model id. Set SFT_BASE_MODEL in .env.
+# This tutorial does not load the model, so a placeholder name is enough.
+model_id = os.environ.get("SFT_BASE_MODEL") or "your-org/your-base-model"
 
 
 async def main() -> None:
@@ -101,7 +103,7 @@ async def main() -> None:
     try:
         await registry.update_merge_status("merge-test", "1", "invalid")
         assert False, "Should have raised AlignmentError"
-    except Exception as e:
+    except AlignmentError as e:
         assert "invalid" in str(e).lower()
 
     # ── 5. Merge function — convenience wrapper ─────────────────────

@@ -22,71 +22,142 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
 </head>
 <body>
-  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="index.html">Kaizen</a></p></header>
+  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="../index.html">Kaizen</a></p></header>
 
   <h1>Chapter 4: LLM Providers</h1>
 
   <h2>Overview</h2>
-  <p>Kaizen supports multiple LLM providers through environment-variable-based configuration. This chapter covers provider detection from model name prefixes, API key pairing, cost estimation, and the security pattern for managing secrets.</p>
+  <p>Kaizen works with several LLM providers: Anthropic, Google, OpenAI, and Ollama for models on your own computer. You choose a model by name and keep the key in your environment. This chapter covers how Kaizen finds the provider from the model name, how to choose one yourself, how API keys are read, and how cost is estimated.</p>
+  <p>You can run every example without an API key. Creating an adapter does not contact the provider.</p>
+
+  <h2>Prerequisites</h2>
+  <ul>
+    <li>Completed Chapters 1-3</li>
+    <li>Understanding of environment variables</li>
+  </ul>
 
   <h2>Concepts</h2>
 
   <h3>Provider Detection</h3>
+  <p><code>get_adapter_for_model()</code> picks the provider from the start of the model name:</p>
   <table>
-    <tr><th>Prefix</th><th>Provider</th><th>Required API Key</th></tr>
-    <tr><td><code>claude-</code></td><td>Anthropic</td><td><code>ANTHROPIC_API_KEY</code></td></tr>
-    <tr><td><code>gpt-</code>, <code>o1-</code>, <code>o3-</code>, <code>o4-</code></td><td>OpenAI</td><td><code>OPENAI_API_KEY</code></td></tr>
-    <tr><td><code>gemini-</code></td><td>Google</td><td><code>GOOGLE_API_KEY</code></td></tr>
+    <tr><th>Model Name</th><th>Provider</th><th>Required API Key</th></tr>
+    <tr><td><code>claude-*</code></td><td>Anthropic</td><td><code>ANTHROPIC_API_KEY</code></td></tr>
+    <tr><td><code>gemini-*</code></td><td>Google</td><td><code>GOOGLE_API_KEY</code> or <code>GEMINI_API_KEY</code></td></tr>
+    <tr><td>anything else</td><td>OpenAI</td><td><code>OPENAI_API_KEY</code></td></tr>
   </table>
+  <p>Some names do not show the provider. Then use <code>get_adapter()</code> and name the provider: <code>"openai"</code>, <code>"anthropic"</code>, <code>"google"</code> or <code>"ollama"</code>. Ollama needs no key.</p>
+
+  <h3>Keys Stay in the Environment</h3>
+  <p>Put model names and API keys in a <code>.env</code> file. The adapter reads the key when you create it:</p>
+  <pre><code class="language-python">import os
+from dotenv import load_dotenv
+load_dotenv()  # Reads the .env file
+
+from kaizen_agents.delegate.adapters import get_adapter, get_adapter_for_model</code></pre>
+  <p>List <code>.env</code> in <code>.gitignore</code>, so that your keys are never committed.</p>
 
   <h3>Cost Estimation</h3>
+  <p>With a budget, Delegate estimates cost from a built-in table of US dollars per 1 million tokens. The first matching prefix is used:</p>
   <table>
-    <tr><th>Model Prefix</th><th>Input (per 1M)</th><th>Output (per 1M)</th></tr>
+    <tr><th>Model Prefix</th><th>Input Cost</th><th>Output Cost</th></tr>
     <tr><td><code>claude-</code></td><td>$3.00</td><td>$15.00</td></tr>
     <tr><td><code>gpt-4o</code></td><td>$2.50</td><td>$10.00</td></tr>
     <tr><td><code>gpt-4</code></td><td>$30.00</td><td>$60.00</td></tr>
+    <tr><td><code>gpt-5</code></td><td>$10.00</td><td>$30.00</td></tr>
+    <tr><td><code>o1</code></td><td>$15.00</td><td>$60.00</td></tr>
+    <tr><td><code>o3</code></td><td>$12.00</td><td>$48.00</td></tr>
+    <tr><td><code>o4</code></td><td>$12.00</td><td>$48.00</td></tr>
     <tr><td><code>gemini-</code></td><td>$1.25</td><td>$5.00</td></tr>
+    <tr><td>other names</td><td>$3.00</td><td>$15.00</td></tr>
+  </table>
+  <p>These are rough figures for budgets. Real prices change, so check your bill.</p>
+
+  <h2>Key API</h2>
+  <table>
+    <tr><th>Method / Property</th><th>Parameters</th><th>Returns</th><th>Description</th></tr>
+    <tr><td><code>get_adapter_for_model(model, provider, api_key)</code></td><td><code>model: str</code>; the others are optional</td><td><code>StreamingChatAdapter</code></td><td>Choose the adapter from the model name</td></tr>
+    <tr><td><code>get_adapter(provider, model, api_key, base_url)</code></td><td><code>provider: str</code>; the others are optional</td><td><code>StreamingChatAdapter</code></td><td>Create the adapter for a named provider</td></tr>
+    <tr><td><code>load_dotenv()</code></td><td>&mdash;</td><td><code>bool</code></td><td>Load the <code>.env</code> file into the environment</td></tr>
+    <tr><td><code>os.environ.get("DEFAULT_LLM_MODEL")</code></td><td>&mdash;</td><td><code>str</code> or <code>None</code></td><td>The model your agents use</td></tr>
   </table>
 
   <h2>Code Walkthrough</h2>
 
   <h3>Step 1: Model from Environment</h3>
-  <pre><code class="language-python">import os
-from dotenv import load_dotenv
-load_dotenv()
-
-model = os.environ.get("DEFAULT_LLM_MODEL", "claude-sonnet-4-20250514")</code></pre>
+  <pre><code class="language-python">model = os.environ.get("DEFAULT_LLM_MODEL", "offline-demo")
+assert len(model) &gt; 0</code></pre>
+  <p><code>"offline-demo"</code> is only a label for when no model is configured.</p>
 
   <h3>Step 2: Provider Detection</h3>
-  <pre><code class="language-python">def detect_provider(model_name: str) -> str:
-    if model_name.startswith("claude-"):
-        return "anthropic"
-    elif model_name.startswith(("gpt-", "o1", "o3", "o4")):
-        return "openai"
-    elif model_name.startswith("gemini-"):
-        return "google"
-    return "unknown"
+  <p>The model names below are made up. The placeholder key lets us create the adapter, and nothing is sent to the provider.</p>
+  <pre><code class="language-python">def provider_class(model_name: str) -&gt; str:
+    """Name of the adapter class chosen for a model name."""
+    adapter = get_adapter_for_model(model_name, api_key="placeholder")
+    return type(adapter).__name__
 
-assert detect_provider("claude-sonnet-4-20250514") == "anthropic"
-assert detect_provider("gpt-4o") == "openai"
-assert detect_provider("gemini-pro") == "google"</code></pre>
+assert provider_class("claude-example") == "AnthropicStreamAdapter"
+assert provider_class("gemini-example") == "GoogleStreamAdapter"
+assert provider_class("gpt-example") == "OpenAIStreamAdapter"
+assert provider_class("my-own-model") == "OpenAIStreamAdapter"  # The fallback</code></pre>
 
-  <div class="warning">
-    <strong>Security:</strong> API keys must never appear in source code. Always use <code>os.environ</code> with <code>load_dotenv()</code>, and ensure <code>.env</code> is in <code>.gitignore</code>.
-  </div>
+  <h3>Step 3: Choose the Provider Yourself</h3>
+  <pre><code class="language-python">local = get_adapter("ollama", model="my-own-model")
+assert type(local).__name__ == "OllamaStreamAdapter"
+
+try:
+    get_adapter("no-such-provider")
+    assert False, "Unknown provider should raise ValueError"
+except ValueError as e:
+    assert "Supported providers: openai, anthropic, google, ollama" in str(e)</code></pre>
+
+  <h3>Step 4: Missing Keys Fail Early</h3>
+  <pre><code class="language-python">saved_key = os.environ.pop("ANTHROPIC_API_KEY", None)  # Hide it for this check
+try:
+    get_adapter_for_model("claude-example")
+    assert False, "A missing key should raise ValueError"
+except ValueError as e:
+    assert "ANTHROPIC_API_KEY" in str(e)
+finally:
+    if saved_key is not None:
+        os.environ["ANTHROPIC_API_KEY"] = saved_key</code></pre>
+  <p>You get a clear error when you create the adapter, not later in the middle of a request.</p>
+
+  <h3>Step 5: Use the Adapter</h3>
+  <p>This step needs a real model and its key in your <code>.env</code> file.</p>
+  <pre><code class="language-python">from kaizen_agents import Delegate
+
+delegate = Delegate(model=model, adapter=get_adapter_for_model(model))</code></pre>
+
+  <h2>Common Mistakes</h2>
+  <table>
+    <tr><th>Mistake</th><th>Problem</th><th>Fix</th></tr>
+    <tr><td>Writing a model name in the code</td><td>Breaks when the provider retires it</td><td>Use <code>os.environ.get("DEFAULT_LLM_MODEL")</code></td></tr>
+    <tr><td>Creating a Delegate without an adapter</td><td>The OpenAI adapter is used for every model name</td><td>Pass <code>adapter=get_adapter_for_model(model)</code></td></tr>
+    <tr><td>Forgetting <code>load_dotenv()</code></td><td>Values from <code>.env</code> are missing</td><td>Always call <code>load_dotenv()</code> first</td></tr>
+    <tr><td>Committing <code>.env</code> to git</td><td>API keys leak into the history</td><td>Add <code>.env</code> to <code>.gitignore</code></td></tr>
+    <tr><td>Model and key from different providers</td><td><code>ValueError</code> about a missing key</td><td>Set the key that matches the model name</td></tr>
+  </table>
+
+  <h2>Exercises</h2>
+  <ol>
+    <li><strong>Key Finder</strong>: Write a function that returns the name of the API key variable for a given model name. Test it with at least five different model names.</li>
+    <li><strong>Cost Calculator</strong>: Write a function that estimates the cost for a given model, prompt token count, and completion token count. Test it with several model prefixes and check the math by hand.</li>
+    <li><strong>Security Audit</strong>: Scan a Python file for hardcoded API keys, for example strings that start with <code>sk-</code>. Report any findings.</li>
+  </ol>
 
   <h2>Key Takeaways</h2>
   <ul>
-    <li>Provider detected from model name prefix automatically.</li>
-    <li>API keys always from environment variables, never hardcoded.</li>
-    <li><code>.env</code> files must be in <code>.gitignore</code>.</li>
-    <li>Cost estimation uses per-1M-token rates for budget enforcement.</li>
-    <li>The SDK reads keys at runtime, not at import time.</li>
+    <li><code>get_adapter_for_model()</code> finds the provider from the model name: <code>claude-</code> is Anthropic, <code>gemini-</code> is Google, and everything else is OpenAI.</li>
+    <li><code>get_adapter()</code> lets you name the provider yourself, including Ollama.</li>
+    <li>API keys come from environment variables. A missing key raises <code>ValueError</code> when the adapter is created.</li>
+    <li><code>.env</code> files must be in <code>.gitignore</code>, never committed.</li>
+    <li>Cost estimates use a built-in price table. They are for budgets, not billing.</li>
   </ul>
 
   <div class="nav">
     <a href="03_agent_config.html">&larr; Previous: Agent Configuration</a>
-    <a href="05_cost_tracking.html">Next: Cost Tracking &rarr;</a>
+    <a href="../../python/03-kaizen/05_cost_tracking.py">Next: Cost Tracking &rarr;</a>
   </div>
 
   <footer><p>Kailash SDK Textbook &mdash; Terrene Open Academy &mdash; Terrene Foundation</p></footer>

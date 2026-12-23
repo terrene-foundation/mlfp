@@ -187,7 +187,18 @@ print("PASS: 00-core/01_workflow_builder")
 
 1. Create a three-node workflow: one that generates a list of numbers, one that filters for even numbers, and one that sums them. Use `PythonCodeNode` for all three.
 2. What happens if you call `build()` twice on the same builder? Does it return the same `Workflow` instance or a new one?
-3. Try connecting two nodes with `connect("a", "b")` (no mapping) when the source node's output is named `"output"` instead of `"data"`. Run the workflow and look at the results for the second node. What do you see?
+3. Try connecting two nodes with `connect("a", "b")` (no mapping) when the source node's output is named `"output"` instead of `"data"`. Run the workflow and look at the results for the second node. What do you see? Add these lines after your `connect()` call to run the workflow. Chapter 2 explains the runtime and the memory limit.
+
+   ```python
+   from kailash import LocalRuntime
+   from kailash.security import SecurityConfig, set_security_config
+
+   set_security_config(SecurityConfig(memory_limit=64 * 1024**3))
+
+   with LocalRuntime() as runtime:
+       results, run_id = runtime.execute(builder.build())
+   print(results["b"])
+   ```
 
 ## Key Takeaways
 

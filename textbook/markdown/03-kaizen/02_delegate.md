@@ -202,11 +202,13 @@ assert governed.consumed_usd > 0.0
 ```python
 try:
     Delegate(model=model, adapter=scripted, budget_usd=-1.0)
+    assert False, "Negative budget should raise ValueError"
 except ValueError as e:
     assert "non-negative" in str(e).lower()
 
 try:
     Delegate(model=model, adapter=scripted, budget_usd=float("inf"))
+    assert False, "Infinite budget should raise ValueError"
 except ValueError as e:
     assert "finite" in str(e).lower()
 ```

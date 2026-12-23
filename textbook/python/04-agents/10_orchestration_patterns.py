@@ -225,5 +225,9 @@ assert outcome["status"] == "success"
 # | Debate      | Risk assessment, policy review    | 3 (fixed)        |
 # | Handoff     | Easy tasks first, hard ones up    | N tiers          |
 # | Pipeline    | Step-by-step processing           | N stages         |
+#
+# The supervisor count is for create_supervisor_worker_pattern(), which adds
+# a supervisor and a coordinator. Pipeline.supervisor_worker(), shown in
+# 08_pipeline.py, adds no coordinator, so there it is N workers + 1.
 
 print("PASS: 04-agents/10_orchestration_patterns")

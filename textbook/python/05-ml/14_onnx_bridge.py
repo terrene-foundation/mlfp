@@ -162,20 +162,24 @@ with tempfile.TemporaryDirectory() as tmpdir:
     assert bridge.validate(ridge, ridge_path, X_train).valid is True
 
     # The random forest is the reason to always validate.  Its export
-    # succeeds.  But with the library versions this course installs, the
-    # ONNX file of a two-class random forest gives wrong labels for many
-    # rows.  Only ship a file that passes validate(); otherwise serve the
-    # original model with runtime="pickle" (see 13_inference_server.py).
+    # succeeds, but the file is wrong.  With onnxruntime 1.26.0 or 1.27.0
+    # (this course installs 1.27.0) and skl2onnx 1.20.0, a two-class random
+    # forest gives wrong labels for many rows.  onnxruntime 1.24.4 and 1.25.1
+    # do not have this fault; there, only rows where the trees vote exactly
+    # 50/50 can differ.
+    #
+    # Only ship a file that passes validate().  Otherwise serve the original
+    # model with runtime="pickle" (see 13_inference_server.py).
     rf_path = Path(tmpdir) / "rf_model.onnx"
     rf_result = bridge.export(rf, "sklearn", schema=schema, output_path=rf_path)
     assert rf_result.success is True
+
     rf_validation = bridge.validate(rf, rf_path, X_train)
-    print(
-        f"  Random forest: export success={rf_result.success}, "
-        f"safe to ship={rf_validation.valid}"
-    )
-    # valid is True only when no prediction differs by more than the tolerance
-    assert rf_validation.valid is (rf_validation.max_diff <= 1e-4)
+    # If this line fails on your machine, you probably have an onnxruntime
+    # version that runs forests correctly.
+    assert rf_validation.valid is False
+    assert rf_validation.max_diff == 1.0  # At least one label flipped
+    print("  Random forest: export succeeded, validation failed. Do not ship it.")
 
 # ── 7. export() — infer n_features from model ────────────────────────
 

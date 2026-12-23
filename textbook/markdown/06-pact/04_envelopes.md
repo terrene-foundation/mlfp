@@ -38,7 +38,10 @@ When two envelopes are intersected:
 
 - **Financial**: minimum of numeric limits
 - **Operational**: intersection of allowed actions, union of blocked actions
-- **Data access**: paths that appear in both lists. Paths are compared as exact text, so `/engineering/**` and `/engineering/backend/**` have nothing in common
+- **Data access**: paths that appear in both lists, compared as exact text
+
+> **Security warning:** an empty `read_paths` or `write_paths` list means **no limit**, not "nothing allowed". The paths `/engineering` and `/engineering/backend` are different texts, so their intersection is empty, and the engine then allows every path. Repeat the same paths in every envelope. Step 8 shows this.
+
 - **Confidentiality**: minimum of levels
 
 ## Key API
@@ -81,8 +84,8 @@ cto_envelope = ConstraintEnvelopeConfig(
         blocked_actions=["delete_production"],
     ),
     data_access=DataAccessConstraintConfig(
-        read_paths=["/engineering/**", "/shared/**"],
-        write_paths=["/engineering/**", "/shared/**"],
+        read_paths=["/engineering", "/shared"],
+        write_paths=["/engineering", "/shared"],
     ),
 )
 ```
@@ -102,8 +105,8 @@ lead_envelope = ConstraintEnvelopeConfig(
         blocked_actions=["delete_production", "approve"],
     ),
     data_access=DataAccessConstraintConfig(
-        read_paths=["/engineering/**"],
-        write_paths=["/engineering/**"],
+        read_paths=["/engineering"],
+        write_paths=["/engineering"],
     ),
 )
 ```
@@ -125,8 +128,8 @@ assert "approve" not in intersection.operational.allowed_actions  # blocked by l
 assert "approve" in intersection.operational.blocked_actions
 
 # Data access: intersection of paths
-assert "/engineering/**" in intersection.data_access.read_paths
-assert "/shared/**" not in intersection.data_access.read_paths  # only in CTO
+assert "/engineering" in intersection.data_access.read_paths
+assert "/shared" not in intersection.data_access.read_paths  # only in CTO
 
 # Confidentiality: min of levels
 assert intersection.confidentiality_clearance == ConfidentialityLevel.CONFIDENTIAL
@@ -168,6 +171,11 @@ task_env = TaskEnvelope(
         id="env-deploy-task",
         financial=FinancialConstraintConfig(max_spend_usd=500.0),
         operational=OperationalConstraintConfig(allowed_actions=["read", "deploy"]),
+        # Repeat the role's paths. Leaving them out would remove the limit.
+        data_access=DataAccessConstraintConfig(
+            read_paths=["/engineering"],
+            write_paths=["/engineering"],
+        ),
     ),
     expires_at=datetime.now(UTC) + timedelta(hours=4),
 )
@@ -200,6 +208,8 @@ effective = compute_effective_envelope(
     task_envelope=task_env,
 )
 assert effective.financial.max_spend_usd == 500.0  # min(5000, 500)
+assert effective.data_access.read_paths == ["/engineering"]
+assert effective.data_access.write_paths == ["/engineering"]
 ```
 
 Expired task envelopes are ignored. No envelopes means maximally permissive (returns `None`).
@@ -220,6 +230,75 @@ except ValueError:
     pass  # Inf bypasses budget checks
 ```
 
+### Step 8: Write Paths Safely
+
+`GovernanceEngine` enforces the paths. Write a plain folder: `/engineering` covers every file inside it. The characters `*` and `**` have no special meaning.
+
+```python
+from kailash.trust.pact import GovernanceEngine, RoleDefinition
+from kailash.trust.pact.config import DepartmentConfig, OrgDefinition
+
+def path_envelope(paths):
+    """An envelope with the same read and write paths."""
+    return ConstraintEnvelopeConfig(
+        id="env-paths",
+        operational=OperationalConstraintConfig(allowed_actions=["read", "write"]),
+        data_access=DataAccessConstraintConfig(read_paths=paths, write_paths=paths),
+    )
+
+def engine_with(envelope):
+    """An engine with one role, D1-R1, that has this envelope."""
+    engine = GovernanceEngine(OrgDefinition(
+        org_id="path-demo", name="Path Demo",
+        departments=[DepartmentConfig(department_id="eng", name="Engineering")],
+        roles=[RoleDefinition(role_id="cto", name="CTO", is_primary_for_unit="eng")],
+    ))
+    engine.set_role_envelope(RoleEnvelope(
+        id="re-paths", defining_role_address="R1",
+        target_role_address="D1-R1", envelope=envelope,
+    ))
+    return engine
+
+def level(engine, access, path, **extra):
+    """Ask the engine whether D1-R1 may read or write this path."""
+    context = {"resource_path": path, "access_type": access, **extra}
+    return engine.verify_action("D1-R1", access, context).level
+
+plain = engine_with(path_envelope(["/engineering"]))
+stars = engine_with(path_envelope(["/engineering/**"]))
+no_overlap = engine_with(intersect_envelopes(
+    path_envelope(["/engineering"]), path_envelope(["/engineering/backend"]),
+))
+
+for access in ("read", "write"):
+    # A plain folder covers its files, and nothing else
+    assert level(plain, access, "/engineering/backend/app.py") == "auto_approved"
+    assert level(plain, access, "/finance/salaries.csv") == "blocked"
+
+    # With "**" the role cannot even reach its own files
+    assert level(stars, access, "/engineering/backend/app.py") == "blocked"
+
+    # Danger: the intersection is empty, so every path is allowed
+    assert level(no_overlap, access, "/finance/salaries.csv") == "auto_approved"
+```
+
+A task envelope that leaves out its paths has the same effect. The engine accepts it, and the role loses its path limit during that task:
+
+```python
+plain.set_task_envelope(TaskEnvelope(
+    id="te-no-paths", task_id="task-no-paths", parent_envelope_id="re-paths",
+    envelope=ConstraintEnvelopeConfig(
+        id="env-no-paths",
+        operational=OperationalConstraintConfig(allowed_actions=["read", "write"]),
+    ),
+    expires_at=datetime.now(UTC) + timedelta(hours=1),
+))
+
+for access in ("read", "write"):
+    assert level(plain, access, "/finance/salaries.csv",
+                 task_id="task-no-paths") == "auto_approved"
+```
+
 ## Common Mistakes
 
 1. **Widening instead of tightening** -- Attempting to give a subordinate more permissive limits than the supervisor. Always validate with `RoleEnvelope.validate_tightening()`.
@@ -227,6 +306,8 @@ except ValueError:
 2. **Forgetting task expiry** -- Task envelopes expire silently. After expiry, the effective envelope reverts to the standing RoleEnvelope.
 
 3. **Ignoring the intersection semantics** -- An action blocked in ANY layer is blocked in the intersection. An action must be allowed in ALL layers to be effective.
+
+4. **Reading an empty path list as "no access"** -- It means no limit. Repeat the same paths in every envelope, and check that the effective lists are not empty.
 
 ## Exercises
 
@@ -243,6 +324,7 @@ except ValueError:
 - Intersection computes the most restrictive combination: min for numbers, intersection for sets
 - Task envelopes provide ephemeral narrowing that expires automatically
 - NaN and Inf are explicitly rejected as security invariants
+- An empty path list means no path limit, so repeat the paths in every envelope
 
 ## Next Chapter
 

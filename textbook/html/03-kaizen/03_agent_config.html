@@ -125,6 +125,7 @@ assert manager.get_agent("unknown") is None</code></pre>
   <p>IDs must be unique within one manager:</p>
   <pre><code class="language-python">try:
     manager.create_agent("reviewer", {"model": model})
+    assert False, "A repeated agent ID should raise ValueError"
 except ValueError as e:
     assert "already exists" in str(e)</code></pre>
 

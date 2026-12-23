@@ -119,6 +119,7 @@ IDs must be unique within one manager:
 ```python
 try:
     manager.create_agent("reviewer", {"model": model})
+    assert False, "A repeated agent ID should raise ValueError"
 except ValueError as e:
     assert "already exists" in str(e)
 ```

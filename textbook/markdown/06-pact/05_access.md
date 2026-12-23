@@ -2,7 +2,7 @@
 
 ## Overview
 
-All the pieces -- addresses, clearances, postures, compartments, envelopes -- come together in the **5-step access algorithm**. This is the single function that decides whether a role can access a knowledge item. It is fail-closed: if any step fails or any error occurs, access is denied. This chapter walks through every step with concrete examples.
+Addresses, clearances, postures and compartments come together in the **5-step access algorithm**. The function `can_access()` decides whether a role can access a knowledge item. It is fail-closed: if a step fails or no access path is found, access is denied. It does not look at envelopes. Those limit actions, and `GovernanceEngine.verify_action()` checks them. This chapter walks through every step with concrete examples.
 
 ## Prerequisites
 
@@ -246,7 +246,7 @@ print(trace)
 
 1. **Passing empty clearances** -- The most common integration bug. If the clearances dict is empty, every access check fails at Step 1.
 
-2. **Confusing posture with clearance** -- Posture is system-wide and dynamic. Clearance is per-role and static. Both must pass for access.
+2. **Confusing posture with clearance** -- You pass the posture with each access check, and it can change from call to call. Clearance is stored for each role. The lower of the two decides.
 
 3. **Forgetting `nda_signed=True`** -- A role with SECRET clearance and the right compartments is still denied at Step 3 if its NDA is not signed.
 

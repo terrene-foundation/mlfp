@@ -101,6 +101,7 @@ assert type(local).__name__ == "OllamaStreamAdapter"
 
 try:
     get_adapter("no-such-provider")
+    assert False, "Unknown provider should raise ValueError"
 except ValueError as e:
     assert "Supported providers: openai, anthropic, google, ollama" in str(e)
 ```
@@ -111,6 +112,7 @@ except ValueError as e:
 saved_key = os.environ.pop("ANTHROPIC_API_KEY", None)  # Hide it for this check
 try:
     get_adapter_for_model("claude-example")
+    assert False, "A missing key should raise ValueError"
 except ValueError as e:
     assert "ANTHROPIC_API_KEY" in str(e)
 finally:

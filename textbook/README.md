@@ -13,18 +13,18 @@ Comprehensive tutorials for the Kailash Python SDK and Kailash Rust SDK, from ba
 
 ## Structure
 
-| Chapter     | Package                                   | Python       | Rust        | Parity                 |
-| ----------- | ----------------------------------------- | ------------ | ----------- | ---------------------- |
-| 00-core     | `kailash` / `kailash-core`                | 10 tutorials | 7 tutorials | High (20 known DIVs)   |
-| 01-dataflow | `kailash-dataflow`                        | 9 tutorials  | 5 tutorials | High                   |
-| 02-nexus    | `kailash-nexus`                           | 9 tutorials  | 6 tutorials | High                   |
-| 03-kaizen   | `kailash-kaizen`                          | 6 tutorials  | 5 tutorials | Moderate               |
-| 04-agents   | `kaizen-agents`                           | 10 tutorials | 4 tutorials | Low (Py richer)        |
-| 05-ml       | `kailash-ml` / `kailash-ml-*`             | 16 tutorials | 8 tutorials | Different architecture |
-| 06-pact     | `kailash-pact` / `kailash-governance`     | 9 tutorials  | 5 tutorials | High                   |
-| 07-align    | `kailash-align` / `kailash-align-serving` | 9 tutorials  | 2 tutorials | Low (Py richer)        |
-| 08          | Integration (Py) / RL (Rs)                | 5 tutorials  | 2 tutorials | —                      |
-| **Total**   |                                           | **83**       | **44**      | **127 tutorials**      |
+| Chapter     | Package                                   | Python       | Rust         | Parity                 |
+| ----------- | ----------------------------------------- | ------------ | ------------ | ---------------------- |
+| 00-core     | `kailash` / `kailash-core`                | 10 tutorials | 7 tutorials  | High (20 known DIVs)   |
+| 01-dataflow | `kailash-dataflow`                        | 9 tutorials  | 9 tutorials  | High                   |
+| 02-nexus    | `kailash-nexus`                           | 9 tutorials  | 9 tutorials  | High                   |
+| 03-kaizen   | `kailash-kaizen`                          | 6 tutorials  | 6 tutorials  | Moderate               |
+| 04-agents   | `kaizen-agents`                           | 10 tutorials | 10 tutorials | Low (Py richer)        |
+| 05-ml       | `kailash-ml` / `kailash-ml-*`             | 16 tutorials | 16 tutorials | Different architecture |
+| 06-pact     | `kailash-pact` / `kailash-governance`     | 9 tutorials  | 9 tutorials  | High                   |
+| 07-align    | `kailash-align` / `kailash-align-serving` | 9 tutorials  | 9 tutorials  | Low (Py richer)        |
+| 08          | Integration (Py) / RL (Rs)                | 5 tutorials  | 5 tutorials  | —                      |
+| **Total**   |                                           | **83**       | **80**       | **163 tutorials**      |
 
 ## Setup
 

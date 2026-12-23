@@ -19,7 +19,7 @@ This chapter covers:
 
 | Requirement        | Details                               |
 | ------------------ | ------------------------------------- |
-| Python             | 3.10+                                 |
+| Python             | 3.11+                                 |
 | kailash-ml         | `pip install kailash-ml`              |
 | kailash (core SDK) | For `ConnectionManager`               |
 | Prior chapters     | 5-6 (FeatureStore, ExperimentTracker) |

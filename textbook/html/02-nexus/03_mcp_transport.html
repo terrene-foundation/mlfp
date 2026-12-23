@@ -45,7 +45,7 @@
   <p>MCPTransport runs the FastMCP server in a <strong>daemon thread</strong> with its own asyncio event loop, because the main thread is blocked by uvicorn (HTTP). The daemon flag ensures the thread dies with the process.</p>
 
   <div class="callout">
-    <strong>Note:</strong> Nexus always creates a built-in MCP server on <code>mcp_port</code> (default 3001). Its tool names are the plain workflow names. <code>MCPTransport</code> is an extra, opt-in MCP server with prefixed tool names. It needs the <code>fastmcp</code> package. If <code>fastmcp</code> is missing, <code>start()</code> writes a log message and the transport does not run. Both servers use port 3001 by default, so give <code>MCPTransport</code> a different port.
+    <strong>Note:</strong> Nexus always creates a built-in MCP server on <code>mcp_port</code> (default 3001). Its tool names are the plain workflow names. It has no login check, so keep that port closed to other machines (see Chapter 6). <code>MCPTransport</code> is an extra, opt-in MCP server with prefixed tool names. It needs the <code>fastmcp</code> package. If <code>fastmcp</code> is missing, <code>start()</code> writes a log message and the transport does not run. Both servers use port 3001 by default, so give <code>MCPTransport</code> a different port.
   </div>
 
   <h2>Key API</h2>

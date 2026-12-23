@@ -64,9 +64,9 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <tr><th><code>search_strategy</code></th><th>Behavior</th></tr>
 <tr><td><code>random</code></td><td>Random values from the space (the default)</td></tr>
 <tr><td><code>grid</code></td><td>Every combination. Number ranges are cut to at most 5 values each</td></tr>
-<tr><td><code>bayesian</code></td><td>Uses past scores to choose the next values</td></tr>
-<tr><td><code>halving</code></td><td>Starts many candidates small and continues only the best. Your trial function must use <code>trial.fidelity</code> to decide how much to train</td></tr>
 </table>
+
+<p>Two other names exist, but do not use them in this version. <code>halving</code> stops with a <code>TypeError</code> when the run starts. <code>bayesian</code> picks random values unless scikit-optimize is installed, and this course does not install it. Even with that library, <code>bayesian</code> always searches for a high score, so it is wrong for <code>direction="minimize"</code>. For a Bayesian search, use <code>HyperparameterSearch</code> from Chapter 8.</p>
 
 <h3>Cost Limits</h3>
 <p>Some trials cost money, such as cloud training or a paid API call. The engine checks two limits before each trial:</p>

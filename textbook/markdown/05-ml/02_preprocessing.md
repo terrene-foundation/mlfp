@@ -20,7 +20,7 @@ This chapter covers:
 
 | Requirement   | Details                   |
 | ------------- | ------------------------- |
-| Python        | 3.10+                     |
+| Python        | 3.11+                     |
 | kailash-ml    | `pip install kailash-ml`  |
 | polars        | Installed with kailash-ml |
 | Prior chapter | Chapter 1 (DataExplorer)  |
@@ -133,6 +133,8 @@ assert result.train_data.height == 8   # 80% of 10
 assert result.test_data.height == 2    # 20% of 10
 ```
 
+> **No await needed:** Unlike DataExplorer, `setup()` is an ordinary function, not an async one.
+
 ### Step 3: Verify One-Hot Encoding
 
 ```python
@@ -173,6 +175,8 @@ new_data = pl.DataFrame({
 transformed = pipeline.transform(new_data)
 assert "department" not in transformed.columns  # Same encoding applied
 ```
+
+> **Order matters:** Call `setup()` before `transform()` or `get_config()`. On a pipeline that is not set up yet, they raise `RuntimeError`.
 
 ### Step 7: Inverse Transform for Interpretability
 

@@ -212,7 +212,16 @@ print("PASS: 00-core/01_workflow_builder")</code></pre>
   <ol>
     <li>Create a three-node workflow: generate a list of numbers, filter for even numbers, then sum them.</li>
     <li>What happens if you call <code>build()</code> twice on the same builder?</li>
-    <li>Try connecting two nodes with <code>connect("a", "b")</code> (no mapping) when the source node's output is named <code>"output"</code>. Run the workflow and look at the results for the second node. What do you see?</li>
+    <li>Try connecting two nodes with <code>connect("a", "b")</code> (no mapping) when the source node's output is named <code>"output"</code> instead of <code>"data"</code>. Run the workflow and look at the results for the second node. What do you see? Add these lines after your <code>connect()</code> call to run the workflow. Chapter 2 explains the runtime and the memory limit.
+      <pre><code class="language-python">from kailash import LocalRuntime
+from kailash.security import SecurityConfig, set_security_config
+
+set_security_config(SecurityConfig(memory_limit=64 * 1024**3))
+
+with LocalRuntime() as runtime:
+    results, run_id = runtime.execute(builder.build())
+print(results["b"])</code></pre>
+    </li>
   </ol>
 
   <h2>Key Takeaways</h2>

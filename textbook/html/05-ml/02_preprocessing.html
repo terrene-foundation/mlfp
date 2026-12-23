@@ -39,21 +39,37 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <h2>Overview</h2>
 <p>PreprocessingPipeline transforms raw data into ML-ready features with a single <code>setup()</code> call. It auto-detects whether your task is classification or regression, identifies column types, imputes missing values, encodes categoricals, scales numerics, removes outliers, and splits into train/test sets. At inference time, <code>transform()</code> applies the same transformations that <code>setup()</code> learned.</p>
 
+<p>This chapter covers:</p>
+
+<ul>
+<li>Auto-detection of task type (classification vs regression)</li>
+<li>Column type identification (numeric, categorical)</li>
+<li>Imputation strategies: mean, median, mode, drop, knn, iterative</li>
+<li>Categorical encoding: one-hot, ordinal, target encoding</li>
+<li>Normalization (StandardScaler)</li>
+<li>Outlier removal</li>
+<li>Train/test splitting</li>
+<li>Inference-time <code>transform()</code> and <code>inverse_transform()</code></li>
+<li>Pipeline configuration inspection with <code>get_config()</code></li>
+</ul>
+
 <h2>Prerequisites</h2>
 <table>
 <tr><th>Requirement</th><th>Details</th></tr>
-<tr><td>Python</td><td>3.10+</td></tr>
+<tr><td>Python</td><td>3.11+</td></tr>
 <tr><td>kailash-ml</td><td><code>pip install kailash-ml</code></td></tr>
+<tr><td>polars</td><td>Installed with kailash-ml</td></tr>
 <tr><td>Prior chapter</td><td>Chapter 1 (DataExplorer)</td></tr>
 <tr><td>Level</td><td>Basic</td></tr>
 </table>
 
 <h2>Concepts</h2>
-
 <h3>Task Type Detection</h3>
 <p>PreprocessingPipeline examines the target column to determine task type. A boolean or string target means <strong>classification</strong>. A numeric target with 20 or fewer distinct values also means <strong>classification</strong>. A numeric target with more than 20 distinct values means <strong>regression</strong>. On small datasets, check <code>result.task_type</code>: a price column with only 8 rows is read as 8 classes.</p>
 
 <h3>Imputation Strategies</h3>
+<p>Missing values must be handled before training. Six strategies are available:</p>
+
 <table>
 <tr><th>Strategy</th><th>Behavior</th></tr>
 <tr><td><code>mean</code></td><td>Replace nulls with the column mean (numeric) or mode (categorical)</td></tr>
@@ -64,16 +80,22 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <tr><td><code>drop</code></td><td>Remove rows containing any null value</td></tr>
 </table>
 
+<p>The fitted imputation values are stored in the pipeline so <code>transform()</code> uses the same values at inference time.</p>
+
 <h3>Categorical Encoding</h3>
+<p>Three encoding strategies convert string columns into numeric values:</p>
+
 <table>
 <tr><th>Encoding</th><th>Behavior</th><th>Output</th></tr>
-<tr><td><code>onehot</code></td><td>Creates binary columns for each category</td><td>Expands column count; original removed</td></tr>
+<tr><td><code>onehot</code></td><td>Creates binary columns for each category</td><td>Expands column count; original column removed</td></tr>
 <tr><td><code>ordinal</code></td><td>Maps categories to integers</td><td>Same column, Float64 dtype</td></tr>
 <tr><td><code>target</code></td><td>Replaces categories with mean target value</td><td>Same column, Float64 dtype</td></tr>
 </table>
 
-<h3>Normalization &amp; Outlier Removal</h3>
+<h3>Normalization</h3>
 <p>When <code>normalize=True</code> (the default), numeric columns are scaled. The default method, <code>"zscore"</code>, uses StandardScaler, which centers each column to mean 0 and scales it to standard deviation 1. The scaler is saved for <code>inverse_transform()</code>.</p>
+
+<h3>Outlier Removal</h3>
 <p>When <code>remove_outliers=True</code>, rows with extreme values are removed before the split. A value is extreme when it lies too far outside the middle half of its column. The distance allowed is a multiple of the interquartile range (IQR), the width of that middle half. The default <code>outlier_threshold=0.05</code> allows 1.5 times the IQR, and a higher threshold removes fewer rows.</p>
 
 <h3>Fitting and Splitting</h3>
@@ -86,12 +108,26 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <tr><td><code>pipeline.setup(data, target, ...)</code></td><td>Fit and transform: detect types, impute, encode, scale, split</td></tr>
 <tr><td><code>pipeline.transform(new_data)</code></td><td>Apply fitted transformations to new data</td></tr>
 <tr><td><code>pipeline.inverse_transform(data)</code></td><td>Reverse scaling for interpretability</td></tr>
-<tr><td><code>pipeline.get_config()</code></td><td>Inspect fitted configuration as a dict</td></tr>
-<tr><td><code>SetupResult</code></td><td>Result of <code>setup()</code>, defined in <code>kailash_ml.engines.preprocessing</code>. Fields: <code>task_type</code>, <code>target_column</code>, <code>numeric_columns</code>, <code>categorical_columns</code>, <code>train_data</code>, <code>test_data</code>, <code>transformers</code>, <code>summary</code></td></tr>
+<tr><td><code>pipeline.get_config()</code></td><td>Inspect fitted configuration</td></tr>
+<tr><td><code>SetupResult</code></td><td>Result of <code>setup()</code>, defined in <code>kailash_ml.engines.preprocessing</code>. Fields: <code>task_type</code>, <code>target_column</code>, <code>numeric_columns</code>, <code>categorical_columns</code>, <code>original_shape</code>, <code>transformed_shape</code>, <code>train_data</code>, <code>test_data</code>, <code>transformers</code>, <code>summary</code></td></tr>
+</table>
+
+<h3>setup() Parameters</h3>
+<table>
+<tr><th>Parameter</th><th>Type</th><th>Default</th><th>Description</th></tr>
+<tr><td><code>data</code></td><td><code>pl.DataFrame</code></td><td>required</td><td>Input data</td></tr>
+<tr><td><code>target</code></td><td><code>str</code></td><td>required</td><td>Target column name</td></tr>
+<tr><td><code>train_size</code></td><td><code>float</code></td><td><code>0.8</code></td><td>Fraction for training (0 to 1)</td></tr>
+<tr><td><code>seed</code></td><td><code>int</code></td><td><code>42</code></td><td>Random seed for reproducibility</td></tr>
+<tr><td><code>normalize</code></td><td><code>bool</code></td><td><code>True</code></td><td>Scale numeric columns</td></tr>
+<tr><td><code>normalize_method</code></td><td><code>str</code></td><td><code>"zscore"</code></td><td>One of: <code>zscore</code>, <code>minmax</code>, <code>robust</code>, <code>maxabs</code></td></tr>
+<tr><td><code>categorical_encoding</code></td><td><code>str</code></td><td><code>"onehot"</code></td><td>One of: <code>onehot</code>, <code>ordinal</code>, <code>target</code></td></tr>
+<tr><td><code>imputation_strategy</code></td><td><code>str</code></td><td><code>"mean"</code></td><td>One of: <code>mean</code>, <code>median</code>, <code>mode</code>, <code>drop</code>, <code>knn</code>, <code>iterative</code></td></tr>
+<tr><td><code>remove_outliers</code></td><td><code>bool</code></td><td><code>False</code></td><td>Remove outlier rows</td></tr>
+<tr><td><code>outlier_threshold</code></td><td><code>float</code></td><td><code>0.05</code></td><td>How strict to be; higher removes fewer rows</td></tr>
 </table>
 
 <h2>Code Walkthrough</h2>
-
 <h3>Step 1: Create Data with Missing Values</h3>
 <pre><code class="language-python">import polars as pl
 
@@ -119,20 +155,32 @@ result = pipeline.setup(
 )
 
 assert result.task_type == "classification"
-assert result.train_data.height == 8
-assert result.test_data.height == 2</code></pre>
+assert result.train_data.height == 8   # 80% of 10
+assert result.test_data.height == 2    # 20% of 10</code></pre>
 
 <div class="callout">
-<strong>Sync by design:</strong> Unlike DataExplorer, <code>setup()</code> is synchronous &mdash; no <code>await</code> needed. All computation happens in-memory with polars.
+<strong>No await needed:</strong> Unlike DataExplorer, <code>setup()</code> is an ordinary function, not an async one.
 </div>
 
 <h3>Step 3: Verify One-Hot Encoding</h3>
 <pre><code class="language-python">train_cols = result.train_data.columns
 assert "department" not in train_cols  # Original column removed
 onehot_cols = [c for c in train_cols if c.startswith("department_")]
-assert len(onehot_cols) >= 2</code></pre>
+assert len(onehot_cols) &gt;= 2  # department_eng, department_hr, etc.</code></pre>
 
-<h3>Step 4: Transform New Data at Inference Time</h3>
+<h3>Step 4: Verify Missing Value Imputation</h3>
+<pre><code class="language-python">for col in result.numeric_columns:
+    if col in result.train_data.columns:
+        assert result.train_data[col].null_count() == 0</code></pre>
+
+<h3>Step 5: Inspect Pipeline Configuration</h3>
+<pre><code class="language-python">config = pipeline.get_config()
+assert config["target"] == "churned"
+assert config["task_type"] == "classification"
+assert config["normalize"] is True
+assert config["categorical_encoding"] == "onehot"</code></pre>
+
+<h3>Step 6: Transform New Data at Inference Time</h3>
 <pre><code class="language-python">new_data = pl.DataFrame({
     "age": [33.0, None],
     "income": [52000.0, 68000.0],
@@ -141,13 +189,28 @@ assert len(onehot_cols) >= 2</code></pre>
 })
 
 transformed = pipeline.transform(new_data)
-assert "department" not in transformed.columns</code></pre>
+assert "department" not in transformed.columns  # Same encoding applied</code></pre>
 
 <div class="warning">
-<strong>Order matters:</strong> You must call <code>setup()</code> before <code>transform()</code> or <code>get_config()</code>. Calling them on an unfitted pipeline raises <code>RuntimeError</code>.
+<strong>Order matters:</strong> Call <code>setup()</code> before <code>transform()</code> or <code>get_config()</code>. On a pipeline that is not set up yet, they raise <code>RuntimeError</code>.
 </div>
 
-<h3>Step 5: Regression Task Detection</h3>
+<h3>Step 7: Inverse Transform for Interpretability</h3>
+<pre><code class="language-python">inversed = pipeline.inverse_transform(transformed)
+# Reverses StandardScaler so values are in original units</code></pre>
+
+<h3>Step 8: Try Different Encoding Modes</h3>
+<pre><code class="language-python"># Ordinal encoding
+pipeline_ord = PreprocessingPipeline()
+result_ord = pipeline_ord.setup(df, target="churned", categorical_encoding="ordinal")
+assert result_ord.train_data["department"].dtype == pl.Float64
+
+# Target encoding
+pipeline_te = PreprocessingPipeline()
+result_te = pipeline_te.setup(df, target="churned", categorical_encoding="target")
+assert result_te.train_data["department"].dtype == pl.Float64</code></pre>
+
+<h3>Step 9: Regression Task Detection</h3>
 <pre><code class="language-python">regression_df = pl.DataFrame({
     "sqft": [800.0 + 100.0 * i for i in range(30)],
     "bedrooms": [1.0 + (i // 6) for i in range(30)],
@@ -166,30 +229,31 @@ assert small_reg.task_type == "classification"</code></pre>
 <table>
 <tr><th>Mistake</th><th>What Happens</th><th>Fix</th></tr>
 <tr><td>Calling <code>transform()</code> before <code>setup()</code></td><td><code>RuntimeError</code></td><td>Always call <code>setup()</code> first</td></tr>
-<tr><td>Setting <code>train_size</code> outside (0, 1)</td><td><code>ValueError</code></td><td>Keep between 0 and 1</td></tr>
+<tr><td>Calling <code>get_config()</code> before <code>setup()</code></td><td><code>RuntimeError</code></td><td>Fit the pipeline before inspecting config</td></tr>
+<tr><td>Setting <code>train_size</code> outside (0, 1)</td><td><code>ValueError</code></td><td>Keep between 0 and 1 exclusive</td></tr>
 <tr><td>Using an invalid encoding name</td><td><code>ValueError</code></td><td>Use <code>onehot</code>, <code>ordinal</code>, or <code>target</code></td></tr>
-<tr><td>Specifying a non-existent target</td><td><code>ValueError</code></td><td>Verify column exists in the DataFrame</td></tr>
+<tr><td>Specifying a non-existent target column</td><td><code>ValueError</code></td><td>Verify column name exists in the DataFrame</td></tr>
 <tr><td>Passing an empty DataFrame</td><td><code>ValueError</code></td><td>Ensure data has at least one row</td></tr>
 </table>
 
 <h2>Exercises</h2>
 <div class="exercise">
-<p><strong>Exercise 1:</strong> Run <code>setup()</code> three times with <code>mean</code>, <code>median</code>, and <code>drop</code> imputation. Compare resulting <code>train_data.height</code> and the values filled in for formerly-null cells.</p>
+<p><strong>Exercise 1:</strong> Run <code>setup()</code> three times on the same dataset with <code>mean</code>, <code>median</code>, and <code>drop</code> imputation. Compare the resulting <code>train_data.height</code> and the values filled in for formerly-null cells.</p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 2:</strong> Start with a categorical column that has 8 unique values. Run <code>setup()</code> with <code>onehot</code> vs <code>ordinal</code>. How does <code>transformed_shape[1]</code> differ?</p>
+<p><strong>Exercise 2:</strong> Start with a categorical column that has 8 unique values. Run <code>setup()</code> with <code>onehot</code> vs <code>ordinal</code> encoding. How does <code>transformed_shape[1]</code> differ? When would you prefer ordinal?</p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 3:</strong> Apply <code>setup()</code> with <code>normalize=True</code>, then call <code>inverse_transform()</code> on the training data. Verify values are close to the originals.</p>
+<p><strong>Exercise 3:</strong> Apply <code>setup()</code> with <code>normalize=True</code>, then call <code>inverse_transform()</code> on the training data. Verify that the values are close to the originals.</p>
 </div>
-
 <h2>Key Takeaways</h2>
 <ul>
-<li>PreprocessingPipeline automates imputation, encoding, scaling, and splitting.</li>
-<li>Task type is auto-detected from the target column.</li>
-<li>Six imputation strategies and three encoding modes cover common needs.</li>
-<li>Fitted transformers ensure identical processing at inference time via <code>transform()</code>.</li>
-<li><code>inverse_transform()</code> reverses scaling for human-readable interpretation.</li>
+<li>PreprocessingPipeline automates the entire data preparation workflow: imputation, encoding, scaling, splitting.</li>
+<li>Task type (classification vs regression) is auto-detected from the target column.</li>
+<li>Six imputation strategies and three encoding modes cover common data preparation needs.</li>
+<li>The pipeline stores fitted transformers so <code>transform()</code> applies identical processing at inference time.</li>
+<li><code>inverse_transform()</code> reverses scaling for human-readable model interpretation.</li>
+<li>Edge cases (missing target, empty data, invalid parameters) are caught with clear error messages.</li>
 </ul>
 
 <div class="callout">

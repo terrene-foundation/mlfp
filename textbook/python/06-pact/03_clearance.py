@@ -125,8 +125,8 @@ assert (
 eff = effective_clearance(clearance, TrustPosture.TOOL)
 assert eff == ConfidentialityLevel.RESTRICTED, "min(SECRET, RESTRICTED) = RESTRICTED"
 
-# At PSEUDO_AGENT (ceiling = PUBLIC), any clearance is capped to PUBLIC
-eff = effective_clearance(clearance, TrustPosture.PSEUDO_AGENT)
+# At PSEUDO (ceiling = PUBLIC), any clearance is capped to PUBLIC
+eff = effective_clearance(clearance, TrustPosture.PSEUDO)
 assert eff == ConfidentialityLevel.PUBLIC, "min(SECRET, PUBLIC) = PUBLIC"
 
 # ── 8. Clearance with different max levels ───────────────────────────

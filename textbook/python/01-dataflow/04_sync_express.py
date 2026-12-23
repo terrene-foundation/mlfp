@@ -122,6 +122,8 @@ refetched = sync.read("Book", book3["id"])
 assert refetched["available"] == 1, "Update persisted"
 
 # ── 5. DELETE — remove a record ─────────────────────────────────────
+# On SQLite, delete() also returns True when no record has that id, so True
+# does not prove that anything was deleted. If that matters, read it first.
 
 deleted = sync.delete("Book", book2["id"])
 assert deleted is True, "Delete returns True on success"

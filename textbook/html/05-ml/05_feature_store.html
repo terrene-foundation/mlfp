@@ -37,7 +37,7 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <h1>Chapter 5: FeatureStore</h1>
 
 <h2>Overview</h2>
-<p>FeatureStore is a shared, versioned home for computed features. You describe the features in a <code>FeatureSchema</code>, write rows with <code>materialize()</code>, and read them back with <code>get_features()</code>. You can ask for the latest values, or for the values as they were at a past moment. Reading past values correctly keeps future information out of your training data.</p>
+<p>FeatureStore is a shared home for computed features. You describe the features in a <code>FeatureSchema</code>, write rows with <code>materialize()</code>, and read them back with <code>get_features()</code>. You can ask for the latest values, or for the values as they were at a past moment. Reading past values correctly keeps future information out of your training data.</p>
 
 <p>This chapter covers:</p>
 
@@ -50,12 +50,14 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <li>Reading a time window lazily with <code>FeatureGroup.materialize()</code></li>
 <li>Adding computed columns with <code>@feature</code></li>
 <li>Recording schema versions in a <code>FeatureRegistry</code></li>
+<li>What to do when the fields change</li>
+<li>Why a tenant name does not protect data</li>
 </ul>
 
 <h2>Prerequisites</h2>
 <table>
 <tr><th>Requirement</th><th>Details</th></tr>
-<tr><td>Python</td><td>3.10+</td></tr>
+<tr><td>Python</td><td>3.11+</td></tr>
 <tr><td>kailash-ml</td><td><code>pip install kailash-ml</code></td></tr>
 <tr><td>kailash-dataflow</td><td><code>pip install kailash-dataflow</code></td></tr>
 <tr><td>polars</td><td>Installed with kailash-ml</td></tr>
@@ -81,7 +83,7 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <tr><td><code>FeatureSchema</code></td><td>The list of feature columns, plus the entity column and the time column</td></tr>
 <tr><td><code>FeatureGroup</code></td><td>A schema connected to a database, with optional computed columns</td></tr>
 <tr><td><code>FeatureStore</code></td><td>Writes and reads the rows</td></tr>
-<tr><td><code>FeatureRegistry</code></td><td>Remembers every version of every schema</td></tr>
+<tr><td><code>FeatureRegistry</code></td><td>Remembers every registered version of a schema. It does not change the stored tables</td></tr>
 </table>
 
 <p>An <strong>entity</strong> is the thing the features describe, such as a user. The store keeps its tables in a DataFlow database, so you do not write any SQL.</p>
@@ -92,7 +94,11 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <p>This needs a <code>timestamp_column</code> in the schema. Without one, the store cannot tell old rows from new ones.</p>
 
 <h3>Tenants</h3>
-<p>A <strong>tenant</strong> is the customer or team that the data belongs to. Every call needs one. If you have only one, set <code>default_tenant_id="_single"</code> when you create the store.</p>
+<p>Every call needs a <strong>tenant</strong> name. Use <code>"_single"</code> when all the data has one owner, and set it once with <code>default_tenant_id="_single"</code> when you create the store.</p>
+
+<div class="warning">
+<strong>Tenants do not separate data:</strong> In kailash-ml 2.2.2, with the default DataFlow settings, rows are stored without their tenant. One tenant can read rows that another tenant wrote. Never rely on <code>tenant_id</code> to protect data. Give each customer a separate database.
+</div>
 
 <h2>Key API Reference</h2>
 <table>
@@ -173,6 +179,9 @@ assert result["lineage_hash"].startswith("sha256:")</code></pre>
 
 <p>The table is created on the first write. Writing the same rows again is safe: it creates no duplicates.</p>
 
+<pre><code class="language-python">await fs.materialize(group, pl.concat([january, february]))
+assert await db.express.count("user_churn") == 40</code></pre>
+
 <h3>Step 4: Read the Latest Values</h3>
 <pre><code class="language-python">latest = await fs.get_features(schema)
 assert latest.height == 20  # one row per user
@@ -235,14 +244,50 @@ try:
 except FeatureVersionImmutableError:
     pass
 
-# To change the fields, make a new version
+# with_features() makes version 2, and the registry records it
 schema_v2 = schema.with_features(
     [*schema.fields, FeatureField(name="support_calls", dtype="int64")]
 )
 assert schema_v2.version == 2
 await registry.register(FeatureGroup(schema_v2))</code></pre>
 
-<h3>Step 9: Close the Database</h3>
+<h3>Step 9: Change the Fields</h3>
+<p>The store names its table after the schema, without the version. So version 2 still uses the version 1 table, which has no <code>support_calls</code> column. Reading version 2 gives no error, but the new column is missing. Writing version 2 raises <code>FeatureStoreError</code>.</p>
+
+<pre><code class="language-python">old_rows = await fs.get_features(schema_v2)
+assert "support_calls" not in old_rows.columns</code></pre>
+
+<p>Give the changed schema a new name, and it gets its own table:</p>
+
+<pre><code class="language-python">renamed = FeatureSchema(
+    name="user_churn_with_support",
+    fields=schema_v2.fields,
+    entity_id_column="user_id",
+    timestamp_column="event_time",
+)
+new_data = february.with_columns(pl.lit(3).alias("support_calls"))
+await fs.materialize(FeatureGroup(renamed, dataflow=db), new_data)
+
+new_rows = await fs.get_features(renamed, entity_ids=["u0"])
+assert new_rows["support_calls"].to_list() == [3]</code></pre>
+
+<h3>Step 10: See That Tenants Share Data</h3>
+<p>Here <code>company_a</code> writes a row, and <code>company_b</code> can read it.</p>
+
+<pre><code class="language-python">shared_schema = FeatureSchema(
+    name="shared_table",
+    fields=[FeatureField(name="value", dtype="float64")],
+    entity_id_column="entity_id",
+)
+await fs.materialize(
+    FeatureGroup(shared_schema, dataflow=db),
+    pl.DataFrame({"entity_id": ["a"], "value": [1.0]}),
+    tenant_id="company_a",
+)
+seen_by_b = await fs.get_features(shared_schema, tenant_id="company_b")
+assert seen_by_b["value"].to_list() == [1.0]  # company_a's row</code></pre>
+
+<h3>Step 11: Close the Database</h3>
 <pre><code class="language-python">await db.close_async()</code></pre>
 
 <div class="warning">
@@ -254,7 +299,9 @@ await registry.register(FeatureGroup(schema_v2))</code></pre>
 <tr><th>Mistake</th><th>What Happens</th><th>Fix</th></tr>
 <tr><td>Writing a null, or leaving out a feature column</td><td><code>FeatureStoreError</code></td><td>Fill or drop nulls, and include every field in the schema</td></tr>
 <tr><td>Calling without a tenant</td><td><code>TenantRequiredError</code></td><td>Pass <code>tenant_id=</code>, or set <code>default_tenant_id</code> on the store</td></tr>
-<tr><td>Registering a different schema under the same name and version</td><td><code>FeatureVersionImmutableError</code></td><td>Use <code>schema.with_features(...)</code> to make a new version</td></tr>
+<tr><td>Using <code>tenant_id</code> to keep customers' data apart</td><td>Every tenant can read every row</td><td>Use one database per customer</td></tr>
+<tr><td>Registering a different schema under the same name and version</td><td><code>FeatureVersionImmutableError</code></td><td>Give the changed schema a new name</td></tr>
+<tr><td>Changing the fields with only a new version number</td><td>Reads miss the new column; writes raise <code>FeatureStoreError</code></td><td>Use a new schema name or a new database</td></tr>
 <tr><td>Using a schema name that starts with a digit or has special characters</td><td><code>ValueError</code></td><td>Use letters, digits, and underscores</td></tr>
 <tr><td>Passing the top-level <code>kailash_ml.FeatureSchema</code></td><td><code>TypeError</code></td><td>Import <code>FeatureSchema</code> from <code>kailash_ml.features</code></td></tr>
 <tr><td>Not closing the database</td><td>The program may not exit cleanly</td><td>Call <code>await db.close_async()</code> when done</td></tr>
@@ -265,7 +312,7 @@ await registry.register(FeatureGroup(schema_v2))</code></pre>
 <p><strong>Exercise 1:</strong> Read <code>monthly_charges</code> as of 15 January and as of 15 February. Which users changed? What would a model learn if you trained a January model on the February values?</p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 2:</strong> Try to register a schema with the same name and version but different fields. What error do you get? Then use <code>with_features()</code> to make version 2.</p>
+<p><strong>Exercise 2:</strong> Try to register a schema with the same name and version but different fields. What error do you get? Then make version 2 with <code>with_features()</code> and read it. Which column is missing, and how do you fix that?</p>
 </div>
 <div class="exercise">
 <p><strong>Exercise 3:</strong> Read a window with <code>group.materialize()</code> and add two filters before you call <code>collect()</code>. How many rows remain?</p>
@@ -277,7 +324,8 @@ await registry.register(FeatureGroup(schema_v2))</code></pre>
 <li><code>get_features()</code> returns the latest values, and <code>get_features(timestamp=T)</code> returns the values as of <code>T</code>.</li>
 <li><code>group.materialize()</code> reads a time window as a polars <code>LazyFrame</code>.</li>
 <li><code>@feature</code> describes a computed column with a polars expression.</li>
-<li><code>FeatureRegistry</code> freezes each schema version. To change the fields, make a new version.</li>
+<li><code>FeatureRegistry</code> freezes each schema version, but every version of a schema shares one table. When the fields change, use a new schema name or a new database.</li>
+<li><code>tenant_id</code> does not keep customers' data apart. Use one database per customer.</li>
 </ul>
 
 <div class="callout">

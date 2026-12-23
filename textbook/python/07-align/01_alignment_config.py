@@ -83,9 +83,10 @@ for method_name in ["sft", "dpo", "kto", "grpo", "rloo"]:
     cfg = AlignmentConfig(method=method_name, base_model_id=model_id)
     assert cfg.method == method_name
 
-# The other five (bco, cpo, nash_md, ppo, xpo) are experimental. A config
-# accepts the name, but training stops with a TrainingError if your TRL
-# version does not include the trainer.
+# Do not use the other five (bco, cpo, nash_md, ppo, xpo). A config accepts
+# the names, but training stops with a TrainingError. kailash-align looks
+# for their trainers in the main trl package, and the TRL version of this
+# course does not have them there.
 
 # ── 5. The special 'sft_then_dpo' combo method ─────────────────────
 # sft_then_dpo is not in METHOD_REGISTRY but is valid.

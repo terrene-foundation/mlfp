@@ -54,8 +54,11 @@ FEBRUARY = datetime(2026, 2, 1)
 async def run_tutorial(db: DataFlow) -> None:
     # ── 1. Create the FeatureStore ──────────────────────────────────────
     # FeatureStore keeps its tables in a DataFlow database.  Every call
-    # needs a tenant (whose data this is).  "_single" means that there is
-    # only one, and setting it here saves passing it to every call.
+    # needs a tenant name.  "_single" is the name to use when all the data
+    # has one owner.  Setting it here saves passing it to every call.
+    #
+    # The tenant name does NOT keep one customer's data apart from
+    # another's (see section 14).  Use one database per customer.
 
     fs = FeatureStore(db, default_tenant_id="_single")
     assert isinstance(fs, FeatureStore)
@@ -111,10 +114,11 @@ async def run_tutorial(db: DataFlow) -> None:
     assert result["row_count"] == 40
     assert result["lineage_hash"].startswith("sha256:")
 
-    # Writing the same rows again changes nothing: same fingerprint, and no
-    # duplicate rows.
+    # Writing the same rows again changes nothing: same fingerprint, and the
+    # table still holds 40 rows.
     again = await fs.materialize(group, pl.concat([january, february]))
     assert again["lineage_hash"] == result["lineage_hash"]
+    assert await db.express.count("user_churn") == 40
 
     # ── 6. get_features() — the latest values ───────────────────────────
     # You get one row per user, holding that user's newest values.
@@ -206,7 +210,7 @@ async def run_tutorial(db: DataFlow) -> None:
     except FeatureVersionImmutableError:
         pass  # Expected: version 1 is frozen
 
-    # To change the fields, make a new version
+    # with_features() makes version 2, and the registry records it
     schema_v2 = schema.with_features(
         [*schema.fields, FeatureField(name="support_calls", dtype="int64")]
     )
@@ -214,10 +218,58 @@ async def run_tutorial(db: DataFlow) -> None:
     await registry.register(FeatureGroup(schema_v2))
     assert len(await registry.list()) == 2
 
-    # ── 13. Edge case: nulls are rejected ───────────────────────────────
-    # The store also logs each failed write.  This failure is on purpose, so
-    # we turn logging off for this one call.
-    #
+    # ── 13. Changed fields need a new schema name ───────────────────────
+    # The store names its table after the schema, without the version.  So
+    # version 2 still uses the version 1 table, which has no support_calls
+    # column.  Reading version 2 gives no error, but the column is missing.
+
+    old_rows = await fs.get_features(schema_v2)
+    assert old_rows.height == 20
+    assert "support_calls" not in old_rows.columns
+
+    # Writing version 2 fails.  The store also logs each failed write.  This
+    # failure is on purpose, so we turn logging off for this one call.
+    new_data = february.with_columns(pl.lit(3).alias("support_calls"))
+    logging.disable(logging.CRITICAL)
+    try:
+        await fs.materialize(FeatureGroup(schema_v2, dataflow=db), new_data)
+        assert False, "Should raise FeatureStoreError for the missing column"
+    except FeatureStoreError:
+        pass  # Expected: the table has no support_calls column
+    finally:
+        logging.disable(logging.NOTSET)
+
+    # Give the changed schema a new name, and it gets its own table
+    renamed = FeatureSchema(
+        name="user_churn_with_support",
+        fields=schema_v2.fields,
+        entity_id_column="user_id",
+        timestamp_column="event_time",
+    )
+    await fs.materialize(FeatureGroup(renamed, dataflow=db), new_data)
+    new_rows = await fs.get_features(renamed, entity_ids=["u0"])
+    assert new_rows["support_calls"].to_list() == [3]
+
+    # ── 14. A tenant name does not separate data ────────────────────────
+    # In kailash-ml 2.2.2, with the default DataFlow settings, rows are
+    # stored without their tenant.  Here "company_a" writes a row, and
+    # "company_b" can read it.  Never rely on tenant_id to protect data:
+    # give each customer a separate database.
+
+    shared_schema = FeatureSchema(
+        name="shared_table",
+        fields=[FeatureField(name="value", dtype="float64")],
+        entity_id_column="entity_id",
+    )
+    await fs.materialize(
+        FeatureGroup(shared_schema, dataflow=db),
+        pl.DataFrame({"entity_id": ["a"], "value": [1.0]}),
+        tenant_id="company_a",
+    )
+    seen_by_b = await fs.get_features(shared_schema, tenant_id="company_b")
+    assert seen_by_b["value"].to_list() == [1.0], "company_b sees company_a's row"
+
+    # ── 15. Edge case: nulls are rejected ───────────────────────────────
     # Fill or drop nulls before you write.  In kailash-ml 2.2.2 the store
     # rejects a null in any field, even one declared nullable=True.
 
@@ -237,7 +289,7 @@ async def run_tutorial(db: DataFlow) -> None:
     finally:
         logging.disable(logging.NOTSET)
 
-    # ── 14. Edge case: no tenant ────────────────────────────────────────
+    # ── 16. Edge case: no tenant ────────────────────────────────────────
 
     try:
         await FeatureStore(db).get_features(schema)
@@ -245,7 +297,7 @@ async def run_tutorial(db: DataFlow) -> None:
     except TenantRequiredError:
         pass  # Expected: pass tenant_id=, or set default_tenant_id
 
-    # ── 15. Edge case: invalid schema name ──────────────────────────────
+    # ── 17. Edge case: invalid schema name ──────────────────────────────
     # The name becomes a table name, so only letters, digits, and
     # underscores are allowed, and it cannot start with a digit.
 
@@ -264,7 +316,7 @@ async def main() -> None:
         try:
             await run_tutorial(db)
         finally:
-            # ── 16. Clean up ─────────────────────────────────────────────
+            # ── 18. Clean up ─────────────────────────────────────────────
             # Always close the database so that the program exits cleanly.
             await db.close_async()
 

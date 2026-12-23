@@ -278,4 +278,4 @@ A bridge between Backend Lead and SOC Lead does NOT give the CTO access through 
 
 ## Next Chapter
 
-[Chapter 8: GovernanceEngine](08_governance_engine.md) -- The unified facade that combines compilation, clearance, envelopes, and access checks in one thread-safe interface.
+[Chapter 8: GovernanceEngine](../../python/06-pact/08_governance_engine.py) -- The unified facade that combines compilation, clearance, envelopes, and access checks in one thread-safe interface.

@@ -171,6 +171,12 @@ assert "nexus_auth" in saas_app.plugins
 stack = [m.cls.__name__ for m in saas_app.fastapi_app.user_middleware]
 assert "JWTMiddleware" in stack
 
+# NexusAuthPlugin protects HTTP only. Nexus also starts a built-in MCP
+# server on mcp_port (default 3001), open on every network interface. It
+# answers without a login check, and enable_auth=True does not change that.
+# Block that port with a firewall, or do not publish it from your container.
+assert saas_app._mcp_server.auth_provider is None
+
 # ── 9. NexusEngine builder pattern ─────────────────────────────────
 # NexusEngine wraps Nexus with enterprise middleware and a fluent
 # builder API. This matches kailash-rs NexusEngine for cross-SDK
@@ -205,9 +211,10 @@ assert engine.bind_addr == "0.0.0.0:8080"
 
 # ── 11. EnterpriseMiddlewareConfig ─────────────────────────────────
 # For more control, pass an explicit EnterpriseMiddlewareConfig to the
-# builder. The engine passes the rate limit, the CORS origins and the
-# metrics switch on to Nexus. The other switches, such as enable_audit,
-# are stored but do not add middleware.
+# builder. The engine passes the CORS origins and the metrics switch on to
+# Nexus. The other switches, such as enable_audit, are stored but do not
+# add middleware. rate_limit_rpm is stored too, but the server does not
+# use it. The checks below show this.
 
 enterprise_config = EnterpriseMiddlewareConfig(
     enable_csrf=True,
@@ -231,7 +238,45 @@ engine2 = (
 )
 
 assert engine2.enterprise_config is enterprise_config
+
+# This is only the stored value.
 assert engine2.enterprise_config.rate_limit_rpm == 500
+
+# The server tells each caller the real limit in a response header. It is
+# still 100, the default. Nexus(preset=..., rate_limit=500) has the same
+# problem. To change the limit, build without a preset and then call
+# apply_preset() with your own NexusConfig.
+
+import asyncio
+
+import httpx
+
+
+def enforced_limit(app: Nexus) -> str:
+    """Send one request inside this process and read the limit header."""
+
+    async def send() -> httpx.Response:
+        transport = httpx.ASGITransport(app=app.fastapi_app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://localhost"
+        ) as client:
+            return await client.get("/health")
+
+    return asyncio.run(send()).headers["X-RateLimit-Limit"]
+
+
+assert enforced_limit(engine2.nexus) == "100"  # Not 500
+
+engine3 = (
+    NexusEngine.builder().bind("0.0.0.0:9090").config(enable_durability=False).build()
+)
+apply_preset(
+    engine3.nexus,
+    "standard",
+    NexusConfig(cors_origins=["https://api.example.com"], rate_limit=500),
+)
+
+assert enforced_limit(engine3.nexus) == "500"
 
 # ── 12. NexusEngine registration ──────────────────────────────────
 # NexusEngine delegates register() and start() to the underlying
@@ -272,7 +317,8 @@ assert simple.enterprise_config is None  # No enterprise features
 # - NexusAuthPlugin: the login check that no preset adds for you
 # - NexusEngine.builder(): fluent builder with .preset(), .bind(), .build()
 # - Preset enum: NONE, SAAS, ENTERPRISE (cross-SDK parity)
-# - EnterpriseMiddlewareConfig: rate limit, CORS and metrics for the builder
+# - EnterpriseMiddlewareConfig: CORS and metrics for the builder
+# - Rate limit: apply_preset(app, name, NexusConfig(rate_limit=...))
 # - NOTE: We don't call start() because it blocks
 
 print("PASS: 02-nexus/06_presets")

@@ -87,6 +87,7 @@ Read <code>component_contributions</code> with care. It scores the models exactl
 <pre><code class="language-python">import polars as pl
 from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
+from sklearn.tree import DecisionTreeClassifier
 
 feature_cols = ["feat_a", "feat_b", "feat_c"]
 X = df.select(feature_cols).to_numpy()
@@ -94,42 +95,60 @@ y = df["target"].to_numpy()
 
 rf = RandomForestClassifier(n_estimators=20, random_state=42).fit(X, y)
 gb = GradientBoostingClassifier(n_estimators=20, random_state=42).fit(X, y)
-lr = LogisticRegression(max_iter=200, random_state=42).fit(X, y)</code></pre>
+lr = LogisticRegression(max_iter=200, random_state=42).fit(X, y)
+dt = DecisionTreeClassifier(random_state=42).fit(X, y)</code></pre>
 
-<h3>Step 2: Blend</h3>
+<h3>Step 2: Blend (Soft Voting)</h3>
 <pre><code class="language-python">from kailash_ml import EnsembleEngine
 
 engine = EnsembleEngine()
 blend_result = engine.blend(
-    models=[rf, gb, lr], data=df, target="target",
+    models=[rf, gb, lr],
+    data=df, target="target",
     method="soft", test_size=0.2, seed=42,
 )
+
 assert blend_result.n_models == 3
 assert "accuracy" in blend_result.metrics</code></pre>
 
-<h3>Step 3: Stack</h3>
-<pre><code class="language-python">stack_result = engine.stack(
-    models=[rf, gb, lr], data=df, target="target",
-    meta_model_class="sklearn.linear_model.LogisticRegression",
-    fold=3, test_size=0.2, seed=42,
+<h3>Step 3: Blend with Custom Weights</h3>
+<pre><code class="language-python">weighted_blend = engine.blend(
+    models=[rf, gb, lr],
+    data=df, target="target",
+    weights=[2.0, 3.0, 1.0],  # Weight GradientBoosting highest
+    method="soft", test_size=0.2, seed=42,
 )</code></pre>
 
-<h3>Step 4: Bag and Boost</h3>
-<pre><code class="language-python">from sklearn.tree import DecisionTreeClassifier
-dt = DecisionTreeClassifier(random_state=42).fit(X, y)
+<h3>Step 4: Stack with Meta-Learner</h3>
+<pre><code class="language-python">stack_result = engine.stack(
+    models=[rf, gb, lr],
+    data=df, target="target",
+    meta_model_class="sklearn.linear_model.LogisticRegression",
+    fold=3, test_size=0.2, seed=42,
+)
 
-bag_result = engine.bag(
+assert stack_result.n_base_models == 3
+assert stack_result.fold == 3</code></pre>
+
+<h3>Step 5: Bag</h3>
+<pre><code class="language-python">bag_result = engine.bag(
     model=dt, data=df, target="target",
     n_estimators=15, max_samples=0.8,
     max_features=0.9, test_size=0.2, seed=42,
 )
 
-boost_result = engine.boost(
-    model=dt, data=df, target="target",
-    n_estimators=30, learning_rate=0.1, test_size=0.2, seed=42,
-)</code></pre>
+assert bag_result.n_estimators == 15</code></pre>
 
-<h3>Step 5: Regression Auto-Detection</h3>
+<h3>Step 6: Boost</h3>
+<pre><code class="language-python">boost_result = engine.boost(
+    model=dt, data=df, target="target",
+    n_estimators=30, learning_rate=0.1,
+    test_size=0.2, seed=42,
+)
+
+assert boost_result.learning_rate == 0.1</code></pre>
+
+<h3>Step 7: Regression Auto-Detection</h3>
 <pre><code class="language-python">from sklearn.ensemble import RandomForestRegressor
 
 rfr = RandomForestRegressor(n_estimators=20, random_state=42)

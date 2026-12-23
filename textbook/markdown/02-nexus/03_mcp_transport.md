@@ -31,7 +31,7 @@ The daemon flag ensures the thread dies with the process.
 
 ### Built-In MCP Server and MCPTransport
 
-Nexus always creates a built-in MCP server. It listens on `mcp_port` (default 3001) once you call `app.start()`. Its tool names are the plain workflow names, such as `"greet"`.
+Nexus always creates a built-in MCP server. It listens on `mcp_port` (default 3001) once you call `app.start()`. Its tool names are the plain workflow names, such as `"greet"`. It has no login check, so keep that port closed to other machines (see Chapter 6).
 
 `MCPTransport` is an extra MCP server. You add it yourself with `app.add_transport(MCPTransport(...))`. Use it when you want tool names with a namespace prefix. It needs the `fastmcp` package (`pip install fastmcp`). If `fastmcp` is missing, `start()` writes a log message and the transport does not run, so check `mcp.is_running`.
 

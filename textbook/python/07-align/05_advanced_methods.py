@@ -193,8 +193,9 @@ assert METHOD_REGISTRY["grpo"].requires_reward_func is True
 
 # ── 5. ORPO and Online DPO: use DPO or GRPO instead ────────────────
 # You may read about two more methods, ORPO and Online DPO. The TRL library
-# no longer includes their trainers, so kailash-align cannot train with
-# them. AlignmentConfig rejects both names.
+# keeps their trainers only in trl.experimental, where code can change or
+# disappear without notice. kailash-align does not use that part of TRL,
+# so AlignmentConfig rejects both names.
 
 for removed_method in ("orpo", "online_dpo"):
     assert removed_method not in METHOD_REGISTRY

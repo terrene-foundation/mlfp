@@ -82,7 +82,8 @@ assert mcp_default._server_name == "kailash-nexus"
 
 # ── 7. Adding MCPTransport to Nexus ───────────────────────────────
 # Nexus already runs a built-in MCP server on mcp_port (default 3001).
-# Its tool names are the plain workflow names, with no prefix.
+# Its tool names are the plain workflow names, with no prefix. It has no
+# login check, so keep that port closed to other machines.
 # MCPTransport is an extra, opt-in MCP server with prefixed tool names.
 # It needs the fastmcp package, and a port that nothing else uses.
 #

@@ -16,11 +16,11 @@ Not every role should access every piece of information. PACT implements a **dua
 Knowledge clearance determines what classification level of information a role can access. It combines two independent dimensions:
 
 1. **Role clearance** -- the maximum level granted to a specific role (e.g., SECRET)
-2. **Trust posture** -- the system-wide operating mode that caps all clearances
+2. **Trust posture** -- how much freedom an agent has right now. It caps the role's clearance
 
 ### Why Two Layers?
 
-A single clearance level would be static. Trust posture adds a dynamic dimension: during an incident, you can tighten the posture to restrict access system-wide without revoking individual clearances. When the incident is resolved, the posture relaxes and access returns to normal.
+A single clearance level would be static. Trust posture adds a dynamic dimension: you choose a posture for each role each time you check access. During an incident, you can pass a lower posture for an agent without revoking its clearance. When the incident is resolved, you pass the higher posture again and access returns to normal.
 
 ### The Five Classification Levels
 
@@ -192,7 +192,7 @@ assert len(compartmented.compartments) == 3
 ## Key Takeaways
 
 - Effective clearance = min(role max clearance, posture ceiling)
-- Trust posture provides a dynamic, system-wide cap on all access
+- Trust posture is a cap that you pass for one role with each access check
 - Compartments enforce need-to-know beyond classification level
 - Only ACTIVE vetting status grants access (enforced in the access algorithm)
 - Clearance is independent of organizational authority

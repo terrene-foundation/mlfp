@@ -30,8 +30,12 @@ db_path = os.path.join(tmp_dir.name, "textbook_dataflow_02.db")
 db = DataFlow(database_url=f"sqlite:///{db_path}")
 
 
-# You choose each record's id. Declaring "id: str" lets you use readable
-# ids such as "task-1". In a real app, str(uuid.uuid4()) is a common choice.
+# There are two ways to handle ids:
+#   - Declare "id: str" (Task below) and give every record an id yourself.
+#     Use readable ids such as "task-1", or str(uuid.uuid4()) in a real app.
+#     Do not forget it: without an id, the record is still saved, with id None.
+#   - Declare no id field (Note below) and the database assigns 1, 2, 3...
+# Section 7 shows both cases.
 
 
 @db.model
@@ -41,6 +45,11 @@ class Task:
     description: str
     priority: int
     done: bool = False
+
+
+@db.model
+class Note:
+    text: str
 
 
 async def main():
@@ -118,7 +127,9 @@ async def main():
 
     # ── 4. DELETE — remove a record ─────────────────────────────────
     # express.delete(model_name, id) returns True on success.
-    # To confirm that a record is gone, read it: the result is None.
+    # On SQLite it also returns True when no record has that id, so True does
+    # not prove that anything was deleted. If that matters, read the record
+    # first. After a delete, read() returns None.
 
     deleted = await db.express.delete("Task", task3["id"])
     assert deleted is True, "Delete returns True"
@@ -143,6 +154,23 @@ async def main():
 
     count = await db.express.count("Task")
     assert count == 2, "Two records in total"
+
+    # ── 7. Edge case: leaving the id out ────────────────────────────
+    # Task declares "id: str". Nothing stops you from leaving the id out,
+    # but the saved record has no id, so you cannot read it by id later.
+
+    await db.express.create(
+        "Task", {"title": "No id", "description": "Oops", "priority": 9}
+    )
+    no_id = await db.express.list("Task", filter={"title": "No id"})
+    assert no_id[0]["id"] is None, "Saved without an id"
+
+    # Note declares no id field, so the database assigns a number.
+    # create() does not return that number on SQLite. List to see it.
+    await db.express.create("Note", {"text": "First note"})
+    notes = await db.express.list("Note")
+    assert notes[0]["id"] == 1, "Id assigned by the database"
+    print(f"Task without an id: {no_id[0]['id']}, first Note id: {notes[0]['id']}")
 
     # ── Cleanup ─────────────────────────────────────────────────────
     await db.close_async()

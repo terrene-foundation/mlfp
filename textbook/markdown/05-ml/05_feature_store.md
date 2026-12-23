@@ -2,7 +2,7 @@
 
 ## Overview
 
-FeatureStore is a shared, versioned home for computed features. You describe the features in a `FeatureSchema`, write rows with `materialize()`, and read them back with `get_features()`. You can ask for the latest values, or for the values as they were at a past moment. Reading past values correctly keeps future information out of your training data.
+FeatureStore is a shared home for computed features. You describe the features in a `FeatureSchema`, write rows with `materialize()`, and read them back with `get_features()`. You can ask for the latest values, or for the values as they were at a past moment. Reading past values correctly keeps future information out of your training data.
 
 This chapter covers:
 
@@ -14,12 +14,14 @@ This chapter covers:
 - Reading a time window lazily with `FeatureGroup.materialize()`
 - Adding computed columns with `@feature`
 - Recording schema versions in a `FeatureRegistry`
+- What to do when the fields change
+- Why a tenant name does not protect data
 
 ## Prerequisites
 
 | Requirement      | Details                                    |
 | ---------------- | ------------------------------------------ |
-| Python           | 3.10+                                      |
+| Python           | 3.11+                                      |
 | kailash-ml       | `pip install kailash-ml`                   |
 | kailash-dataflow | `pip install kailash-dataflow`             |
 | polars           | Installed with kailash-ml                  |
@@ -40,12 +42,12 @@ FeatureStore helps with all three. The definitions live in one place, the values
 
 ### The Main Parts
 
-| Part              | What It Is                                                              |
-| ----------------- | ----------------------------------------------------------------------- |
-| `FeatureSchema`   | The list of feature columns, plus the entity column and the time column |
-| `FeatureGroup`    | A schema connected to a database, with optional computed columns        |
-| `FeatureStore`    | Writes and reads the rows                                               |
-| `FeatureRegistry` | Remembers every version of every schema                                 |
+| Part              | What It Is                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------ |
+| `FeatureSchema`   | The list of feature columns, plus the entity column and the time column              |
+| `FeatureGroup`    | A schema connected to a database, with optional computed columns                     |
+| `FeatureStore`    | Writes and reads the rows                                                            |
+| `FeatureRegistry` | Remembers every registered version of a schema. It does not change the stored tables |
 
 An **entity** is the thing the features describe, such as a user. The store keeps its tables in a DataFlow database, so you do not write any SQL.
 
@@ -57,7 +59,9 @@ This needs a `timestamp_column` in the schema. Without one, the store cannot tel
 
 ### Tenants
 
-A **tenant** is the customer or team that the data belongs to. Every call needs one. If you have only one, set `default_tenant_id="_single"` when you create the store.
+Every call needs a **tenant** name. Use `"_single"` when all the data has one owner, and set it once with `default_tenant_id="_single"` when you create the store.
+
+> **Tenants do not separate data:** In kailash-ml 2.2.2, with the default DataFlow settings, rows are stored without their tenant. One tenant can read rows that another tenant wrote. Never rely on `tenant_id` to protect data. Give each customer a separate database.
 
 ## Key API Reference
 
@@ -146,6 +150,11 @@ assert result["lineage_hash"].startswith("sha256:")
 
 The table is created on the first write. Writing the same rows again is safe: it creates no duplicates.
 
+```python
+await fs.materialize(group, pl.concat([january, february]))
+assert await db.express.count("user_churn") == 40
+```
+
 ### Step 4: Read the Latest Values
 
 ```python
@@ -222,7 +231,7 @@ try:
 except FeatureVersionImmutableError:
     pass
 
-# To change the fields, make a new version
+# with_features() makes version 2, and the registry records it
 schema_v2 = schema.with_features(
     [*schema.fields, FeatureField(name="support_calls", dtype="int64")]
 )
@@ -230,7 +239,51 @@ assert schema_v2.version == 2
 await registry.register(FeatureGroup(schema_v2))
 ```
 
-### Step 9: Close the Database
+### Step 9: Change the Fields
+
+The store names its table after the schema, without the version. So version 2 still uses the version 1 table, which has no `support_calls` column. Reading version 2 gives no error, but the new column is missing. Writing version 2 raises `FeatureStoreError`.
+
+```python
+old_rows = await fs.get_features(schema_v2)
+assert "support_calls" not in old_rows.columns
+```
+
+Give the changed schema a new name, and it gets its own table:
+
+```python
+renamed = FeatureSchema(
+    name="user_churn_with_support",
+    fields=schema_v2.fields,
+    entity_id_column="user_id",
+    timestamp_column="event_time",
+)
+new_data = february.with_columns(pl.lit(3).alias("support_calls"))
+await fs.materialize(FeatureGroup(renamed, dataflow=db), new_data)
+
+new_rows = await fs.get_features(renamed, entity_ids=["u0"])
+assert new_rows["support_calls"].to_list() == [3]
+```
+
+### Step 10: See That Tenants Share Data
+
+Here `company_a` writes a row, and `company_b` can read it.
+
+```python
+shared_schema = FeatureSchema(
+    name="shared_table",
+    fields=[FeatureField(name="value", dtype="float64")],
+    entity_id_column="entity_id",
+)
+await fs.materialize(
+    FeatureGroup(shared_schema, dataflow=db),
+    pl.DataFrame({"entity_id": ["a"], "value": [1.0]}),
+    tenant_id="company_a",
+)
+seen_by_b = await fs.get_features(shared_schema, tenant_id="company_b")
+assert seen_by_b["value"].to_list() == [1.0]  # company_a's row
+```
+
+### Step 11: Close the Database
 
 ```python
 await db.close_async()
@@ -240,20 +293,22 @@ await db.close_async()
 
 ## Common Mistakes
 
-| Mistake                                                                | What Happens                     | Fix                                                        |
-| ---------------------------------------------------------------------- | -------------------------------- | ---------------------------------------------------------- |
-| Writing a null, or leaving out a feature column                        | `FeatureStoreError`              | Fill or drop nulls, and include every field in the schema  |
-| Calling without a tenant                                               | `TenantRequiredError`            | Pass `tenant_id=`, or set `default_tenant_id` on the store |
-| Registering a different schema under the same name and version         | `FeatureVersionImmutableError`   | Use `schema.with_features(...)` to make a new version      |
-| Using a schema name that starts with a digit or has special characters | `ValueError`                     | Use letters, digits, and underscores                       |
-| Passing the top-level `kailash_ml.FeatureSchema`                       | `TypeError`                      | Import `FeatureSchema` from `kailash_ml.features`          |
-| Not closing the database                                               | The program may not exit cleanly | Call `await db.close_async()` when done                    |
+| Mistake                                                                | What Happens                                                | Fix                                                        |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------- |
+| Writing a null, or leaving out a feature column                        | `FeatureStoreError`                                         | Fill or drop nulls, and include every field in the schema  |
+| Calling without a tenant                                               | `TenantRequiredError`                                       | Pass `tenant_id=`, or set `default_tenant_id` on the store |
+| Using `tenant_id` to keep customers' data apart                        | Every tenant can read every row                             | Use one database per customer                              |
+| Registering a different schema under the same name and version         | `FeatureVersionImmutableError`                              | Give the changed schema a new name                         |
+| Changing the fields with only a new version number                     | Reads miss the new column; writes raise `FeatureStoreError` | Use a new schema name or a new database                    |
+| Using a schema name that starts with a digit or has special characters | `ValueError`                                                | Use letters, digits, and underscores                       |
+| Passing the top-level `kailash_ml.FeatureSchema`                       | `TypeError`                                                 | Import `FeatureSchema` from `kailash_ml.features`          |
+| Not closing the database                                               | The program may not exit cleanly                            | Call `await db.close_async()` when done                    |
 
 ## Exercises
 
 1. **Leakage check**: Read `monthly_charges` as of 15 January and as of 15 February. Which users changed? What would a model learn if you trained a January model on the February values?
 
-2. **Schema evolution**: Try to register a schema with the same name and version but different fields. What error do you get? Then use `with_features()` to make version 2.
+2. **Schema evolution**: Try to register a schema with the same name and version but different fields. What error do you get? Then make version 2 with `with_features()` and read it. Which column is missing, and how do you fix that?
 
 3. **Lazy reads**: Read a window with `group.materialize()` and add two filters before you call `collect()`. How many rows remain?
 
@@ -264,7 +319,8 @@ await db.close_async()
 - `get_features()` returns the latest values, and `get_features(timestamp=T)` returns the values as of `T`.
 - `group.materialize()` reads a time window as a polars `LazyFrame`.
 - `@feature` describes a computed column with a polars expression.
-- `FeatureRegistry` freezes each schema version. To change the fields, make a new version.
+- `FeatureRegistry` freezes each schema version, but every version of a schema shares one table. When the fields change, use a new schema name or a new database.
+- `tenant_id` does not keep customers' data apart. Use one database per customer.
 
 ## Next Chapter
 

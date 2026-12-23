@@ -258,4 +258,4 @@ print("PASS: 00-core/03_custom_nodes")
 
 ## Next Chapter
 
-[Chapter 4: Connections and Wiring](04_connections.md) -- Deep dive into the connection system: default ports, explicit mappings, fan-out patterns, and edge cases.
+[Chapter 4: Connections and Wiring](../../python/00-core/04_connections.py) -- Deep dive into the connection system: default ports, explicit mappings, fan-out patterns, and edge cases.

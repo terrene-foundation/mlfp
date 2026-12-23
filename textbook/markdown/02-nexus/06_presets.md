@@ -130,7 +130,9 @@ stack = [m.cls.__name__ for m in saas_app.fastapi_app.user_middleware]
 assert "JWTMiddleware" in stack
 ```
 
-A request without a valid token now gets a 401 answer. In a real app, read the secret from `.env`.
+An HTTP request without a valid token now gets a 401 answer. In a real app, read the secret from `.env`.
+
+> **Security warning:** `NexusAuthPlugin` protects HTTP only. Nexus also starts a built-in MCP server on `mcp_port` (default 3001), open on every network interface. It answers without a login check, and `enable_auth=True` does not change that. Block that port with a firewall, or do not publish it from your container.
 
 ### Step 5: NexusEngine Builder
 
@@ -174,10 +176,49 @@ engine2 = (
     .build()
 )
 
+# This is only the stored value
 assert engine2.enterprise_config.rate_limit_rpm == 500
 ```
 
-The engine passes the rate limit, the CORS origins and the metrics switch on to Nexus. The other switches, such as `enable_audit`, are stored but do not add middleware.
+The engine passes the CORS origins and the metrics switch on to Nexus. The other switches, such as `enable_audit`, are stored but do not add middleware.
+
+`rate_limit_rpm` is stored too, but the server does not use it. The server tells each caller the real limit in a response header, and it is still 100, the default. `Nexus(preset=..., rate_limit=500)` has the same problem. To change the limit, build without a preset and then call `apply_preset()` with your own `NexusConfig`:
+
+```python
+import asyncio
+
+import httpx
+
+
+def enforced_limit(app: Nexus) -> str:
+    """Send one request inside this process and read the limit header."""
+
+    async def send() -> httpx.Response:
+        transport = httpx.ASGITransport(app=app.fastapi_app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://localhost"
+        ) as client:
+            return await client.get("/health")
+
+    return asyncio.run(send()).headers["X-RateLimit-Limit"]
+
+
+assert enforced_limit(engine2.nexus) == "100"  # Not 500
+
+engine3 = (
+    NexusEngine.builder()
+    .bind("0.0.0.0:9090")
+    .config(enable_durability=False)
+    .build()
+)
+apply_preset(
+    engine3.nexus,
+    "standard",
+    NexusConfig(cors_origins=["https://api.example.com"], rate_limit=500),
+)
+
+assert enforced_limit(engine3.nexus) == "500"
+```
 
 ### Step 7: Register Workflows on NexusEngine
 
@@ -212,7 +253,7 @@ assert "double" in engine.nexus._workflows
 
 2. **NexusConfig Defaults**: Create a `NexusConfig()` with no arguments. Print all default values. Which settings are development-friendly? Which are security-conscious?
 
-3. **Engine Builder**: Build a `NexusEngine` with the `ENTERPRISE` preset, a bind address of `"0.0.0.0:443"`, and an `EnterpriseMiddlewareConfig` with rate limiting at 1000 RPM. Register a workflow and verify it appears in the engine's Nexus instance.
+3. **Engine Builder**: Build a `NexusEngine` with the `ENTERPRISE` preset, a bind address of `"0.0.0.0:443"`, and `rate_limit_rpm=1000`. Use `enforced_limit()` from Step 6 to find the limit the server really uses. Then change your code so that it is 1000.
 
 ## Key Takeaways
 
@@ -222,8 +263,9 @@ assert "double" in engine.nexus._workflows
 - `Nexus(preset="lightweight")` is the simplest one-line middleware setup.
 - `NexusEngine.builder()` provides a fluent builder for production deployments.
 - The `Preset` enum (`NONE`, `SAAS`, `ENTERPRISE`) maintains cross-SDK parity.
-- `EnterpriseMiddlewareConfig` sets the rate limit, CORS origins and metrics for the engine.
-- No preset checks logins. Install `NexusAuthPlugin` for that.
+- `EnterpriseMiddlewareConfig` sets the CORS origins and metrics for the engine.
+- To set the rate limit, call `apply_preset()` with `NexusConfig(rate_limit=...)`.
+- No preset checks logins. Install `NexusAuthPlugin` for HTTP, and block the MCP port.
 
 ## Next Chapter
 

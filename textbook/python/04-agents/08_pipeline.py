@@ -230,19 +230,36 @@ assert parallel_result["combined"] == ["x -> extract", "x -> load", "x -> transf
 # Each pattern serves a different coordination need.
 #
 # consensus, debate and handoff build their own agents. In this version of
-# the SDK they use your agents list only to count how many to create.
+# the SDK they do not use the agents you pass in:
+#   - consensus creates one voter per agent in your list, plus a proposer
+#     and an aggregator
+#   - handoff creates one tier per agent in your list
+#   - debate ignores your list and judge. It always creates 3 agents:
+#     a proponent, an opponent and a judge
 # To configure those patterns, see 10_orchestration_patterns.py.
+
+five_agents = [StepAgent(f"step_{i}") for i in range(5)]
+assert len(Pipeline.consensus(agents=five_agents).get_agents()) == 5 + 2
+assert len(Pipeline.handoff(agents=five_agents).get_agents()) == 5
+assert len(Pipeline.debate(agents=five_agents).get_agents()) == 3
+
+# The table counts all agents in the finished pattern. N is the number of
+# agents, specialists, workers, voters or tiers.
 #
-# | Pattern           | Use Case                          | Agents  |
-# |-------------------|-----------------------------------|---------|
-# | sequential        | Linear processing chain           | N       |
-# | router            | Best-agent selection              | N       |
-# | parallel          | Concurrent independent tasks      | N       |
-# | ensemble          | Multi-perspective synthesis       | N + 1   |
-# | supervisor_worker | Delegated task management         | 1 + N   |
-# | blackboard        | Iterative specialist refinement   | N + 1   |
-# | consensus         | Democratic voting                 | N       |
-# | debate            | Adversarial argument evaluation   | 2+      |
-# | handoff           | Tier-based escalation             | N tiers |
+# | Pattern           | Use Case                          | Agents         |
+# |-------------------|-----------------------------------|----------------|
+# | sequential        | Linear processing chain           | N              |
+# | router            | Best-agent selection              | N              |
+# | parallel          | Concurrent independent tasks      | N              |
+# | ensemble          | Multi-perspective synthesis       | N + 1          |
+# | supervisor_worker | Delegated task management         | N workers + 1  |
+# | blackboard        | Iterative specialist refinement   | N + 1          |
+# | consensus         | Democratic voting                 | N voters + 2   |
+# | debate            | Adversarial argument evaluation   | 3 (fixed)      |
+# | handoff           | Tier-based escalation             | N tiers        |
+#
+# supervisor_worker has only the supervisor as an extra agent here. The
+# create_supervisor_worker_pattern() function in 10_orchestration_patterns.py
+# also adds a coordinator, so there the count is N workers + 2.
 
 print("PASS: 04-agents/08_pipeline")

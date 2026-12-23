@@ -37,48 +37,73 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <h1>Chapter 3: ModelVisualizer</h1>
 
 <h2>Overview</h2>
-<p>ModelVisualizer generates interactive Plotly figures for common ML evaluation charts. It is stateless &mdash; you pass in data and get back a Plotly Figure object that can be displayed inline, saved as HTML, or embedded in dashboards.</p>
+<p>ModelVisualizer generates interactive Plotly figures for common ML evaluation charts. It is stateless &mdash; you pass in data (predictions, labels, metrics) and get back a Plotly Figure object that can be displayed inline in Jupyter, saved as HTML, or embedded in dashboards.</p>
+
+<p>This chapter covers:</p>
+
+<ul>
+<li>Confusion matrix visualization</li>
+<li>ROC curve with AUC display</li>
+<li>Precision-recall curve with Average Precision</li>
+<li>Feature importance (tree-based, coefficient-based, and permutation-based)</li>
+<li>Learning curves (training vs validation score)</li>
+<li>Residual analysis for regression models</li>
+<li>Calibration curves for probability calibration</li>
+<li>Metric comparison across multiple models</li>
+<li>Training history (loss curves)</li>
+</ul>
 
 <h2>Prerequisites</h2>
 <table>
 <tr><th>Requirement</th><th>Details</th></tr>
-<tr><td>Python</td><td>3.10+</td></tr>
+<tr><td>Python</td><td>3.11+</td></tr>
 <tr><td>kailash-ml</td><td><code>pip install kailash-ml</code></td></tr>
 <tr><td>plotly</td><td>Installed with kailash-ml</td></tr>
+<tr><td>sklearn</td><td>For generating demo models</td></tr>
 <tr><td>Level</td><td>Basic</td></tr>
 </table>
 
 <h2>Concepts</h2>
-
 <h3>Why Visualize?</h3>
-<p>Numbers alone can be misleading. A model with 95% accuracy might be terrible on the minority class &mdash; the confusion matrix reveals this. An ROC curve shows how the model trades off true positives against false positives at every threshold. Feature importance tells you which inputs the model actually relies on.</p>
+<p>Numbers alone can be misleading. A model with 95% accuracy might be terrible on the minority class &mdash; the confusion matrix reveals this. An ROC curve shows how the model trades off true positives against false positives at every threshold. Feature importance tells you which inputs the model actually relies on, which matters for interpretability and debugging.</p>
+
+<h3>Plotly Figures</h3>
+<p>Every method returns a <code>plotly.graph_objects.Figure</code>. You can:</p>
+
+<ul>
+<li>Display inline in Jupyter: just return the figure</li>
+<li>Save to HTML: <code>fig.write_html("chart.html")</code></li>
+<li>Save as image: <code>fig.write_image("chart.png")</code> (needs the <code>kaleido</code> package)</li>
+<li>Customize: <code>fig.update_layout(title="Custom Title")</code></li>
+</ul>
 
 <h3>Feature Importance Methods</h3>
 <p>ModelVisualizer supports three sources of feature importance:</p>
+
 <ol>
-<li><strong>Tree-based</strong> &mdash; Uses <code>model.feature_importances_</code> (RandomForest, GradientBoosting)</li>
-<li><strong>Coefficient-based</strong> &mdash; Uses <code>abs(model.coef_)</code> (LogisticRegression, Ridge)</li>
-<li><strong>Permutation-based</strong> &mdash; Fallback when neither attribute exists but <code>X</code> and <code>y</code> are provided: each feature is shuffled in turn to see how much the score drops. The model must be a fitted scikit-learn estimator</li>
+<li><strong>Tree-based</strong> &mdash; Uses <code>model.feature_importances_</code> (RandomForest, GradientBoosting, XGBoost)</li>
+<li><strong>Coefficient-based</strong> &mdash; Uses <code>abs(model.coef_)</code> (LogisticRegression, Ridge, Lasso)</li>
+<li><strong>Permutation-based</strong> &mdash; When neither attribute exists but <code>X</code> and <code>y</code> are provided, permutation importance is computed as a fallback: each feature is shuffled in turn to see how much the score drops. The model must be a fitted scikit-learn estimator</li>
 </ol>
 
 <h2>Key API Reference</h2>
 <table>
-<tr><th>Method</th><th>Returns</th></tr>
-<tr><td><code>viz.confusion_matrix(y_true, y_pred, labels=None)</code></td><td>Heatmap Figure</td></tr>
-<tr><td><code>viz.roc_curve(y_true, y_scores)</code></td><td>Figure with AUC in title</td></tr>
-<tr><td><code>viz.precision_recall_curve(y_true, y_scores)</code></td><td>Figure with AP in title</td></tr>
-<tr><td><code>viz.feature_importance(model, feature_names, top_n=20, *, X=None, y=None)</code></td><td>Horizontal bar Figure</td></tr>
-<tr><td><code>viz.learning_curve(model, X, y, cv=5)</code></td><td>Line chart Figure</td></tr>
-<tr><td><code>viz.residuals(y_true, y_pred)</code></td><td>Scatter + histogram Figure</td></tr>
-<tr><td><code>viz.calibration_curve(y_true, y_proba, n_bins=10)</code></td><td>Calibration Figure</td></tr>
-<tr><td><code>viz.metric_comparison(results)</code></td><td>Grouped bar Figure</td></tr>
-<tr><td><code>viz.training_history(metrics, x_label="Epoch", y_label="Value")</code></td><td>Multi-line Figure</td></tr>
+<tr><th>Method</th><th>Parameters</th><th>Returns</th></tr>
+<tr><td><code>viz.confusion_matrix(y_true, y_pred, labels=None)</code></td><td>True labels, predicted labels, optional class names</td><td>Plotly Figure (heatmap)</td></tr>
+<tr><td><code>viz.roc_curve(y_true, y_scores, pos_label=1)</code></td><td>True labels, probability scores</td><td>Plotly Figure with AUC in title</td></tr>
+<tr><td><code>viz.precision_recall_curve(y_true, y_scores, pos_label=1)</code></td><td>True labels, probability scores</td><td>Plotly Figure with AP in title</td></tr>
+<tr><td><code>viz.feature_importance(model, feature_names, top_n=20, *, X=None, y=None)</code></td><td>Fitted model, feature name list, optional limit and fallback data</td><td>Plotly Figure (horizontal bar)</td></tr>
+<tr><td><code>viz.learning_curve(model, X, y, cv=5, train_sizes=None)</code></td><td>Unfitted model, data, CV folds, training sizes</td><td>Plotly Figure (line chart)</td></tr>
+<tr><td><code>viz.residuals(y_true, y_pred)</code></td><td>True values, predicted values</td><td>Plotly Figure (scatter + histogram)</td></tr>
+<tr><td><code>viz.calibration_curve(y_true, y_proba, n_bins=10)</code></td><td>True labels, predicted probabilities, bin count</td><td>Plotly Figure</td></tr>
+<tr><td><code>viz.metric_comparison(results)</code></td><td>Dict of model_name -&gt; metric_dict</td><td>Plotly Figure (grouped bars)</td></tr>
+<tr><td><code>viz.training_history(metrics, x_label="Epoch", y_label="Value")</code></td><td>Dict of series_name -&gt; values list</td><td>Plotly Figure (multi-line)</td></tr>
 </table>
 
 <h2>Code Walkthrough</h2>
-
 <h3>Step 1: Create a ModelVisualizer</h3>
 <pre><code class="language-python">from kailash_ml import ModelVisualizer
+
 viz = ModelVisualizer()</code></pre>
 
 <p>Creating a <code>ModelVisualizer</code> prints an <code>ExperimentalWarning</code>. This is expected: the API may still change in a later release.</p>
@@ -103,15 +128,23 @@ y_proba = clf.predict_proba(X_test)[:, 1]</code></pre>
 
 <h3>Step 3: Confusion Matrix</h3>
 <pre><code class="language-python">fig_cm = viz.confusion_matrix(y_test, y_pred)
+assert fig_cm.layout.title.text == "Confusion Matrix"
+
 # With custom labels
 fig_cm_labeled = viz.confusion_matrix(y_test, y_pred, labels=["No", "Yes"])</code></pre>
 
 <h3>Step 4: ROC Curve</h3>
 <pre><code class="language-python">fig_roc = viz.roc_curve(y_test, y_proba)
-# Title includes the AUC value</code></pre>
+assert "AUC" in fig_roc.layout.title.text</code></pre>
 
-<h3>Step 5: Feature Importance</h3>
+<h3>Step 5: Precision-Recall Curve</h3>
+<pre><code class="language-python">fig_pr = viz.precision_recall_curve(y_test, y_proba)
+assert "AP" in fig_pr.layout.title.text</code></pre>
+
+<h3>Step 6: Feature Importance</h3>
 <pre><code class="language-python">fig_fi = viz.feature_importance(clf, feature_names)
+
+# Limit to top 3
 fig_fi_top3 = viz.feature_importance(clf, feature_names, top_n=3)
 
 # Works with coefficient-based models too
@@ -126,31 +159,58 @@ knn = KNeighborsClassifier(n_neighbors=5)
 knn.fit(X_train, y_train)
 fig_perm = viz.feature_importance(knn, feature_names, X=X_test, y=y_test)</code></pre>
 
-<h3>Step 6: Calibration Curve</h3>
+<h3>Step 7: Learning Curve</h3>
+<pre><code class="language-python">fig_lc = viz.learning_curve(
+    RandomForestClassifier(n_estimators=10, random_state=42),
+    X_train, y_train,
+    cv=3,
+    train_sizes=[0.3, 0.6, 1.0],
+)</code></pre>
+
+<h3>Step 8: Residual Analysis (Regression)</h3>
+<pre><code class="language-python">from sklearn.datasets import make_regression
+from sklearn.ensemble import RandomForestRegressor
+
+X_reg, y_reg = make_regression(
+    n_samples=100, n_features=3, noise=10.0, random_state=42
+)
+reg = RandomForestRegressor(n_estimators=20, random_state=42)
+reg.fit(X_reg[:80], y_reg[:80])
+y_reg_pred = reg.predict(X_reg[80:])
+
+fig_res = viz.residuals(y_reg[80:], y_reg_pred)</code></pre>
+
+<h3>Step 9: Calibration Curve</h3>
 <pre><code class="language-python">fig_cal = viz.calibration_curve(y_test, y_proba, n_bins=5)
 assert fig_cal.layout.title.text == "Calibration Curve"</code></pre>
 
-<h3>Step 7: Metric Comparison</h3>
+<h3>Step 10: Metric Comparison</h3>
 <pre><code class="language-python">comparison_results = {
     "RandomForest": {"accuracy": 0.95, "f1": 0.93, "precision": 0.94},
     "LogisticRegression": {"accuracy": 0.88, "f1": 0.85, "precision": 0.87},
     "GradientBoosting": {"accuracy": 0.97, "f1": 0.96, "precision": 0.95},
 }
-fig_mc = viz.metric_comparison(comparison_results)</code></pre>
 
-<h3>Step 8: Training History</h3>
+fig_mc = viz.metric_comparison(comparison_results)
+assert fig_mc.layout.barmode == "group"</code></pre>
+
+<h3>Step 11: Training History</h3>
 <pre><code class="language-python">history = {
     "train_loss": [0.9, 0.7, 0.5, 0.35, 0.25, 0.18, 0.12, 0.08],
     "val_loss": [1.0, 0.8, 0.65, 0.55, 0.5, 0.48, 0.47, 0.46],
 }
-fig_th = viz.training_history(history)</code></pre>
+
+fig_th = viz.training_history(history)
+assert fig_th.layout.xaxis.title.text == "Epoch"</code></pre>
 
 <h2>Common Mistakes</h2>
 <table>
 <tr><th>Mistake</th><th>What Happens</th><th>Fix</th></tr>
-<tr><td>Mismatched feature_names length</td><td><code>ValueError</code></td><td>Match <code>model.n_features_in_</code></td></tr>
+<tr><td>Mismatched feature_names length</td><td><code>ValueError</code></td><td>Ensure <code>len(feature_names) == model.n_features_in_</code></td></tr>
 <tr><td>Empty <code>metric_comparison({})</code></td><td><code>ValueError</code></td><td>Provide at least one model</td></tr>
-<tr><td>Model without importance attributes or X/y</td><td><code>ValueError</code></td><td>Pass X and y for permutation fallback</td></tr>
+<tr><td>Empty <code>training_history({})</code></td><td><code>ValueError</code></td><td>Provide at least one metric series</td></tr>
+<tr><td>Model without importance attributes or X/y</td><td><code>ValueError</code></td><td>Pass <code>X</code> and <code>y</code> for permutation importance fallback</td></tr>
+<tr><td>Forgetting to train the model first</td><td><code>NotFittedError</code> from scikit-learn on <code>.predict()</code></td><td>Call <code>model.fit()</code> before visualization</td></tr>
 </table>
 
 <h2>Exercises</h2>
@@ -158,17 +218,18 @@ fig_th = viz.training_history(history)</code></pre>
 <p><strong>Exercise 1:</strong> Train a classifier on imbalanced data (90/10 split). Generate the confusion matrix. What does it reveal that accuracy alone does not?</p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 2:</strong> Generate both ROC and PR curves for the same model. Which is more informative when the positive class is rare?</p>
+<p><strong>Exercise 2:</strong> Generate both curves for the same model. Which curve is more informative when the positive class is rare (&lt; 5% of samples)?</p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 3:</strong> Generate a learning curve. If training score is much higher than validation score, what does this indicate?</p>
+<p><strong>Exercise 3:</strong> Generate a learning curve. If the training score is much higher than the validation score, what does this indicate? What would you try next?</p>
 </div>
-
 <h2>Key Takeaways</h2>
 <ul>
 <li>ModelVisualizer is stateless &mdash; pass in data, get back a Plotly Figure.</li>
-<li>Nine charts cover confusion matrices, ROC and PR curves, feature importance, learning curves, residuals, calibration, metric comparison, and training history.</li>
-<li>Feature importance supports tree-based, coefficient-based, and permutation-based sources.</li>
+<li>Nine charts cover the most common ML evaluation needs.</li>
+<li>Feature importance supports three backends: tree-based, coefficient-based, and permutation-based.</li>
+<li><code>metric_comparison()</code> provides a side-by-side view of multiple models for quick selection.</li>
+<li><code>training_history()</code> visualizes training curves to diagnose overfitting.</li>
 <li>All methods validate inputs and raise clear errors for edge cases.</li>
 </ul>
 

@@ -54,8 +54,9 @@ sync.create("Account", {"id": "bob", "owner": "Bob", "balance": 500.0})
 def balance(account_id: str) -> float:
     """Read a balance from the database.
 
-    Express keeps a short-lived cache and cannot see changes made inside a
-    transaction. cache_ttl=0 skips the cache and reads the real value.
+    Express remembers what it read for one hour by default. A transaction
+    does not clear that cache, so a normal read could return an old balance.
+    cache_ttl=0 skips the cache and reads the real value.
     """
     return sync.read("Account", account_id, cache_ttl=0)["balance"]
 
@@ -144,8 +145,10 @@ print("SERIALIZABLE transaction committed")
 
 # ── 5. SAVEPOINT — undo part of a transaction ───────────────────────
 # A savepoint marks a place you can return to. Changes made before the
-# savepoint are kept. Do not open a second begin() block inside the first:
-# it uses a new connection, and SQLite would make it wait for the first.
+# savepoint are kept. Do not open a second begin() block inside the first.
+# It uses a new connection, and SQLite allows one writer at a time. If both
+# blocks write, the inner one fails after about 5 seconds with
+# "OperationalError: database is locked".
 
 with manager.begin() as tx:
     tx.execute_raw(CREDIT, [50.0, "alice"])

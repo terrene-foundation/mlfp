@@ -44,12 +44,12 @@ The engine repeats these steps until the search is finished or a limit is reache
 
 ### Search Strategies
 
-| `search_strategy` | Behavior                                                                                                                            |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `random`          | Random values from the space (the default)                                                                                          |
-| `grid`            | Every combination. Number ranges are cut to at most 5 values each                                                                   |
-| `bayesian`        | Uses past scores to choose the next values                                                                                          |
-| `halving`         | Starts many candidates small and continues only the best. Your trial function must use `trial.fidelity` to decide how much to train |
+| `search_strategy` | Behavior                                                          |
+| ----------------- | ----------------------------------------------------------------- |
+| `random`          | Random values from the space (the default)                        |
+| `grid`            | Every combination. Number ranges are cut to at most 5 values each |
+
+Two other names exist, but do not use them in this version. `halving` stops with a `TypeError` when the run starts. `bayesian` picks random values unless scikit-optimize is installed, and this course does not install it. Even with that library, `bayesian` always searches for a high score, so it is wrong for `direction="minimize"`. For a Bayesian search, use `HyperparameterSearch` from Chapter 8.
 
 ### Cost Limits
 

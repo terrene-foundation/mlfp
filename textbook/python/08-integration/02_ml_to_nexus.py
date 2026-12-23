@@ -75,8 +75,8 @@ schema = FeatureSchema(
 
 async def main(work_dir: Path) -> None:
     conn = ConnectionManager(f"sqlite:///{work_dir / 'registry.db'}")
-    await conn.initialize()
     app = Nexus(enable_durability=False)
+    await conn.initialize()
 
     try:
         # ── 2. Train and register ───────────────────────────────────

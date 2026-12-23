@@ -303,7 +303,7 @@ print("\n[x] Checkpoint 1 passed — 6 envelopes, each with all 5 dimensions\n")
 # subset. PACT's `RoleEnvelope.validate_tightening()` checks EVERY
 # dimension in one call — no hand-rolled integer comparisons.
 #
-# Data paths are compared as exact text, so each head below lists the
+# Data paths must match exactly, so each head below lists the
 # same folders as its agents. A child with "/data/raw" would fail under
 # a head that lists only "/data". An empty child list passes this check,
 # even though it means "no limit" — so always fill in the paths you need.

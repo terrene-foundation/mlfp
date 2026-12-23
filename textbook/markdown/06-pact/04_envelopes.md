@@ -301,18 +301,19 @@ for access in ("read", "write"):
 
 ### Step 9: Know What an Empty Field Means
 
-`allowed_actions` is the safe one: an empty list means nothing is allowed. In the other dimensions, an empty or missing field means **no limit**:
+`allowed_actions` is the safe one: an empty list means nothing is allowed. For most other fields, empty or left out means **no limit**. The last row is an exception:
 
-| Field                                         | Empty or left out means  |
-| --------------------------------------------- | ------------------------ |
-| `allowed_actions`                             | Nothing is allowed       |
-| `read_paths`, `write_paths`                   | Every path is allowed    |
-| `blocked_data_types`                          | No data type is blocked  |
-| `allowed_channels`                            | Every channel is allowed |
-| `financial`                                   | Any cost is allowed      |
-| `active_hours_start` or `active_hours_end`    | Any time is allowed      |
-| `max_actions_per_day`, `max_actions_per_hour` | Any number of actions    |
-| No envelope at all                            | Every action is allowed  |
+| Field                                         | Empty or left out means                        |
+| --------------------------------------------- | ---------------------------------------------- |
+| `allowed_actions`                             | Nothing is allowed                             |
+| `read_paths`, `write_paths`                   | Every path is allowed                          |
+| `blocked_data_types`                          | No data type is blocked                        |
+| `allowed_channels`                            | Every channel is allowed                       |
+| `financial`                                   | Any cost is allowed                            |
+| `active_hours_start` or `active_hours_end`    | Any time is allowed                            |
+| `max_actions_per_day`, `max_actions_per_hour` | Any number of actions                          |
+| No envelope at all                            | Every action is allowed                        |
+| `external_requires_approval`                  | External messages wait for a person's approval |
 
 ```python
 from kailash.trust.pact.config import (
@@ -339,6 +340,12 @@ only_chat = CommunicationConstraintConfig(allowed_channels=["chat"])
 no_channels = CommunicationConstraintConfig(allowed_channels=[])
 assert ask(mail, communication=only_chat) == "blocked"
 assert ask(mail, communication=no_channels) == "auto_approved"
+
+# One limit stays on: external messages need a person's approval by
+# default. "held" means the action waits for that approval.
+external_mail = {"channel": "email", "is_external": True}
+assert ask(external_mail, communication=no_channels) == "held"
+assert ask(external_mail) == "held"  # Even with no communication part
 
 # Money: without a financial part, any cost is allowed
 cost = {"cost": 1_000_000.0}

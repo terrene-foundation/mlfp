@@ -444,7 +444,8 @@ for access in ("read", "write"):
 
 # ── 14. What an empty field means in the other dimensions ───────────
 # allowed_actions is the safe one: an empty list means nothing is allowed.
-# In the other dimensions, an empty or missing field means no limit.
+# For the paths, channels, money and hours below, an empty or missing field
+# means no limit.
 
 
 def ask(context: dict, **dimensions) -> str:
@@ -467,6 +468,12 @@ only_chat = CommunicationConstraintConfig(allowed_channels=["chat"])
 no_channels = CommunicationConstraintConfig(allowed_channels=[])
 assert ask(mail, communication=only_chat) == "blocked"
 assert ask(mail, communication=no_channels) == "auto_approved"
+
+# One limit stays on: external messages need a person's approval by
+# default. "held" means the action waits for that approval.
+external_mail = {"channel": "email", "is_external": True}
+assert ask(external_mail, communication=no_channels) == "held"
+assert ask(external_mail) == "held"  # Even with no communication part
 
 # Money: without a financial part, any cost is allowed
 cost = {"cost": 1_000_000.0}

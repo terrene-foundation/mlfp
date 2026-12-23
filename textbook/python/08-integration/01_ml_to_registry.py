@@ -135,6 +135,13 @@ async def main(work_dir: Path) -> None:
         # Registering and promoting are two separate steps.  The gap between
         # them is where a person or a check reviews the model.
 
+        # Use a real check before you promote, not assert: Python can be told
+        # to skip asserts.
+        if version is None or result.metrics["accuracy"] < 0.75:
+            raise RuntimeError(
+                "This model did not pass the quality gate: do not promote it"
+            )
+
         promoted = await registry.promote_model(
             name="credit_scorer",
             version=version.version,

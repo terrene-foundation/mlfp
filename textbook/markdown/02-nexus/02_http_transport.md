@@ -151,6 +151,7 @@ Nexus creates an `HTTPTransport` internally. The `fastapi_app` property provides
 ### Step 7: Add Middleware via Nexus
 
 ```python
+# Cache only answers that are the same for everyone (see Chapter 5)
 from nexus.middleware.cache import CacheConfig, ResponseCacheMiddleware
 
 app.add_middleware(

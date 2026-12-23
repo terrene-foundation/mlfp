@@ -99,15 +99,48 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 </table>
 
 <h2>Code Walkthrough</h2>
-<p>The full script is <code>textbook/python/05-ml/09_automl_engine.py</code>. It also creates <code>df</code>, <code>schema</code>, <code>pipeline</code>, and <code>conn</code>, as in Chapter 8. Lines with <code>await</code> must run inside an <code>async def</code> function.</p>
+<p>The full script is <code>textbook/python/05-ml/09_automl_engine.py</code>. In a <code>.py</code> file, lines with <code>await</code> must run inside an <code>async def</code> function; in a notebook, you can run them as they are.</p>
 
 <h3>Step 1: Import and Configure</h3>
-<pre><code class="language-python">from kailash_ml import AutoMLEngine
+<pre><code class="language-python">import tempfile
+
+import polars as pl
+
+from kailash.db.connection import ConnectionManager
+from kailash_ml import (
+    AutoMLEngine, FeatureField, FeatureSchema, ModelRegistry, TrainingPipeline,
+)
 from kailash_ml.automl import (
     AutoMLConfig, BudgetExceeded, CostTracker,
     ParamSpec, Trial, TrialOutcome, usd_to_microdollars,
 )
+from kailash_ml.engines.model_registry import LocalFileArtifactStore
 from kailash_ml.engines.training_pipeline import EvalSpec, ModelSpec
+
+conn = ConnectionManager("sqlite:///:memory:")
+await conn.initialize()
+
+registry = ModelRegistry(conn, LocalFileArtifactStore(tempfile.mkdtemp()))
+pipeline = TrainingPipeline(feature_store=None, registry=registry)
+await registry.list_models()  # The first call creates the database tables
+
+df = pl.DataFrame({
+    "entity_id": [f"e{i}" for i in range(200)],
+    "feat_a": [float(i % 10) for i in range(200)],
+    "feat_b": [float(i * 0.5) for i in range(200)],
+    "feat_c": [float((i * 3) % 11) for i in range(200)],
+    "target": [i % 2 for i in range(200)],
+})
+
+schema = FeatureSchema(
+    name="automl_demo",
+    features=[
+        FeatureField(name="feat_a", dtype="float64"),
+        FeatureField(name="feat_b", dtype="float64"),
+        FeatureField(name="feat_c", dtype="float64"),
+    ],
+    entity_id_column="entity_id",
+)
 
 config = AutoMLConfig(
     task_type="classification",
@@ -189,9 +222,20 @@ for record in ranked:
 reg_space = [ParamSpec(name="alpha", kind="log_float", low=0.01, high=100.0)]</code></pre>
 
 <h3>Step 6: Limit the Cost</h3>
-<p>Each trial below costs 4 cents. Trials up to 5 cents are approved, and the whole run may spend 10 cents. Two trials fit; a third does not. <code>cheap_space</code> and <code>quick_trial</code> are small examples from the full script.</p>
+<p>Each trial below costs 4 cents. Trials up to 5 cents are approved, and the whole run may spend 10 cents. Two trials fit; a third does not. <code>quick_trial</code> trains nothing, so that you can see the limits at work quickly.</p>
 
-<pre><code class="language-python">def four_cents(trial: Trial) -&gt; int:
+<pre><code class="language-python">cheap_space = [ParamSpec(name="max_depth", kind="int", low=1, high=4)]
+
+async def quick_trial(trial: Trial) -&gt; TrialOutcome:
+    return TrialOutcome(
+        trial_number=trial.trial_number,
+        params=trial.params,
+        metric=float(trial.params["max_depth"]),
+        metric_name="accuracy",
+        direction="maximize",
+    )
+
+def four_cents(trial: Trial) -&gt; int:
     return usd_to_microdollars(0.04)
 
 capped = await AutoMLEngine(
@@ -211,7 +255,9 @@ capped = await AutoMLEngine(
 )
 
 assert capped.early_stopped_reason == "cost_budget_exhausted"
-assert capped.completed_trials == 2</code></pre>
+assert capped.completed_trials == 2
+
+await conn.close()</code></pre>
 
 <h3>Step 7: Use a CostTracker on Its Own</h3>
 <pre><code class="language-python">tracker = CostTracker.from_usd(ceiling_usd=0.10, tenant_id="textbook")
@@ -221,7 +267,9 @@ assert tracker.remaining_microdollars == 40_000
 try:
     await tracker.record(microdollars=50_000, kind="trial")
 except BudgetExceeded as exc:
-    print(exc)  # Nothing was added to the total</code></pre>
+    print(exc)  # Nothing was added to the total
+else:
+    raise AssertionError("Should go over the budget")</code></pre>
 
 <h2>Common Mistakes</h2>
 <table>

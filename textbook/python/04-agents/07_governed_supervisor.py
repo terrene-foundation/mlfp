@@ -8,7 +8,7 @@
 # LEVEL: Advanced
 # PARITY: Equivalent — Rust has orchestration runtime with budget envelopes
 # VALIDATES: GovernedSupervisor, SupervisorResult, PACT governance,
-#            budget tracking, audit trail, clearance enforcement
+#            budget tracking, audit trail, clearance levels
 #
 # Run: uv run python textbook/python/04-agents/07_governed_supervisor.py
 # ════════════════════════════════════════════════════════════════════════
@@ -40,6 +40,7 @@ model = os.environ.get("DEFAULT_LLM_MODEL", "offline-demo")
 # Layer 3 (advanced):  direct access to governance subsystems
 #
 # Defaults follow PACT default-deny: empty tools, $1 budget, PUBLIC.
+# Your own code must respect these settings (see sections 11 and 12).
 
 # ── 2. Layer 1: minimal instantiation ─────────────────────────────────
 # Just model and budget. Everything else gets sensible defaults.
@@ -240,7 +241,54 @@ assert dry_result.success is True
 #     execute_node=my_executor,
 # )
 
-# ── 12. Tool use recording ────────────────────────────────────────────
+# ── 12. Sensitive data and time limits ────────────────────────────────
+# data_clearance and timeout_seconds are settings that the supervisor stores.
+# In this version it does not filter your context, and it does not stop a slow
+# callback. (timeout_seconds sets how long a held decision may stay open. It is
+# cut to 300 seconds.)
+
+
+async def slow_executor(spec, inputs):
+    await asyncio.sleep(0.2)
+    return {"result": sorted(inputs)}
+
+
+async def _unprotected_run():
+    s = GovernedSupervisor(model=model, data_clearance="public", timeout_seconds=0.01)
+    context = {"team": "Sales", "salary": 9000}
+    return await s.run("Describe the team", context, slow_executor)
+
+
+unprotected = asyncio.run(_unprotected_run())
+assert unprotected.success is True, "Not stopped after 0.01 seconds"
+assert list(unprotected.results.values()) == [
+    ["salary", "team"]
+], "Salary was passed on"
+
+# So protect the data and the time yourself: pass on only the fields that are
+# public, and put asyncio.timeout() around the run.
+
+PUBLIC_FIELDS = {"team"}
+
+
+async def _protected_run(seconds: float):
+    s = GovernedSupervisor(model=model, data_clearance="public")
+    context = {"team": "Sales", "salary": 9000}
+    public = {key: value for key, value in context.items() if key in PUBLIC_FIELDS}
+    async with asyncio.timeout(seconds):
+        return await s.run("Describe the team", public, slow_executor)
+
+
+protected = asyncio.run(_protected_run(seconds=30))
+assert list(protected.results.values()) == [["team"]], "Only public data"
+
+try:
+    asyncio.run(_protected_run(seconds=0.05))
+    assert False, "Should have raised TimeoutError"
+except TimeoutError:
+    print("The slow run was stopped")
+
+# ── 13. Tool use recording ────────────────────────────────────────────
 # CLI/entrypoint code can record tool invocations in the audit trail.
 
 supervisor.record_tool_use("read_file", {"path": "/src/main.py"})
@@ -251,7 +299,7 @@ supervisor.record_tool_use(
 audit_entries = supervisor.audit.to_list()
 assert len(audit_entries) > 0, "Tool use recorded in audit trail"
 
-# ── 13. Cost recording ────────────────────────────────────────────────
+# ── 14. Cost recording ────────────────────────────────────────────────
 # External code can record costs against the session budget.
 
 supervisor.record_cost(1.50, source="llm_tokens")

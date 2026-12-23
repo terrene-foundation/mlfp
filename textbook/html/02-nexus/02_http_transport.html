@@ -114,7 +114,8 @@ assert app._http_transport.port == 8080
 assert app.fastapi_app is not None</code></pre>
 
   <h3>Step 5: Add Middleware via Nexus</h3>
-  <pre><code class="language-python">from nexus.middleware.cache import CacheConfig, ResponseCacheMiddleware
+  <pre><code class="language-python"># Cache only answers that are the same for everyone (see Chapter 5)
+from nexus.middleware.cache import CacheConfig, ResponseCacheMiddleware
 
 app.add_middleware(
     ResponseCacheMiddleware,

@@ -93,15 +93,20 @@ async def main(work_dir: Path) -> None:
             experiment_name="credit_scorer",
         )
         version = trained.model_version
-        assert version is not None
+        if version is None:
+            raise RuntimeError(
+                "The model missed the threshold, so it was not registered"
+            )
 
         # ── 3. Check the ONNX copy ──────────────────────────────────
         # The registry saved two files: model.pkl (the Python object) and
         # model.onnx (the copy that InferenceServer loads).  A conversion
         # can finish without an error and still give wrong answers, so
-        # compare the two before you promote.
+        # compare the two before you promote.  Use real checks here, not
+        # assert: Python can be told to skip asserts.
 
-        assert version.onnx_status == "success"
+        if version.onnx_status != "success":
+            raise RuntimeError("There is no ONNX copy to serve")
         onnx_path = work_dir / "model.onnx"
         onnx_path.write_bytes(
             await registry.load_artifact("credit_scorer", version.version, "model.onnx")
@@ -113,8 +118,8 @@ async def main(work_dir: Path) -> None:
         check = OnnxBridge().validate(
             model, onnx_path, df.select("income", "debt_ratio").to_numpy()
         )
-        assert check.valid is True
-        assert check.n_samples == 200
+        if not check.valid or check.n_samples != df.height:
+            raise RuntimeError("The ONNX copy failed the check: do not promote it")
 
         await registry.promote_model(
             "credit_scorer",

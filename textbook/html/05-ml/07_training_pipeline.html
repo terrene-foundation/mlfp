@@ -128,7 +128,9 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <strong>Where await works:</strong> In a notebook, you can run these lines as they are. In a <code>.py</code> file, <code>await</code> outside a function is a syntax error. Put the lines inside <code>async def main():</code> and call <code>asyncio.run(main())</code>, as the full script <code>textbook/python/05-ml/07_training_pipeline.py</code> does.
 </div>
 
-<pre><code class="language-python">from kailash.db.connection import ConnectionManager
+<pre><code class="language-python">import tempfile
+
+from kailash.db.connection import ConnectionManager
 from kailash_ml import FeatureField, FeatureSchema, ModelRegistry, TrainingPipeline
 from kailash_ml.engines.model_registry import LocalFileArtifactStore
 from kailash_ml.engines.training_pipeline import EvalSpec, ModelSpec
@@ -136,8 +138,13 @@ from kailash_ml.engines.training_pipeline import EvalSpec, ModelSpec
 conn = ConnectionManager("sqlite:///:memory:")
 await conn.initialize()
 
-registry = ModelRegistry(conn, LocalFileArtifactStore("model_artifacts"))
+# A new, empty folder for the model files
+registry = ModelRegistry(conn, LocalFileArtifactStore(tempfile.mkdtemp()))
 pipeline = TrainingPipeline(feature_store=None, registry=registry)</code></pre>
+
+<div class="warning">
+<strong>Keep the database and the model folder together:</strong> This database is only in memory, so its version numbers start at 1 again each time you run the code. With a fixed folder, the new version 1 would overwrite the old model file. To keep your models, use a database file and a fixed folder, and never start a new database with an old folder.
+</div>
 
 <p>The pipeline trains on the DataFrame that you pass to <code>train()</code>, so it needs no feature store here. To train on stored features, read them with FeatureStore first (Chapter 5).</p>
 

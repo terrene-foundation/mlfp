@@ -95,7 +95,7 @@ X_search, y_search = X[search_idx], y[search_idx]
 # ── TRAIN — forward, backward, and RFE for comparison ────────────────────
 print(f"\n  Forward selection to {N_SELECT} features (3-fold CV, search subsample)...")
 # TODO: forward SFS around LogisticRegression(max_iter=1000) to N_SELECT
-# Hint: SequentialFeatureSelector(estimator, n_features_to_select=..., direction="forward", cv=cv, n_jobs=8)
+# Hint: SequentialFeatureSelector(estimator, n_features_to_select=..., direction="forward", cv=cv, n_jobs=-1)
 sfs_fwd = ____
 # SFS has no pipeline wrapper for scaling per fold; scale once on the
 # SEARCH subsample only (never the full frame) to keep the demo honest.
@@ -139,7 +139,7 @@ def cv_auc(cols: list[str]) -> float:
         StandardScaler(), LogisticRegression(max_iter=1000, random_state=42)
     )
     # TODO: 5-fold CV AUC of est on (X_eval[:, idx], y_eval), return the mean
-    # Hint: cross_val_score(est, X_eval[:, idx], y_eval, cv=StratifiedKFold(5, shuffle=True, random_state=0), scoring="roc_auc", n_jobs=8)
+    # Hint: cross_val_score(est, X_eval[:, idx], y_eval, cv=StratifiedKFold(5, shuffle=True, random_state=0), scoring="roc_auc", n_jobs=-1)
     scores = ____
     return float(____)
 

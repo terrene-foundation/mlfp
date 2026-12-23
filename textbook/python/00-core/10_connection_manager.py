@@ -134,40 +134,57 @@ async def test_transactions():
     conn = ConnectionManager("sqlite:///:memory:")
     await conn.initialize()
 
-    await conn.execute("CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance REAL)")
-    await conn.execute("INSERT INTO accounts (id, balance) VALUES (?, ?)", 1, 100.0)
-    await conn.execute("INSERT INTO accounts (id, balance) VALUES (?, ?)", 2, 50.0)
+    # Store money in whole cents, as an integer. A float cannot store most
+    # amounts of money exactly.
+    # Here every account is in Singapore dollars. If yours are not, check that
+    # both accounts use the same currency before you move money.
+    await conn.execute(
+        "CREATE TABLE accounts (id INTEGER PRIMARY KEY, sgd_cents INTEGER)"
+    )
+    await conn.execute("INSERT INTO accounts (id, sgd_cents) VALUES (?, ?)", 1, 10_000)
+    await conn.execute("INSERT INTO accounts (id, sgd_cents) VALUES (?, ?)", 2, 5_000)
 
-    # Successful transaction: transfer 25 from account 1 to account 2
+    # Successful transaction: transfer 25 dollars from account 1 to account 2.
+    # The first UPDATE matches only if account 1 has enough money. The second
+    # matches only if the new balance fits: SQLite can turn a whole number above
+    # 9223372036854775807 into a float, which loses cents.
     async with conn.transaction() as tx:
         debit = await tx.execute(
-            "UPDATE accounts SET balance = balance - ? WHERE id = ?", 25.0, 1
+            "UPDATE accounts SET sgd_cents = sgd_cents - ? "
+            "WHERE id = ? AND sgd_cents >= ?",
+            2_500,
+            1,
+            2_500,
         )
         credit = await tx.execute(
-            "UPDATE accounts SET balance = balance + ? WHERE id = ?", 25.0, 2
+            "UPDATE accounts SET sgd_cents = sgd_cents + ? "
+            "WHERE id = ? AND sgd_cents <= 9223372036854775807 - ?",
+            2_500,
+            2,
+            2_500,
         )
         # An UPDATE that matches no row is not an error. Check that each one
         # changed exactly one row, or money could vanish when an id is wrong.
         if debit.rowcount != 1 or credit.rowcount != 1:
-            raise ValueError("Transfer failed: account not found")
+            raise ValueError("Transfer failed: wrong account or too little money")
 
     rows = await conn.fetch("SELECT * FROM accounts ORDER BY id")
-    assert rows[0]["balance"] == 75.0, "Account 1 debited"
-    assert rows[1]["balance"] == 75.0, "Account 2 credited"
+    assert rows[0]["sgd_cents"] == 7_500, "Account 1 debited"
+    assert rows[1]["sgd_cents"] == 7_500, "Account 2 credited"
     print(f"After transfer: {rows}")
 
     # Failed transaction: rollback on error
     try:
         async with conn.transaction() as tx:
             await tx.execute(
-                "UPDATE accounts SET balance = balance - ? WHERE id = ?", 999.0, 1
+                "UPDATE accounts SET sgd_cents = sgd_cents - ? WHERE id = ?", 99_900, 1
             )
             raise ValueError("Simulated business logic error")
     except ValueError:
         pass  # Expected — transaction rolled back
 
     rows_after = await conn.fetch("SELECT * FROM accounts ORDER BY id")
-    assert rows_after[0]["balance"] == 75.0, "Rollback preserved original balance"
+    assert rows_after[0]["sgd_cents"] == 7_500, "Rollback preserved original balance"
     print(f"After rollback: {rows_after}")
 
     await conn.close()

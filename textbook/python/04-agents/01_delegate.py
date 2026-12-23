@@ -314,6 +314,9 @@ assert adapter.messages[-1]["content"] == failed_end.result
 # This run called the model 3 times: two tool requests and one answer.
 # Each model call uses tokens (120 here). Running a tool does not.
 # The cost is added when the whole run has finished.
+#
+# Use a new Delegate for each task. When you reuse one, every run adds the
+# tokens of all earlier runs again, so the estimate becomes too high.
 
 assert events[-1].usage["total_tokens"] == 3 * 120
 assert delegate_with_tools.budget_usd == 5.0

@@ -4,11 +4,12 @@
 
 Kaizen works with several LLM providers: Anthropic, Google, OpenAI, and Ollama for models on your own computer. You choose a model by name and keep the key in your environment. This chapter covers how Kaizen finds the provider from the model name, how to choose one yourself, how API keys are read, and how cost is estimated.
 
-You can run every example without an API key. Creating an adapter does not contact the provider.
+All examples except the last step run without a real API key. Creating an adapter does not contact the provider.
 
 ## Prerequisites
 
 - Completed Chapters 1-3
+- Kaizen Agents installed (`pip install kaizen-agents`)
 - Understanding of environment variables
 
 ## Concepts

@@ -16,7 +16,8 @@
 #   - Apply adapter loading to a Singapore HR compliance scenario
 #
 # PREREQUISITES: MLFP06 Ex 2.6 (SFT adapter), Ex 3.3 (DPO adapter) — this
-#   file loads what those runs saved; it stops with instructions if none
+#   file loads what those runs saved. If there is nothing to load, it
+#   trains the 2.6 adapter first (minutes on a GPU, hours without one)
 # ESTIMATED TIME: ~25 min
 #
 # TASKS:
@@ -39,13 +40,13 @@ from kailash_align.exceptions import AdapterNotFoundError
 from kailash_align.vllm_backend import HFGenerationBackend
 
 from shared.mlfp06.ex_8 import (
-    ADAPTER_SEARCH_ROOTS,
     OUTPUT_DIR,
     count_safetensors_params,
     discover_trained_adapters,
     load_mmlu_eval,
     run_async,
 )
+from shared.mlfp06.ex_8_adapter import train_sft_adapter
 
 # ════════════════════════════════════════════════════════════════════════
 # THEORY — Why an AdapterRegistry?
@@ -89,12 +90,7 @@ print("✓ Checkpoint 1 passed — evaluation data loaded\n")
 # TODO: Find the adapters Ex 2.6 / 3.3 saved on disk (shared helper).
 on_disk = ____
 if not on_disk:
-    raise FileNotFoundError(
-        "No trained adapters found under "
-        f"{[str(r) for r in ADAPTER_SEARCH_ROOTS]}. Run "
-        "modules/mlfp06/solutions/ex_2/06_sft_alignment_pipeline.py and "
-        "ex_3/03_dpo_training.py first (from the repo root)."
-    )
+    on_disk = train_sft_adapter()  # nothing saved yet: train the Ex 2.6 adapter
 
 # Preferred order: the DPO-aligned adapter, then the SFT adapter.
 PREFERENCE = ("ultrafeedback_dpo_v1", "imdb_sentiment_sft_v1")

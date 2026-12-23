@@ -9,10 +9,14 @@ and an OUTPUT_DIR convention for every technique file to write visual proof
 to the same place.
 
 Technique-specific code (SMOTE call, focal loss gradient, Platt/Isotonic
-model wiring) does NOT belong here — it lives in the per-technique files.
+model wiring) does NOT belong here — it lives in the per-technique files,
+and in ex_5_recipes_N.py (the recipes of Exercise 5.N) for later files that
+need a result nobody saved yet.
 """
 from __future__ import annotations
 
+import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -146,7 +150,9 @@ def load_credit_splits(
         target_column="default",
     )
     pos_rate = float(y_train.mean())
-    return X_train, y_train, X_test, y_test, pos_rate
+    global _split_in_use  # saved probabilities belong to this split
+    _split_in_use = (X_train, y_train, X_test, y_test, pos_rate)
+    return _split_in_use
 
 
 # ════════════════════════════════════════════════════════════════════════
@@ -313,37 +319,101 @@ def print_roi(name: str, roi: dict[str, float]) -> None:
 # ════════════════════════════════════════════════════════════════════════
 # Each technique file writes its y_proba vector to a parquet under
 # OUTPUT_DIR so that later technique files (threshold opt, calibration,
-# final comparison) can read them without re-training.
+# final comparison) can read them without re-training. If a vector is not
+# there (a new Colab machine starts empty), or does not belong to the data
+# in use, load_strategy_proba trains that strategy with the same settings
+# and seed, and saves it.
 
 PROBA_STORE = OUTPUT_DIR / "strategy_probabilities.parquet"
+
+# Raise this number when a file in Exercise 5 changes how it trains a saved
+# strategy. Probabilities saved with the old settings are then not reused.
+RECIPE_VERSION = 1
+
+# A recipe takes (X_train, y_train, X_test) and returns P(default) on X_test.
+Recipe = Callable[[np.ndarray, np.ndarray, np.ndarray], np.ndarray]
+
+# strategy name -> (the file that normally saves it, its recipe). Filled by
+# the ex_5_recipes_N.py files; each exercise imports those of earlier files.
+RECIPES: dict[str, tuple[str, Recipe]] = {}
+
+_split_in_use: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float] | None = None
+
+
+def _current_split() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float]:
+    """The split the exercise loaded, or the standard one if it loaded none."""
+    return load_credit_splits() if _split_in_use is None else _split_in_use
+
+
+def _fingerprint(name: str) -> str:
+    """A short code that changes with the split, the strategy or its settings."""
+    digest = hashlib.sha256(f"{name} v{RECIPE_VERSION}".encode())
+    for part in _current_split()[:4]:
+        digest.update(f"{part.dtype} {part.shape}".encode())
+        digest.update(part.tobytes())
+    return digest.hexdigest()[:16]
+
+
+def _read_store() -> pl.DataFrame:
+    if not PROBA_STORE.exists():
+        return pl.DataFrame(
+            schema={"strategy": pl.String, "y_proba": pl.Float64, "fingerprint": pl.String}
+        )
+    store = pl.read_parquet(PROBA_STORE)
+    if "fingerprint" not in store.columns:
+        store = store.with_columns(pl.lit("").alias("fingerprint"))
+    return store
+
+
+def _why_unusable(name: str, saved: pl.DataFrame) -> str | None:
+    """Say why the saved rows of a strategy cannot be used, or return None."""
+    n_test = len(_current_split()[3])
+    if saved.height != n_test:
+        return f"{saved.height} rows are saved, but the test split has {n_test}"
+    if not saved["y_proba"].is_between(0, 1).fill_null(False).all():
+        return "some saved values are not probabilities"
+    if (saved["fingerprint"] != _fingerprint(name)).any():
+        return "they were saved for other data or other training settings"
+    return None
 
 
 def save_strategy_proba(name: str, y_proba: np.ndarray) -> None:
     """Upsert a strategy's probability vector into the shared parquet store."""
-    new_df = pl.DataFrame({"strategy": [name] * len(y_proba), "y_proba": y_proba})
-    if PROBA_STORE.exists():
-        existing = pl.read_parquet(PROBA_STORE)
-        existing = existing.filter(pl.col("strategy") != name)
-        combined = pl.concat([existing, new_df])
-    else:
-        combined = new_df
-    combined.write_parquet(PROBA_STORE)
+    new = pl.DataFrame({"y_proba": np.asarray(y_proba, dtype=np.float64)}).select(
+        pl.lit(name).alias("strategy"),
+        "y_proba",
+        pl.lit(_fingerprint(name)).alias("fingerprint"),
+    )
+    others = _read_store().filter(pl.col("strategy") != name)
+    pl.concat([others, new]).write_parquet(PROBA_STORE)
 
 
 def load_strategy_proba(name: str) -> np.ndarray:
-    """Read back a previously-saved probability vector for a strategy."""
-    if not PROBA_STORE.exists():
-        raise FileNotFoundError(
-            f"{PROBA_STORE} not found — run the earlier technique files first."
+    """Return a strategy's saved probabilities; train and save them if needed."""
+    saved = _read_store().filter(pl.col("strategy") == name)
+    problem = _why_unusable(name, saved)
+    if problem is None:
+        return saved["y_proba"].to_numpy()
+
+    if name not in RECIPES:
+        reason = "not found" if saved.is_empty() else f"cannot be used: {problem}"
+        raise KeyError(f"Strategy {name!r} in {PROBA_STORE}: {reason}")
+    source, recipe = RECIPES[name]
+    if saved.is_empty():
+        print(
+            f"Not found: the {name!r} probabilities that Exercise {source} saves. "
+            "Training that model now so this notebook works on its own."
         )
-    df = pl.read_parquet(PROBA_STORE).filter(pl.col("strategy") == name)
-    if df.height == 0:
-        raise KeyError(f"Strategy {name!r} not found in {PROBA_STORE}")
-    return df["y_proba"].to_numpy()
+    else:
+        print(
+            f"Not used: the saved {name!r} probabilities of Exercise {source}, "
+            f"because {problem}. Training that model again now."
+        )
+    X_train, y_train, X_test, _, _ = _current_split()
+    y_proba = np.asarray(recipe(X_train, y_train, X_test), dtype=np.float64)
+    save_strategy_proba(name, y_proba)
+    return y_proba
 
 
 def list_saved_strategies() -> list[str]:
-    if not PROBA_STORE.exists():
-        return []
-    df = pl.read_parquet(PROBA_STORE)
-    return df["strategy"].unique().to_list()
+    return _read_store()["strategy"].unique().to_list()

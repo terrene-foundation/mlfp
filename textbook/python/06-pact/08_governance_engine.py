@@ -174,7 +174,8 @@ assert blocked_verdict.allowed is False
 assert blocked_verdict.is_blocked is True
 
 # ── 7. verify_action with financial context ─────────────────────────
-# Pass a "cost" in context to trigger financial envelope checks.
+# Pass a "cost" in context to trigger financial envelope checks. The limits
+# are per action. The engine keeps no running total, so keep your own.
 
 low_cost_verdict = engine.verify_action(
     "D1-R1-T1-R1",
@@ -231,7 +232,10 @@ assert secret_decision.step_failed == 2
 
 # ── 10. GovernanceVerdict properties ────────────────────────────────
 
-assert verdict.allowed is True  # auto_approved or flagged = True
+# allowed is True for "auto_approved" and also for "flagged". The engine stops
+# checking when it flags a cost, so the other limits may not be met. To decide,
+# compare the level with "auto_approved".
+assert verdict.allowed is True
 assert verdict.is_held is False
 assert verdict.is_blocked is False
 

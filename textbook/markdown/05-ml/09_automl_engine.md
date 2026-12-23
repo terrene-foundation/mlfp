@@ -83,17 +83,50 @@ The engine only knows the cost if you tell it. Pass `estimate_trial_cost_microdo
 
 ## Code Walkthrough
 
-The full script is `textbook/python/05-ml/09_automl_engine.py`. It also creates `df`, `schema`, `pipeline`, and `conn`, as in Chapter 8. Lines with `await` must run inside an `async def` function.
+The full script is `textbook/python/05-ml/09_automl_engine.py`. In a `.py` file, lines with `await` must run inside an `async def` function; in a notebook, you can run them as they are.
 
 ### Step 1: Import and Configure
 
 ```python
-from kailash_ml import AutoMLEngine
+import tempfile
+
+import polars as pl
+
+from kailash.db.connection import ConnectionManager
+from kailash_ml import (
+    AutoMLEngine, FeatureField, FeatureSchema, ModelRegistry, TrainingPipeline,
+)
 from kailash_ml.automl import (
     AutoMLConfig, BudgetExceeded, CostTracker,
     ParamSpec, Trial, TrialOutcome, usd_to_microdollars,
 )
+from kailash_ml.engines.model_registry import LocalFileArtifactStore
 from kailash_ml.engines.training_pipeline import EvalSpec, ModelSpec
+
+conn = ConnectionManager("sqlite:///:memory:")
+await conn.initialize()
+
+registry = ModelRegistry(conn, LocalFileArtifactStore(tempfile.mkdtemp()))
+pipeline = TrainingPipeline(feature_store=None, registry=registry)
+await registry.list_models()  # The first call creates the database tables
+
+df = pl.DataFrame({
+    "entity_id": [f"e{i}" for i in range(200)],
+    "feat_a": [float(i % 10) for i in range(200)],
+    "feat_b": [float(i * 0.5) for i in range(200)],
+    "feat_c": [float((i * 3) % 11) for i in range(200)],
+    "target": [i % 2 for i in range(200)],
+})
+
+schema = FeatureSchema(
+    name="automl_demo",
+    features=[
+        FeatureField(name="feat_a", dtype="float64"),
+        FeatureField(name="feat_b", dtype="float64"),
+        FeatureField(name="feat_c", dtype="float64"),
+    ],
+    entity_id_column="entity_id",
+)
 
 config = AutoMLConfig(
     task_type="classification",
@@ -189,9 +222,20 @@ reg_space = [ParamSpec(name="alpha", kind="log_float", low=0.01, high=100.0)]
 
 ### Step 6: Limit the Cost
 
-Each trial below costs 4 cents. Trials up to 5 cents are approved, and the whole run may spend 10 cents. Two trials fit; a third does not. `cheap_space` and `quick_trial` are small examples from the full script.
+Each trial below costs 4 cents. Trials up to 5 cents are approved, and the whole run may spend 10 cents. Two trials fit; a third does not. `quick_trial` trains nothing, so that you can see the limits at work quickly.
 
 ```python
+cheap_space = [ParamSpec(name="max_depth", kind="int", low=1, high=4)]
+
+async def quick_trial(trial: Trial) -> TrialOutcome:
+    return TrialOutcome(
+        trial_number=trial.trial_number,
+        params=trial.params,
+        metric=float(trial.params["max_depth"]),
+        metric_name="accuracy",
+        direction="maximize",
+    )
+
 def four_cents(trial: Trial) -> int:
     return usd_to_microdollars(0.04)
 
@@ -213,6 +257,8 @@ capped = await AutoMLEngine(
 
 assert capped.early_stopped_reason == "cost_budget_exhausted"
 assert capped.completed_trials == 2
+
+await conn.close()
 ```
 
 ### Step 7: Use a CostTracker on Its Own
@@ -226,6 +272,8 @@ try:
     await tracker.record(microdollars=50_000, kind="trial")
 except BudgetExceeded as exc:
     print(exc)  # Nothing was added to the total
+else:
+    raise AssertionError("Should go over the budget")
 ```
 
 ## Common Mistakes

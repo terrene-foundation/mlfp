@@ -94,7 +94,13 @@ assert configured._config.max_turns == 20
 assert configured.tool_registry.tool_names == []
 
 # ── 4. Layer 3: a governed Delegate (budget tracking) ───────────────
+# Use a new Delegate for each task. When you reuse one, every run adds the
+# tokens of all earlier runs again. The estimate becomes too high, and the
+# Delegate may refuse a run too early.
+#
 # budget_usd turns on cost tracking. See 05_cost_tracking.py for details.
+# It is not a hard limit: the cost is added up after a run ends, so one run
+# can spend more. The budget only stops the next run.
 
 governed = Delegate(model=model, adapter=scripted, budget_usd=5.0)
 
@@ -107,7 +113,7 @@ assert governed.budget_remaining == 5.0
 #
 #   TextDelta       — the next piece of text from the model
 #   TurnComplete    — the model finished; carries the full text and usage
-#   BudgetExhausted — the budget is used up
+#   BudgetExhausted — the estimated cost has reached the budget
 #   ErrorEvent      — an error occurred
 #
 # (Tool events are covered in 04-agents/01_delegate.py.)

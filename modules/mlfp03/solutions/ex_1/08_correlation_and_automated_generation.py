@@ -190,7 +190,7 @@ def cv_auc(frame: pl.DataFrame, cols: list[str]) -> float:
     est = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000, random_state=42))
     return float(cross_val_score(est, Xs, ys,
                                  cv=StratifiedKFold(5, shuffle=True, random_state=0),
-                                 scoring="roc_auc", n_jobs=8).mean())
+                                 scoring="roc_auc", n_jobs=-1).mean())
 
 auc_core = cv_auc(eval_frame, CORE)
 auc_aug = cv_auc(eval_frame, CORE + top_generated) if top_generated else auc_core

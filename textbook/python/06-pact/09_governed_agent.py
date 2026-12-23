@@ -174,7 +174,9 @@ pseudo_ctx = engine.get_context(
 assert pseudo_ctx.effective_clearance_level == ConfidentialityLevel.PUBLIC
 
 # ── 6. GovernanceContext CANNOT be pickled — security invariant ─────
-# Pickle deserialization would allow forged context injection.
+# Pickle is blocked. to_dict() and from_dict() still work (section 10), so
+# a context can be rebuilt with changed values. Never decide access from a
+# context that you did not get from engine.get_context().
 
 try:
     pickle.dumps(ctx)
@@ -210,7 +212,8 @@ def agent_perform_action(
     # Step 2: Full verification through engine (thread-safe, audited)
     verdict = engine_ref.verify_action(context.role_address, action)
     # "held" means a person must approve first, so it must not run either.
-    if not verdict.allowed:
+    # "flagged" does not run here: the engine may not have checked every limit.
+    if verdict.level != "auto_approved":
         raise GovernanceBlockedError(verdict)
 
     return f"Action '{action}' executed successfully"

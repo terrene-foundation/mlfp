@@ -18,7 +18,8 @@
 #   - Apply to default-probability sign-off at a Singapore retail bank
 #
 # PREREQUISITES: 01_metrics_and_baseline.py (metrics taxonomy, baseline
-#   probabilities saved under outputs/ex5_imbalance/strategy_probabilities.parquet)
+#   probabilities saved under outputs/ex5_imbalance/strategy_probabilities.parquet);
+#   strategies from 01-05 that are not saved there are trained first
 # ESTIMATED TIME: ~30 min
 #
 # 5-PHASE STRUCTURE:
@@ -42,6 +43,7 @@ from shared.mlfp03.ex_5 import (
     load_credit_splits,
     load_strategy_proba,
 )
+from shared.mlfp03.ex_5_recipes_5 import RECIPES  # how 01-05 train each strategy
 
 load_dotenv()
 
@@ -132,11 +134,9 @@ print("[ok] Checkpoint 1 — hand formula matches sklearn\n")
 # agree on the ranking.
 
 X_train, y_train, X_test, y_test, pos_rate = load_credit_splits()
+for name in RECIPES:
+    load_strategy_proba(name)  # trains and saves any strategy that is missing
 saved = list_saved_strategies()
-if "baseline" not in saved:
-    raise RuntimeError(
-        "Run 01_metrics_and_baseline.py first — no saved strategies found."
-    )
 
 print(f"\n  Saved strategies: {saved}")
 print(f"  Real default rate on test: {pos_rate:.3f}")

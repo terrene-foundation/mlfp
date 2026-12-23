@@ -13,7 +13,8 @@
 #   - How to sweep gamma and read the ranking-vs-calibration trade-off
 #
 # PREREQUISITES: 01_metrics_and_baseline.py (the gamma=0 run must
-#                reproduce its baseline — that is how we test our code)
+#                reproduce its baseline — that is how we test our code;
+#                the baseline is trained first if it is not there)
 # ESTIMATED TIME: ~35 min
 #
 # 5-PHASE STRUCTURE:
@@ -40,6 +41,7 @@ from shared.mlfp03.ex_5 import (
     print_metrics_table,
     save_strategy_proba,
 )
+from shared.mlfp03.ex_5_recipes_1 import RECIPES  # noqa: F401 — recipes of earlier files
 
 load_dotenv()
 

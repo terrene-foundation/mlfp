@@ -85,7 +85,7 @@ y_test = test_frame["default"].to_numpy()
 bases = {
     "logistic (linear)": LogisticRegression(max_iter=2000, random_state=42),
     "random forest (bagging)": RandomForestClassifier(
-        n_estimators=200, random_state=42, n_jobs=8
+        n_estimators=200, random_state=42, n_jobs=-1
     ),
     "lightgbm (boosting)": lgb.LGBMClassifier(
         n_estimators=300, random_state=42, verbose=-1

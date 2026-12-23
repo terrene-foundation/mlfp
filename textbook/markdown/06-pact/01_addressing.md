@@ -191,18 +191,24 @@ try:
     Address.parse("D1")
 except GrammarError:
     pass  # D1 has no trailing Role
+else:
+    raise AssertionError("D1 was accepted")
 
 # Two departments in a row
 try:
     Address.parse("D1-D2-R1")
 except GrammarError:
     pass  # D1 not followed by R
+else:
+    raise AssertionError("D1-D2-R1 was accepted")
 
 # Invalid type character
 try:
     AddressSegment.parse("X1")
 except AddressError:
     pass  # 'X' is not D, T, or R
+else:
+    raise AssertionError("X1 was accepted")
 ```
 
 ## Common Mistakes

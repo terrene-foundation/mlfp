@@ -13,9 +13,9 @@
 #   - See which gates fail when the incoming data shifts
 #
 # PREREQUISITES: 02_drift_monitoring.py, 03_model_card.py and
-# 04_deployment_pipeline.py must have run — their outputs are the
-# evidence this file checks. Missing evidence FAILS a gate; nothing is
-# faked to make it pass.
+# 04_deployment_pipeline.py — the outputs of 8.3 and 8.4 are the evidence
+# this file checks. If they are not on this machine, their steps run here
+# first, for real. Nothing is faked to make a gate pass.
 #
 # ESTIMATED TIME: ~40 min
 #
@@ -45,21 +45,23 @@ from kailash_ml.engines.model_registry import ModelNotFoundError
 
 from shared.mlfp03.ex_8 import (
     CARD_EVIDENCE_PATH,
-    CARD_PATH,
     DECISION_THRESHOLD,
     MODEL_NAME,
     OUTPUT_DIR,
     PRODUCTION_MODEL_NAME,
+    card_matches_evidence,
     conformal_on_test,
     evaluate_classification,
     fairness_report,
     fairness_summary,
     load_credit_split,
     open_registry,
+    rollback_drill_holds,
     simulate_sudden_drift,
     to_frame,
     train_calibrated_model,
 )
+from shared.mlfp03.ex_8_evidence import ensure_evidence
 
 
 # ════════════════════════════════════════════════════════════════════════
@@ -98,6 +100,12 @@ split = load_credit_split()
 X_train, y_train = split["X_train"], split["y_train"]
 X_test, y_test = split["X_test"], split["y_test"]
 feature_names = split["feature_names"]
+
+# The gates below only READ evidence. If the model card (8.3) or the
+# production model (8.4) is not on this machine, run those steps now, before
+# any gate: train, measure and write the card; train, check and register the
+# model, then rehearse the rollback.
+ensure_evidence(split)
 
 # Re-train the model 8.4 registered. Training is seeded, so if the
 # pipeline is reproducible this model predicts exactly like the live one.
@@ -142,7 +150,7 @@ async def registry_and_monitor_evidence() -> dict[str, Any]:
             versions = await registry.get_model_versions(PRODUCTION_MODEL_NAME)
         except ModelNotFoundError:
             versions = []
-        out["n_archived"] = sum(1 for v in versions if v.stage == "archived")
+        out["stages"] = {v.version: v.stage for v in versions}
     finally:
         await conn.close()
 
@@ -174,8 +182,9 @@ checklist = {
     # Hint: compare the Brier score with no_skill_brier
     "Calibrated: Brier beats the base-rate forecast": ____,
     "Conformal coverage within 2 pts of 90%": conformal["coverage"] >= 0.88,
-    # Hint: does the card file 8.3 writes exist? (do NOT create it here)
-    "Model card written by 8.3": ____,
+    # Hint: card_matches_evidence() checks that the card file is the one 8.3
+    # wrote from its saved measurements (do NOT write the card here)
+    "Model card is on file, with its own measurements": ____,
     # Hint: the card's AUC (card_auc) vs the re-measured AUC, within 0.005
     "Card describes THIS model (|ΔAUC| < 0.005)": ____,
     "Card reports race, gender and age fairness": card_attributes == {"race", "gender", "age_band"},
@@ -186,8 +195,9 @@ checklist = {
         ev["monitor_clean_quiet"] and ev["monitor_catches_shift"]
     ),
     "Reproducible: live registry model = retrained model": bool(ev["live_max_diff"] < 1e-9),
-    # Hint: ev["n_archived"] counts archived registry versions
-    "Rollback target exists (archived version)": ____,
+    # Hint: ev["stages"] maps version → stage. rollback_drill_holds(<stages>)
+    # compares it with the versions used in the 8.4 drill
+    "Rollback rehearsed: tested version live, drill archived": ____,
 }
 # Not gated — needs a human decision (see the model card, section 8).
 review_items = [
@@ -208,8 +218,8 @@ print("  For human sign-off:", *(review_items or ["none"]), sep="\n    ")
 # ── Checkpoint 1 ────────────────────────────────────────────────────────
 assert all(isinstance(v, bool) for v in checklist.values()), "Task 2: every gate is computed"
 assert all_pass, (
-    "Task 2: a gate failed — read the [FAIL] lines; if evidence is missing, "
-    "run 02_drift_monitoring.py, 03_model_card.py and 04_deployment_pipeline.py first"
+    "Task 2: a gate failed — read the [FAIL] lines above to see which "
+    "measurement, file or registry entry did not hold up"
 )
 print("\n[ok] Checkpoint 1 — readiness gates all green on real evidence\n")
 

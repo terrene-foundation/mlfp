@@ -108,20 +108,52 @@ assert csrf_added
 # ── 6. ResponseCacheMiddleware ─────────────────────────────────────
 # TTL-based response cache with LRU eviction, ETag support, and
 # Cache-Control header parsing. Thread-safe for concurrent access.
+#
+# SECURITY: only GET and HEAD answers are cached. The cache finds a stored
+# answer by its method, path and query. It does not look at who is asking:
+# not the login, not the cookies, not the tenant. So cache only answers
+# that are the same for everyone.
 
 from nexus.middleware.cache import CacheConfig, ResponseCacheMiddleware
 
 cache_config = CacheConfig(
     default_ttl=300,  # 5-minute TTL
     max_entries=5000,  # LRU eviction threshold
-    no_cache_handlers={"create_user", "delete_user"},  # Exempt handlers
+    no_cache_handlers={"my_account", "my_orders"},  # Personal answers
 )
 
 assert cache_config.default_ttl == 300
 assert cache_config.max_entries == 5000
-assert "create_user" in cache_config.no_cache_handlers
+assert "my_account" in cache_config.no_cache_handlers
 
 app2.add_middleware(ResponseCacheMiddleware, config=cache_config)
+
+# no_cache_handlers is compared with the LAST part of the URL path only, so
+# it does not cover "/my_orders/123". The safer way is to mark each personal
+# answer with "Cache-Control: no-store". The cache then never keeps it.
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from fastapi.testclient import TestClient
+
+
+def personal_page(request: Request) -> JSONResponse:
+    """Each person must see only their own name."""
+    return JSONResponse(
+        {"user": request.headers["x-user"]},
+        headers={"Cache-Control": "no-store"},  # Never keep a copy
+    )
+
+
+site = FastAPI()
+site.add_api_route("/account", personal_page)
+site.add_middleware(ResponseCacheMiddleware, config=CacheConfig())
+
+with TestClient(site) as client:
+    for user in ("ana", "ben"):
+        page = client.get("/account", headers={"x-user": user})
+        if page.json() != {"user": user}:
+            raise RuntimeError("One person received the page of another person")
 
 # ── 7. Middleware introspection ────────────────────────────────────
 # Nexus tracks all added middleware in a list of MiddlewareInfo objects.
@@ -182,7 +214,8 @@ assert stack[:3] == [
 # - add_middleware(Class, **kwargs): LIFO onion model
 # - SecurityHeadersMiddleware: secure-by-default response headers
 # - CSRFMiddleware: stateless Origin/Referer validation
-# - ResponseCacheMiddleware: TTL + LRU + ETag caching
+# - ResponseCacheMiddleware: TTL + LRU + ETag caching, only for answers
+#   that are the same for everyone
 # - app.middleware: list of MiddlewareInfo for introspection
 # - Method chaining: app.add_middleware(A).add_middleware(B)
 # - NOTE: We don't call app.start() because it blocks

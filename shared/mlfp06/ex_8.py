@@ -136,19 +136,29 @@ ADAPTER_SEARCH_ROOTS: tuple[Path, ...] = (
 def discover_trained_adapters(
     roots: tuple[Path, ...] = ADAPTER_SEARCH_ROOTS,
 ) -> list[dict[str, Any]]:
-    """Return one dict per PEFT adapter found under ``roots``.
+    """Return one dict per PEFT adapter with usable weights under ``roots``.
 
     Keys: adapter_name, method, adapter_path, base_model_id, rank, alpha,
     target_modules, trainable_params (counted from the safetensors file).
+    An adapter whose weights file is missing, empty or cut short (training was
+    stopped early) is left out with a message.
     """
     import json
+
+    from safetensors import SafetensorError
 
     found: list[dict[str, Any]] = []
     for root in roots:
         for cfg_path in sorted(root.glob("**/adapter/adapter_config.json")):
             adapter_dir = cfg_path.parent
+            try:
+                n_params = count_safetensors_params(adapter_dir / "adapter_model.safetensors")
+            except (OSError, SafetensorError):
+                n_params = 0
+            if n_params == 0:
+                print(f"Skipping {adapter_dir}: it has no complete weights file.")
+                continue
             meta = json.loads(cfg_path.read_text())
-            weights = adapter_dir / "adapter_model.safetensors"
             found.append(
                 {
                     "adapter_name": adapter_dir.parent.parent.name,
@@ -158,9 +168,7 @@ def discover_trained_adapters(
                     "rank": int(meta.get("r") or 0),
                     "alpha": int(meta.get("lora_alpha") or 0),
                     "target_modules": tuple(sorted(meta.get("target_modules") or ())),
-                    "trainable_params": (
-                        count_safetensors_params(weights) if weights.exists() else 0
-                    ),
+                    "trainable_params": n_params,
                 }
             )
     return found

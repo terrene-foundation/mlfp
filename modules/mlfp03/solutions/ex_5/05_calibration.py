@@ -13,7 +13,8 @@
 #   - How to pick the production-ready strategy from all prior techniques
 #
 # PREREQUISITES: 01-04 in this directory (probabilities saved under
-# outputs/ex5_imbalance/strategy_probabilities.parquet)
+# outputs/ex5_imbalance/strategy_probabilities.parquet; any that are not
+# there are trained first, which takes a little longer)
 # ESTIMATED TIME: ~35 min
 #
 # 5-PHASE STRUCTURE:
@@ -52,6 +53,7 @@ from shared.mlfp03.ex_5 import (
     reliability_bins,
     save_strategy_proba,
 )
+from shared.mlfp03.ex_5_recipes_3 import RECIPES  # noqa: F401 — recipes of earlier files
 
 load_dotenv()
 
@@ -211,8 +213,8 @@ strategies = [
     ("Cost + Platt", "platt_calibrated"),
     ("Cost + Isotonic", "isotonic_calibrated"),
 ]
-# Every strategy must exist — run 01-04 first. A missing one raises with
-# a clear message rather than silently shrinking the comparison.
+# Every strategy must be in the table. load_strategy_proba trains any that
+# 01-03 have not saved yet, so the comparison never shrinks silently.
 all_rows: list[dict] = []
 for display, key in strategies:
     p = load_strategy_proba(key)

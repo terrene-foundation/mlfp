@@ -13,7 +13,8 @@
 #     result once on the untouched test set
 #   - How to translate the chosen threshold into annual S$ savings
 #
-# PREREQUISITES: 02_sampling_strategies.py (cost-sensitive test proba saved)
+# PREREQUISITES: 02_sampling_strategies.py (saves the cost-sensitive test
+#                probabilities; they are trained first if not there)
 # ESTIMATED TIME: ~30 min
 #
 # 5-PHASE STRUCTURE:
@@ -44,6 +45,7 @@ from shared.mlfp03.ex_5 import (
     print_metrics_table,
     print_roi,
 )
+from shared.mlfp03.ex_5_recipes_2 import RECIPES  # noqa: F401 — recipes of earlier files
 
 load_dotenv()
 

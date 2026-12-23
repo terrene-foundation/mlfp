@@ -63,7 +63,8 @@ def _attach_tier_envelopes(engine) -> None:
             ),
             temporal=TemporalConstraintConfig(blackout_periods=[]),
             data_access=DataAccessConstraintConfig(
-                read_paths=["/internal/*"], write_paths=[], blocked_data_types=[]
+                # An empty list sets NO limit. Only allowed_actions limits writes here.
+                read_paths=["/internal"], write_paths=[], blocked_data_types=[]
             ),
             communication=CommunicationConstraintConfig(allowed_channels=["internal"]),
             max_delegation_depth=1,

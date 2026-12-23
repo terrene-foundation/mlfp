@@ -89,7 +89,8 @@ def _config(
         ),
         temporal=TemporalConstraintConfig(blackout_periods=[]),
         data_access=DataAccessConstraintConfig(
-            read_paths=["/*"], write_paths=[], blocked_data_types=[]
+            # Empty lists set NO path limit. ("/*" would block every file.)
+            read_paths=[], write_paths=[], blocked_data_types=[]
         ),
         communication=CommunicationConstraintConfig(allowed_channels=["internal"]),
         max_delegation_depth=3,

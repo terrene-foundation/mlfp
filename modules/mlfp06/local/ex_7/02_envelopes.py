@@ -148,6 +148,11 @@ def make_envelope(
 # (public < restricted < confidential < secret): the ML and risk heads
 # carry SECRET, the customer head CONFIDENTIAL, and each agent is at or
 # below its head.
+#
+# How to write a path: give the plain folder, such as "/data/raw". It
+# covers every file inside. The engine does not expand "*", so
+# "/data/raw/*" would block "/data/raw/sales.csv". An EMPTY list means
+# "no limit", not "nothing allowed".
 envelopes_by_role: dict[str, ConstraintEnvelopeConfig] = {
     "data_analyst": make_envelope(
         envelope_id="data_analyst_envelope",
@@ -155,8 +160,8 @@ envelopes_by_role: dict[str, ConstraintEnvelopeConfig] = {
         clearance=ConfidentialityLevel.RESTRICTED,
         max_spend_usd=20.0,
         allowed_actions=["read_data", "summarise_data", "generate_report"],
-        read_paths=["/data/raw/*", "/data/curated/*"],
-        write_paths=["/reports/analyst/*"],
+        read_paths=["/data/raw", "/data/curated"],
+        write_paths=["/reports/analyst"],
         allowed_channels=["internal"],
     ),
     "model_trainer": make_envelope(
@@ -165,8 +170,8 @@ envelopes_by_role: dict[str, ConstraintEnvelopeConfig] = {
         clearance=ConfidentialityLevel.CONFIDENTIAL,
         max_spend_usd=100.0,
         allowed_actions=["train_model", "evaluate_model", "read_data"],
-        read_paths=["/data/raw/*", "/data/curated/*"],
-        write_paths=["/models/staging/*"],
+        read_paths=["/data/raw", "/data/curated"],
+        write_paths=["/models/staging"],
         allowed_channels=["internal"],
     ),
     "model_deployer": make_envelope(
@@ -175,8 +180,8 @@ envelopes_by_role: dict[str, ConstraintEnvelopeConfig] = {
         clearance=ConfidentialityLevel.CONFIDENTIAL,
         max_spend_usd=50.0,
         allowed_actions=["deploy_model", "monitor_model", "rollback_model"],
-        read_paths=["/models/staging/*", "/models/prod/*"],
-        write_paths=["/models/prod/*"],
+        read_paths=["/models/staging", "/models/prod"],
+        write_paths=["/models/prod"],
         allowed_channels=["internal", "pagerduty"],
     ),
     "risk_assessor": make_envelope(
@@ -190,8 +195,8 @@ envelopes_by_role: dict[str, ConstraintEnvelopeConfig] = {
             "generate_report",
             "access_audit_log",
         ],
-        read_paths=["/data/raw/*", "/data/curated/*", "/models/prod/*", "/audit/*"],
-        write_paths=["/reports/risk/*"],
+        read_paths=["/data/raw", "/data/curated", "/models/prod", "/audit"],
+        write_paths=["/reports/risk"],
         allowed_channels=["internal", "compliance"],
     ),
     "bias_checker": make_envelope(
@@ -200,8 +205,8 @@ envelopes_by_role: dict[str, ConstraintEnvelopeConfig] = {
         clearance=ConfidentialityLevel.CONFIDENTIAL,
         max_spend_usd=75.0,
         allowed_actions=["read_data", "audit_model", "run_fairness_check"],
-        read_paths=["/data/curated/*", "/models/prod/*"],
-        write_paths=["/reports/bias/*"],
+        read_paths=["/data/curated", "/models/prod"],
+        write_paths=["/reports/bias"],
         allowed_channels=["internal"],
     ),
     "customer_agent": make_envelope(
@@ -211,7 +216,9 @@ envelopes_by_role: dict[str, ConstraintEnvelopeConfig] = {
         max_spend_usd=5.0,
         allowed_actions=["answer_question", "search_faq"],
         active_hours=("00:00", "23:59"),
-        read_paths=["/faq/*"],
+        read_paths=["/faq"],
+        # Empty = no path limit. This agent cannot write because neither
+        # of its allowed actions writes anything.
         write_paths=[],
         allowed_channels=["customer_chat"],
     ),
@@ -256,6 +263,19 @@ envelope_table = pl.DataFrame(
 )
 print(envelope_table)
 
+# The engine checks paths only when the context names the file. Try one
+# file inside the data analyst's folders and one outside them.
+path_levels: dict[str, str] = {}
+print("\nData analyst, read_data:")
+for path in ["/data/raw/sales.csv", "/audit/access.log"]:
+    # TODO: Ask the engine whether data_analyst may read_data (cost 0.10)
+    #       from this path.
+    # Hint: engine.verify_action(role_address=..., action=..., context=...);
+    #       the context also needs "resource_path" and "access_type" ("read")
+    verdict = ____
+    path_levels[path] = verdict.level
+    print(f"  {path:<22} -> {verdict.level}")
+
 # ── Checkpoint 1 ────────────────────────────────────────────────────────
 assert envelope_table.height == 6, "Task 1: should have 6 agent envelopes"
 for env in envelopes_by_role.values():
@@ -264,6 +284,12 @@ for env in envelopes_by_role.values():
     assert env.temporal is not None, "Temporal dimension required"
     assert env.data_access is not None, "Data Access dimension required"
     assert env.communication is not None, "Communication dimension required"
+assert (
+    path_levels["/data/raw/sales.csv"] == "auto_approved"
+), "Task 1: a file inside /data/raw should be allowed"
+assert (
+    path_levels["/audit/access.log"] == "blocked"
+), "Task 1: a file outside the read folders should be blocked"
 print("\n[x] Checkpoint 1 passed — 6 envelopes, each with all 5 dimensions\n")
 
 
@@ -276,6 +302,11 @@ print("\n[x] Checkpoint 1 passed — 6 envelopes, each with all 5 dimensions\n")
 # subset, clearance down, data paths subset, communication channels
 # subset. PACT's `RoleEnvelope.validate_tightening()` checks EVERY
 # dimension in one call — no hand-rolled integer comparisons.
+#
+# Data paths are compared as exact text, so each head below lists the
+# same folders as its agents. A child with "/data/raw" would fail under
+# a head that lists only "/data". An empty child list passes this check,
+# even though it means "no limit" — so always fill in the paths you need.
 #
 # We build a synthetic "parent" envelope for each department head
 # (the widest possible across its children) and verify each child
@@ -305,15 +336,15 @@ head_envelopes: dict[str, ConstraintEnvelopeConfig] = {
             "rollback_model",
         ],
         read_paths=[
-            "/data/raw/*",
-            "/data/curated/*",
-            "/models/staging/*",
-            "/models/prod/*",
+            "/data/raw",
+            "/data/curated",
+            "/models/staging",
+            "/models/prod",
         ],
         write_paths=[
-            "/reports/analyst/*",
-            "/models/staging/*",
-            "/models/prod/*",
+            "/reports/analyst",
+            "/models/staging",
+            "/models/prod",
         ],
         allowed_channels=["internal", "pagerduty"],
     ),
@@ -330,12 +361,12 @@ head_envelopes: dict[str, ConstraintEnvelopeConfig] = {
             "run_fairness_check",
         ],
         read_paths=[
-            "/data/raw/*",
-            "/data/curated/*",
-            "/models/prod/*",
-            "/audit/*",
+            "/data/raw",
+            "/data/curated",
+            "/models/prod",
+            "/audit",
         ],
-        write_paths=["/reports/risk/*", "/reports/bias/*"],
+        write_paths=["/reports/risk", "/reports/bias"],
         allowed_channels=["internal", "compliance"],
     ),
     "vp_customer": make_envelope(
@@ -345,7 +376,7 @@ head_envelopes: dict[str, ConstraintEnvelopeConfig] = {
         max_spend_usd=50.0,
         allowed_actions=["answer_question", "search_faq"],
         active_hours=("00:00", "23:59"),
-        read_paths=["/faq/*"],
+        read_paths=["/faq"],
         write_paths=[],
         allowed_channels=["customer_chat"],
     ),
@@ -401,8 +432,8 @@ rogue_child = make_envelope(
         "read_data",  # not in parent!
         "deploy_model",  # not in parent!
     ],
-    read_paths=["/data/*", "/models/prod/*"],  # widened
-    write_paths=["/models/prod/*"],  # widened
+    read_paths=["/data", "/models/prod"],  # widened
+    write_paths=["/models/prod"],  # widened
     allowed_channels=["customer_chat", "external_email"],  # widened
 )
 

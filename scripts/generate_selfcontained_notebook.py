@@ -524,11 +524,43 @@ def cell0_source(packages: list[str]) -> str:
 # ─────────────────────────────────────────────────────────────────────
 
 
+def _open_triple_quote(line: str, open_quote: str | None) -> str | None:
+    """Return the triple quote still open after `line`, or None.
+
+    `open_quote` is the triple quote open before the line. Triple quotes inside
+    comments or ordinary strings do not count.
+    """
+    i = 0
+    while i < len(line):
+        if open_quote:
+            if line[i] == "\\":
+                i += 2
+            elif line.startswith(open_quote, i):
+                open_quote = None
+                i += 3
+            else:
+                i += 1
+        elif line[i] == "#":
+            break
+        elif line.startswith(('"""', "'''"), i):
+            open_quote = line[i : i + 3]
+            i += 3
+        elif line[i] in "\"'":
+            quote, i = line[i], i + 1
+            while i < len(line) and line[i] != quote:
+                i += 2 if line[i] == "\\" else 1
+            i += 1
+        else:
+            i += 1
+    return open_quote
+
+
 def py_to_cells(source: str) -> list[dict]:
     """Split a Python exercise file into notebook cells.
 
     Segmentation rules:
-    - Module docstring → markdown cell
+    - Module docstring → markdown cell (function and class docstrings, and
+      multi-line string values, are code and stay in their cell)
     - `# ══════` section headers → markdown h2
     - `# ── section ──` markers → markdown h3
     - Everything else between markers → code cells
@@ -536,8 +568,8 @@ def py_to_cells(source: str) -> list[dict]:
     lines = source.split("\n")
     cells: list[dict] = []
     current: list[str] = []
-    in_doc = False
-    doc_lines: list[str] = []
+    open_quote: str | None = None
+    seen_code = False
 
     def flush():
         nonlocal current
@@ -549,27 +581,26 @@ def py_to_cells(source: str) -> list[dict]:
     i = 0
     while i < len(lines):
         line = lines[i]
-        if '"""' in line and not in_doc:
-            in_doc = True
-            doc_lines = []
-            if line.count('"""') >= 2:
-                in_doc = False
-                content = line.strip().strip('"').strip()
-                if content:
-                    cells.append(make_markdown_cell(content))
+        # The module docstring: the first statement in the file.
+        if not seen_code and line.startswith('"""'):
+            doc_lines = [line[3:]]
+            while '"""' not in doc_lines[-1] and i + 1 < len(lines):
                 i += 1
-                continue
-            i += 1
-            continue
-        if '"""' in line and in_doc:
-            in_doc = False
+                doc_lines.append(lines[i])
+            doc_lines[-1] = doc_lines[-1].split('"""')[0]
+            flush()
             md = "\n".join(doc_lines).strip()
             if md:
                 cells.append(make_markdown_cell(md))
+            seen_code = True
             i += 1
             continue
-        if in_doc:
-            doc_lines.append(line)
+
+        # Inside a multi-line string every line is code, even one that looks
+        # like a section header.
+        if open_quote:
+            current.append(line)
+            open_quote = _open_triple_quote(line, open_quote)
             i += 1
             continue
 
@@ -599,6 +630,9 @@ def py_to_cells(source: str) -> list[dict]:
             i += 1
             continue
 
+        if line.strip() and not line.startswith("#"):
+            seen_code = True
+        open_quote = _open_triple_quote(line, open_quote)
         current.append(line)
         i += 1
     flush()

@@ -26,6 +26,12 @@ A `PactBridge` grants one role access to another role's domain. Unlike KSPs (uni
 
 `operational_scope` records which operations the bridge is for. `can_access()` does not check it, because it does not know the current operation. To limit what a bridge opens, set `shared_paths`.
 
+> **Security warning:** an optional field that you leave out sets no limit.
+>
+> - Empty `shared_paths`: any path, even on a `scoped` bridge.
+> - `expires_at=None`: the bridge never expires.
+> - Empty `operational_scope`: the bridge is not tied to any operation.
+
 ### Bilateral vs Unilateral
 
 - **Bilateral** (`bilateral=True`): Both roles can access each other's data
@@ -222,6 +228,26 @@ for path, expected in (("/incidents/2026-04", True), ("/design/api", False)):
         clearances=clearances, ksps=[], bridges=[scoped_bridge],
     )
     assert decision.allowed is expected
+```
+
+Without `shared_paths`, the same bridge opens the item outside `/incidents` too:
+
+```python
+from dataclasses import replace
+
+no_path_limit = can_access(
+    role_address="D2-R1-T1-R1",
+    knowledge_item=KnowledgeItem(
+        item_id="design-doc",
+        classification=ConfidentialityLevel.RESTRICTED,
+        owning_unit_address="D1-R1-T1",
+        path="/design/api",
+    ),
+    posture=TrustPosture.AUTONOMOUS, compiled_org=compiled,
+    clearances=clearances, ksps=[],
+    bridges=[replace(scoped_bridge, shared_paths=())],
+)
+assert no_path_limit.allowed is True
 ```
 
 ### Step 6: Ad-Hoc Bridge with Expiry

@@ -130,7 +130,35 @@ stack = [m.cls.__name__ for m in saas_app.fastapi_app.user_middleware]
 assert "JWTMiddleware" in stack
 ```
 
-An HTTP request without a valid token now gets a 401 answer. In a real app, read the secret from `.env`.
+In a real app, read the secret from `.env`.
+
+A request without a valid token now gets a 401 answer, except on a short list of open routes. By default these are `/health`, `/metrics`, `/docs`, `/openapi.json`, `/redoc`, `/auth/login`, `/auth/refresh` and `/auth/sso/*`. So everyone can read your metrics and your API description. To choose your own list, use `JWTConfig(secret=..., exempt_paths=["/health"])`.
+
+Send two kinds of request without a token, to see both cases:
+
+```python
+import asyncio
+
+import httpx
+
+
+def send(app: Nexus, method: str, path: str) -> httpx.Response:
+    """Send one request, without a token, inside this process."""
+
+    async def run() -> httpx.Response:
+        transport = httpx.ASGITransport(app=app.fastapi_app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://localhost"
+        ) as client:
+            return await client.request(method, path)
+
+    return asyncio.run(run())
+
+
+assert send(saas_app, "GET", "/workflows").status_code == 401  # Protected
+assert send(saas_app, "GET", "/health").status_code == 200  # Open to everyone
+assert send(saas_app, "GET", "/metrics").status_code == 200  # Open to everyone
+```
 
 > **Security warning:** `NexusAuthPlugin` protects HTTP only. Nexus also starts a built-in MCP server on `mcp_port` (default 3001), open on every network interface. It answers without a login check, and `enable_auth=True` does not change that. Block that port with a firewall, or do not publish it from your container.
 
@@ -185,22 +213,9 @@ The engine passes the CORS origins and the metrics switch on to Nexus. The other
 `rate_limit_rpm` is stored too, but the server does not use it. The server tells each caller the real limit in a response header, and it is still 100, the default. `Nexus(preset=..., rate_limit=500)` has the same problem. To change the limit, build without a preset and then call `apply_preset()` with your own `NexusConfig`:
 
 ```python
-import asyncio
-
-import httpx
-
-
 def enforced_limit(app: Nexus) -> str:
-    """Send one request inside this process and read the limit header."""
-
-    async def send() -> httpx.Response:
-        transport = httpx.ASGITransport(app=app.fastapi_app)
-        async with httpx.AsyncClient(
-            transport=transport, base_url="http://localhost"
-        ) as client:
-            return await client.get("/health")
-
-    return asyncio.run(send()).headers["X-RateLimit-Limit"]
+    """Read the limit header of one answer."""
+    return send(app, "GET", "/health").headers["X-RateLimit-Limit"]
 
 
 assert enforced_limit(engine2.nexus) == "100"  # Not 500
@@ -240,12 +255,13 @@ assert "double" in engine.nexus._workflows
 
 ## Common Mistakes
 
-| Mistake                                                  | Problem                        | Fix                                    |
-| -------------------------------------------------------- | ------------------------------ | -------------------------------------- |
-| Expecting the `saas` preset to check logins              | Anyone can call your workflows | Install `NexusAuthPlugin`              |
-| Misspelling preset name                                  | `ValueError: Unknown preset`   | Check `PRESETS.keys()` for valid names |
-| Overriding preset with `add_middleware()` after applying | Duplicate middleware           | Choose one approach: preset OR manual  |
-| Logging NexusConfig with secrets                         | Security leak                  | Use `repr()` which redacts secrets     |
+| Mistake                                                  | Problem                         | Fix                                    |
+| -------------------------------------------------------- | ------------------------------- | -------------------------------------- |
+| Expecting the `saas` preset to check logins              | Anyone can call your workflows  | Install `NexusAuthPlugin`              |
+| Expecting the login check on every route                 | `/metrics` and `/docs` are open | Set `exempt_paths` in `JWTConfig`      |
+| Misspelling preset name                                  | `ValueError: Unknown preset`    | Check `PRESETS.keys()` for valid names |
+| Overriding preset with `add_middleware()` after applying | Duplicate middleware            | Choose one approach: preset OR manual  |
+| Logging NexusConfig with secrets                         | Security leak                   | Use `repr()` which redacts secrets     |
 
 ## Exercises
 
@@ -265,7 +281,7 @@ assert "double" in engine.nexus._workflows
 - The `Preset` enum (`NONE`, `SAAS`, `ENTERPRISE`) maintains cross-SDK parity.
 - `EnterpriseMiddlewareConfig` sets the CORS origins and metrics for the engine.
 - To set the rate limit, call `apply_preset()` with `NexusConfig(rate_limit=...)`.
-- No preset checks logins. Install `NexusAuthPlugin` for HTTP, and block the MCP port.
+- No preset checks logins. Install `NexusAuthPlugin` for HTTP, check its open routes, and block the MCP port.
 
 ## Next Chapter
 

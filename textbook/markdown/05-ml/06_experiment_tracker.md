@@ -83,6 +83,8 @@ A `RunRecord` does not hold the metrics. Use `list_metrics()` to read them.
 
 ### Step 1: Create a Tracker
 
+> **Where await works:** In a notebook, you can run these lines as they are. In a `.py` file, `await` outside a function is a syntax error. Put the lines inside `async def main():` and call `asyncio.run(main())`, as the full script `textbook/python/05-ml/06_experiment_tracker.py` does.
+
 ```python
 from kailash_ml import ExperimentTracker
 

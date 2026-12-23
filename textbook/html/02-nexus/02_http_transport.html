@@ -39,7 +39,8 @@
   <h2>Concepts</h2>
 
   <h3>The Transport ABC</h3>
-  <p>Every Nexus transport implements the <code>Transport</code> abstract base class, which defines a uniform contract: <code>name</code>, <code>start(registry)</code>, <code>stop()</code>, <code>is_running</code>, and an optional <code>on_handler_registered()</code> hook for hot-reloading.</p>
+  <p>Every Nexus transport implements the <code>Transport</code> abstract base class, which defines a uniform contract: <code>name</code>, <code>start(registry)</code>, <code>stop()</code>, <code>is_running</code>, and an optional <code>on_handler_registered()</code> hook that adds one new handler.</p>
+  <p>If you create a transport yourself, you must also call these methods yourself. In this version, <code>Nexus.start()</code> runs only its own HTTP server and its built-in MCP server. It does not start transports that you add with <code>app.add_transport()</code>. Chapter 3 shows this.</p>
 
   <h3>Middleware Queuing</h3>
   <p>HTTPTransport supports adding middleware and endpoints <em>before</em> the underlying FastAPI gateway exists. These are queued internally and applied when the gateway initializes during <code>start()</code>.</p>

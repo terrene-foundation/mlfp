@@ -299,6 +299,69 @@ for access in ("read", "write"):
                  task_id="task-no-paths") == "auto_approved"
 ```
 
+### Step 9: Know What an Empty Field Means
+
+`allowed_actions` is the safe one: an empty list means nothing is allowed. In the other dimensions, an empty or missing field means **no limit**:
+
+| Field                                         | Empty or left out means  |
+| --------------------------------------------- | ------------------------ |
+| `allowed_actions`                             | Nothing is allowed       |
+| `read_paths`, `write_paths`                   | Every path is allowed    |
+| `blocked_data_types`                          | No data type is blocked  |
+| `allowed_channels`                            | Every channel is allowed |
+| `financial`                                   | Any cost is allowed      |
+| `active_hours_start` or `active_hours_end`    | Any time is allowed      |
+| `max_actions_per_day`, `max_actions_per_hour` | Any number of actions    |
+| No envelope at all                            | Every action is allowed  |
+
+```python
+from kailash.trust.pact.config import (
+    CommunicationConstraintConfig, TemporalConstraintConfig,
+)
+
+def ask(context: dict, **dimensions) -> str:
+    """Ask for the action "send" under an envelope with these dimensions."""
+    limits = {
+        "operational": OperationalConstraintConfig(allowed_actions=["send"]),
+        **dimensions,
+    }
+    engine = engine_with(ConstraintEnvelopeConfig(id="env-empty", **limits))
+    return engine.verify_action("D1-R1", "send", context).level
+
+
+# Actions: an empty list blocks everything
+no_actions = OperationalConstraintConfig(allowed_actions=[])
+assert ask({}, operational=no_actions) == "blocked"
+
+# Channels: an empty list allows every channel
+mail = {"channel": "email"}
+only_chat = CommunicationConstraintConfig(allowed_channels=["chat"])
+no_channels = CommunicationConstraintConfig(allowed_channels=[])
+assert ask(mail, communication=only_chat) == "blocked"
+assert ask(mail, communication=no_channels) == "auto_approved"
+
+# Money: without a financial part, any cost is allowed
+cost = {"cost": 1_000_000.0}
+small_budget = FinancialConstraintConfig(max_spend_usd=100.0)
+assert ask(cost, financial=small_budget) == "blocked"
+assert ask(cost, financial=None) == "auto_approved"
+
+# Hours: you need both a start and an end. One alone sets no limit.
+now = datetime.now(UTC)
+start = (now + timedelta(hours=2)).strftime("%H:%M")
+end = (now + timedelta(hours=3)).strftime("%H:%M")
+later = TemporalConstraintConfig(active_hours_start=start, active_hours_end=end)
+no_end = TemporalConstraintConfig(active_hours_start=start)
+assert ask({}, temporal=later) == "blocked"
+assert ask({}, temporal=no_end) == "auto_approved"
+
+# The engine can only check what you tell it. Leave out the channel, and
+# the channel limit is not checked.
+assert ask({}, communication=only_chat) == "auto_approved"
+```
+
+The last check matters: the engine only checks what your code passes in the context. Always pass the path, channel, data type and cost of the action.
+
 ## Common Mistakes
 
 1. **Widening instead of tightening** -- Attempting to give a subordinate more permissive limits than the supervisor. Always validate with `RoleEnvelope.validate_tightening()`.
@@ -308,6 +371,8 @@ for access in ("read", "write"):
 3. **Ignoring the intersection semantics** -- An action blocked in ANY layer is blocked in the intersection. An action must be allowed in ALL layers to be effective.
 
 4. **Reading an empty path list as "no access"** -- It means no limit. Repeat the same paths in every envelope, and check that the effective lists are not empty.
+
+5. **Leaving out the context** -- The engine cannot check a path, channel or cost that you do not pass to `verify_action()`.
 
 ## Exercises
 
@@ -325,6 +390,7 @@ for access in ("read", "write"):
 - Task envelopes provide ephemeral narrowing that expires automatically
 - NaN and Inf are explicitly rejected as security invariants
 - An empty path list means no path limit, so repeat the paths in every envelope
+- Only an empty `allowed_actions` list means "nothing allowed"
 
 ## Next Chapter
 

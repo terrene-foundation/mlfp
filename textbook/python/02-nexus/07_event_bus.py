@@ -201,8 +201,9 @@ assert history[2]["data"]["index"] == 4  # Most recent
 # Nexus creates an EventBus internally (capacity=256). The
 # HandlerRegistry publishes HANDLER_REGISTERED events automatically
 # when handlers are added via app.handler() or app.register_handler().
-# In production with a running server, the dispatch loop moves these
-# events to history and fans them out to subscribers.
+# In this version, app.start() does not start this bus. To run it with your
+# server, call app.add_startup_handler(app._event_bus.start) before
+# app.start(). Chapter 4 shows this.
 
 from nexus import Nexus
 

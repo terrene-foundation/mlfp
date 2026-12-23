@@ -190,6 +190,8 @@ assert [e["data"]["handler_name"] for e in registered] == ["multiply"]
 
 Nexus creates an EventBus internally (capacity=256). The HandlerRegistry publishes `HANDLER_REGISTERED` events automatically.
 
+In this version, `app.start()` does not start this bus. To run it with your server, call `app.add_startup_handler(app._event_bus.start)` before `app.start()`. Chapter 4 shows this.
+
 ## Common Mistakes
 
 | Mistake                                          | Problem                          | Fix                                         |

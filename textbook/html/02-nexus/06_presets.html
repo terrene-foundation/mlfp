@@ -111,7 +111,30 @@ saas_app.add_plugin(
 assert "nexus_auth" in saas_app.plugins
 stack = [m.cls.__name__ for m in saas_app.fastapi_app.user_middleware]
 assert "JWTMiddleware" in stack</code></pre>
-  <p>An HTTP request without a valid token now gets a 401 answer. In a real app, read the secret from <code>.env</code>.</p>
+  <p>In a real app, read the secret from <code>.env</code>.</p>
+  <p>A request without a valid token now gets a 401 answer, except on a short list of open routes. By default these are <code>/health</code>, <code>/metrics</code>, <code>/docs</code>, <code>/openapi.json</code>, <code>/redoc</code>, <code>/auth/login</code>, <code>/auth/refresh</code> and <code>/auth/sso/*</code>. So everyone can read your metrics and your API description. To choose your own list, use <code>JWTConfig(secret=..., exempt_paths=["/health"])</code>.</p>
+  <p>Send two kinds of request without a token, to see both cases:</p>
+  <pre><code class="language-python">import asyncio
+
+import httpx
+
+
+def send(app: Nexus, method: str, path: str) -&gt; httpx.Response:
+    """Send one request, without a token, inside this process."""
+
+    async def run() -&gt; httpx.Response:
+        transport = httpx.ASGITransport(app=app.fastapi_app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://localhost"
+        ) as client:
+            return await client.request(method, path)
+
+    return asyncio.run(run())
+
+
+assert send(saas_app, "GET", "/workflows").status_code == 401  # Protected
+assert send(saas_app, "GET", "/health").status_code == 200  # Open to everyone
+assert send(saas_app, "GET", "/metrics").status_code == 200  # Open to everyone</code></pre>
 
   <div class="warning">
     <strong>Security warning:</strong> <code>NexusAuthPlugin</code> protects HTTP only. Nexus also starts a built-in MCP server on <code>mcp_port</code> (default 3001), open on every network interface. It answers without a login check, and <code>enable_auth=True</code> does not change that. Block that port with a firewall, or do not publish it from your container.
@@ -157,22 +180,9 @@ assert engine2.enterprise_config.rate_limit_rpm == 500</code></pre>
 
   <p>The engine passes the CORS origins and the metrics switch on to Nexus. The other switches, such as <code>enable_audit</code>, are stored but do not add middleware.</p>
   <p><code>rate_limit_rpm</code> is stored too, but the server does not use it. The server tells each caller the real limit in a response header, and it is still 100, the default. <code>Nexus(preset=..., rate_limit=500)</code> has the same problem. To change the limit, build without a preset and then call <code>apply_preset()</code> with your own <code>NexusConfig</code>:</p>
-  <pre><code class="language-python">import asyncio
-
-import httpx
-
-
-def enforced_limit(app: Nexus) -&gt; str:
-    """Send one request inside this process and read the limit header."""
-
-    async def send() -&gt; httpx.Response:
-        transport = httpx.ASGITransport(app=app.fastapi_app)
-        async with httpx.AsyncClient(
-            transport=transport, base_url="http://localhost"
-        ) as client:
-            return await client.get("/health")
-
-    return asyncio.run(send()).headers["X-RateLimit-Limit"]
+  <pre><code class="language-python">def enforced_limit(app: Nexus) -&gt; str:
+    """Read the limit header of one answer."""
+    return send(app, "GET", "/health").headers["X-RateLimit-Limit"]
 
 
 assert enforced_limit(engine2.nexus) == "100"  # Not 500
@@ -207,6 +217,7 @@ assert "double" in engine.nexus._workflows</code></pre>
   <table>
     <tr><th>Mistake</th><th>Problem</th><th>Fix</th></tr>
     <tr><td>Expecting the <code>saas</code> preset to check logins</td><td>Anyone can call your workflows</td><td>Install <code>NexusAuthPlugin</code></td></tr>
+    <tr><td>Expecting the login check on every route</td><td><code>/metrics</code> and <code>/docs</code> are open</td><td>Set <code>exempt_paths</code> in <code>JWTConfig</code></td></tr>
     <tr><td>Misspelling preset name</td><td><code>ValueError</code></td><td>Check <code>PRESETS.keys()</code></td></tr>
     <tr><td>Logging NexusConfig with secrets</td><td>Security leak</td><td>Use <code>repr()</code> which redacts</td></tr>
   </table>
@@ -219,7 +230,7 @@ assert "double" in engine.nexus._workflows</code></pre>
     <li><code>NexusEngine.builder()</code> provides a fluent builder for production.</li>
     <li>The <code>Preset</code> enum maintains cross-SDK parity with Rust.</li>
     <li>To set the rate limit, call <code>apply_preset()</code> with <code>NexusConfig(rate_limit=...)</code>.</li>
-    <li>No preset checks logins. Install <code>NexusAuthPlugin</code> for HTTP, and block the MCP port.</li>
+    <li>No preset checks logins. Install <code>NexusAuthPlugin</code> for HTTP, check its open routes, and block the MCP port.</li>
   </ul>
 
   <div class="nav">

@@ -125,6 +125,8 @@ group = FeatureGroup(schema, dataflow=db)
 
 The data holds 20 users, each measured on 1 January and again on 1 February.
 
+> **Where await works:** In a notebook, you can run these lines as they are. In a `.py` file, `await` outside a function is a syntax error. Put the lines inside `async def main():` and call `asyncio.run(main())`, as the full script `textbook/python/05-ml/05_feature_store.py` does.
+
 ```python
 from datetime import datetime
 

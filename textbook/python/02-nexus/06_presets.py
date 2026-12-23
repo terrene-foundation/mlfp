@@ -159,8 +159,8 @@ apply_preset(saas_app, "saas", NexusConfig(jwt_secret=secrets.token_urlsafe(32))
 assert "CSRFMiddleware" in [m.name for m in saas_app.middleware]
 assert saas_app.plugins == {}  # No JWT, RBAC, tenant or audit plugin
 
-# To check logins, install NexusAuthPlugin. A request without a valid
-# token then gets a 401 answer. In a real app, read the secret from .env.
+# To check logins, install NexusAuthPlugin. In a real app, read the secret
+# from .env.
 from nexus.auth import JWTConfig, NexusAuthPlugin
 
 saas_app.add_plugin(
@@ -170,6 +170,34 @@ saas_app.add_plugin(
 assert "nexus_auth" in saas_app.plugins
 stack = [m.cls.__name__ for m in saas_app.fastapi_app.user_middleware]
 assert "JWTMiddleware" in stack
+
+# Now a request without a valid token gets a 401 answer, except on a short
+# list of open routes. By default these are /health, /metrics, /docs,
+# /openapi.json, /redoc, /auth/login, /auth/refresh and /auth/sso/*. So
+# everyone can read your metrics and your API description. To choose your
+# own list, use JWTConfig(secret=..., exempt_paths=["/health"]).
+
+import asyncio
+
+import httpx
+
+
+def send(app: Nexus, method: str, path: str) -> httpx.Response:
+    """Send one request, without a token, inside this process."""
+
+    async def run() -> httpx.Response:
+        transport = httpx.ASGITransport(app=app.fastapi_app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://localhost"
+        ) as client:
+            return await client.request(method, path)
+
+    return asyncio.run(run())
+
+
+assert send(saas_app, "GET", "/workflows").status_code == 401  # Protected
+assert send(saas_app, "GET", "/health").status_code == 200  # Open to everyone
+assert send(saas_app, "GET", "/metrics").status_code == 200  # Open to everyone
 
 # NexusAuthPlugin protects HTTP only. Nexus also starts a built-in MCP
 # server on mcp_port (default 3001), open on every network interface. It
@@ -247,22 +275,10 @@ assert engine2.enterprise_config.rate_limit_rpm == 500
 # problem. To change the limit, build without a preset and then call
 # apply_preset() with your own NexusConfig.
 
-import asyncio
-
-import httpx
-
 
 def enforced_limit(app: Nexus) -> str:
-    """Send one request inside this process and read the limit header."""
-
-    async def send() -> httpx.Response:
-        transport = httpx.ASGITransport(app=app.fastapi_app)
-        async with httpx.AsyncClient(
-            transport=transport, base_url="http://localhost"
-        ) as client:
-            return await client.get("/health")
-
-    return asyncio.run(send()).headers["X-RateLimit-Limit"]
+    """Read the limit header of one answer."""
+    return send(app, "GET", "/health").headers["X-RateLimit-Limit"]
 
 
 assert enforced_limit(engine2.nexus) == "100"  # Not 500

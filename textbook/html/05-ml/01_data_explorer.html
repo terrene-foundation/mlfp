@@ -125,6 +125,10 @@ df = pl.DataFrame({
 })</code></pre>
 
 <h3>Step 2: Instantiate and Profile</h3>
+<div class="callout">
+<strong>Where await works:</strong> In a notebook, you can run these lines as they are. In a <code>.py</code> file, <code>await</code> outside a function is a syntax error. Put the lines inside <code>async def main():</code> and call <code>asyncio.run(main())</code>, as the full script <code>textbook/python/05-ml/01_data_explorer.py</code> does.
+</div>
+
 <pre><code class="language-python">from kailash_ml import DataExplorer
 from kailash_ml.engines.data_explorer import DataProfile
 
@@ -133,10 +137,6 @@ profile = await explorer.profile(df)
 
 assert profile.n_rows == 10
 assert profile.n_columns == 5</code></pre>
-
-<div class="callout">
-<strong>Async by default:</strong> <code>profile()</code> is an async method. In scripts, wrap the call in <code>asyncio.run(main())</code>. In Jupyter, use top-level <code>await</code>.
-</div>
 
 <h3>Step 3: Inspect Column Statistics</h3>
 <pre><code class="language-python">age_col = next(cp for cp in profile.columns if cp.name == "age")

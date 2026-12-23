@@ -156,6 +156,10 @@ group = FeatureGroup(schema, dataflow=db)</code></pre>
 <h3>Step 3: Write Features</h3>
 <p>The data holds 20 users, each measured on 1 January and again on 1 February.</p>
 
+<div class="callout">
+<strong>Where await works:</strong> In a notebook, you can run these lines as they are. In a <code>.py</code> file, <code>await</code> outside a function is a syntax error. Put the lines inside <code>async def main():</code> and call <code>asyncio.run(main())</code>, as the full script <code>textbook/python/05-ml/05_feature_store.py</code> does.
+</div>
+
 <pre><code class="language-python">from datetime import datetime
 
 import polars as pl

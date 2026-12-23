@@ -124,6 +124,10 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 
 <h2>Code Walkthrough</h2>
 <h3>Step 1: Set Up Infrastructure</h3>
+<div class="callout">
+<strong>Where await works:</strong> In a notebook, you can run these lines as they are. In a <code>.py</code> file, <code>await</code> outside a function is a syntax error. Put the lines inside <code>async def main():</code> and call <code>asyncio.run(main())</code>, as the full script <code>textbook/python/05-ml/07_training_pipeline.py</code> does.
+</div>
+
 <pre><code class="language-python">from kailash.db.connection import ConnectionManager
 from kailash_ml import FeatureField, FeatureSchema, ModelRegistry, TrainingPipeline
 from kailash_ml.engines.model_registry import LocalFileArtifactStore

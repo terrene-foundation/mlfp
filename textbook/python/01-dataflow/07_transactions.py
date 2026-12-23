@@ -85,13 +85,29 @@ print("Transaction managers accessible via db")
 DEBIT = "UPDATE accounts SET balance = balance - ? WHERE id = ? AND balance >= ?"
 CREDIT = "UPDATE accounts SET balance = balance + ? WHERE id = ?"
 
+
+def change_one(
+    tx: SyncTransactionScope, sql: str, params: list[object], problem: str
+) -> None:
+    """Run an UPDATE and raise ValueError unless it changed exactly one row.
+
+    An UPDATE that matches no row is not an error for the database. Without
+    this check, a transfer to an account that does not exist would take the
+    sender's money and still commit.
+    """
+    # On SQLite, execute_raw() returns a cursor; rowcount is the number of
+    # rows changed. (PostgreSQL returns text such as "UPDATE 1" instead.)
+    if tx.execute_raw(sql, params).rowcount != 1:
+        raise ValueError(problem)
+
+
 with manager.begin() as tx:
     assert isinstance(tx, SyncTransactionScope)
     assert tx.status == "active"
     assert tx.isolation_level == "READ COMMITTED", "Default isolation"
 
-    tx.execute_raw(DEBIT, [200.0, "alice", 200.0])
-    tx.execute_raw(CREDIT, [200.0, "bob"])
+    change_one(tx, DEBIT, [200.0, "alice", 200.0], "Debit failed")
+    change_one(tx, CREDIT, [200.0, "bob"], "Credit failed")
 
 # The block ended normally, so both changes were saved
 assert tx.status == "committed"
@@ -106,22 +122,43 @@ print(f"Committed {tx.id}: alice={balance('alice')}, bob={balance('bob')}")
 
 def transfer(source: str, target: str, amount: float) -> None:
     """Move money between two accounts, or change nothing at all."""
+    # A negative amount would move money the wrong way
+    if not amount > 0:
+        raise ValueError("Amount must be positive")
+
     with manager.begin() as tx:
-        tx.execute_raw(CREDIT, [amount, target])
-        debit = tx.execute_raw(DEBIT, [amount, source, amount])
-        # rowcount is the number of rows changed. 0 means the condition
-        # "balance >= amount" failed.
-        if debit.rowcount == 0:
-            raise ValueError("Insufficient funds")
+        change_one(
+            tx,
+            DEBIT,
+            [amount, source, amount],
+            "Insufficient funds or unknown sender",
+        )
+        change_one(tx, CREDIT, [amount, target], "Unknown recipient")
 
 
-try:
-    transfer("alice", "bob", 9999.0)
-    assert False, "Should have raised ValueError"
-except ValueError as e:
-    assert str(e) == "Insufficient funds"
+def assert_rejected(source: str, target: str, amount: float, reason: str) -> None:
+    """Check that a transfer fails for this reason and changes no balance."""
+    before = (balance("alice"), balance("bob"))
+    message = "no error"
+    try:
+        transfer(source, target, amount)
+    except ValueError as e:
+        message = str(e)
+    assert (balance("alice"), balance("bob")) == before, "A balance changed"
+    assert message == reason
 
-# Bob was credited first, but the rollback took the money back
+
+# Alice is debited first, but "carol" has no account. The credit changes no
+# row, so transfer() raises, and the rollback gives Alice her money back.
+assert_rejected("alice", "carol", 25.0, "Unknown recipient")
+
+# Alice does not have this much money
+assert_rejected("alice", "bob", 9999.0, "Insufficient funds or unknown sender")
+
+# These are refused before a transaction starts
+assert_rejected("alice", "bob", 0.0, "Amount must be positive")
+assert_rejected("alice", "bob", -50.0, "Amount must be positive")
+
 assert balance("alice") == 800.0
 assert balance("bob") == 700.0
 print("Rolled back: no balance changed")
@@ -135,8 +172,8 @@ print("Rolled back: no balance changed")
 
 with manager.begin(isolation_level="SERIALIZABLE") as tx:
     assert tx.isolation_level == "SERIALIZABLE"
-    tx.execute_raw(DEBIT, [100.0, "bob", 100.0])
-    tx.execute_raw(CREDIT, [100.0, "alice"])
+    change_one(tx, DEBIT, [100.0, "bob", 100.0], "Debit failed")
+    change_one(tx, CREDIT, [100.0, "alice"], "Credit failed")
 
 assert tx.status == "committed"
 assert balance("alice") == 900.0
@@ -151,13 +188,13 @@ print("SERIALIZABLE transaction committed")
 # "OperationalError: database is locked".
 
 with manager.begin() as tx:
-    tx.execute_raw(CREDIT, [50.0, "alice"])
+    change_one(tx, CREDIT, [50.0, "alice"], "Credit failed")
 
     tx.execute_raw("SAVEPOINT before_bonus")
-    tx.execute_raw(CREDIT, [1_000_000.0, "bob"])  # a mistake
+    change_one(tx, CREDIT, [1_000_000.0, "bob"], "Credit failed")  # a mistake
     tx.execute_raw("ROLLBACK TO SAVEPOINT before_bonus")
 
-    tx.execute_raw(CREDIT, [25.0, "bob"])
+    change_one(tx, CREDIT, [25.0, "bob"], "Credit failed")
 
 assert balance("alice") == 950.0, "Change before the savepoint is kept"
 assert balance("bob") == 625.0, "Only the correct bonus is saved"
@@ -168,9 +205,9 @@ print("Savepoint: the mistake was undone, the rest was committed")
 
 stats = db.transactions.get_stats()
 assert stats == {
-    "total_started": 4,
+    "total_started": 5,
     "total_committed": 3,
-    "total_rolled_back": 1,
+    "total_rolled_back": 2,
 }
 print(f"Stats: {stats}")
 

@@ -15,6 +15,7 @@
 # Run: uv run python textbook/python/00-core/10_connection_manager.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -139,12 +140,16 @@ async def test_transactions():
 
     # Successful transaction: transfer 25 from account 1 to account 2
     async with conn.transaction() as tx:
-        await tx.execute(
+        debit = await tx.execute(
             "UPDATE accounts SET balance = balance - ? WHERE id = ?", 25.0, 1
         )
-        await tx.execute(
+        credit = await tx.execute(
             "UPDATE accounts SET balance = balance + ? WHERE id = ?", 25.0, 2
         )
+        # An UPDATE that matches no row is not an error. Check that each one
+        # changed exactly one row, or money could vanish when an id is wrong.
+        if debit.rowcount != 1 or credit.rowcount != 1:
+            raise ValueError("Transfer failed: account not found")
 
     rows = await conn.fetch("SELECT * FROM accounts ORDER BY id")
     assert rows[0]["balance"] == 75.0, "Account 1 debited"

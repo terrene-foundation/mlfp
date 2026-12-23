@@ -13,8 +13,6 @@
 # ════════════════════════════════════════════════════════════════════════
 """
 
-from __future__ import annotations
-
 from nexus.transports import MCPTransport, Transport
 
 # ── 1. MCPTransport overview ──────────────────────────────────────
@@ -81,56 +79,115 @@ assert mcp_default._namespace == "nexus"
 assert mcp_default._server_name == "kailash-nexus"
 
 # ── 7. Adding MCPTransport to Nexus ───────────────────────────────
-# Nexus already runs a built-in MCP server on mcp_port (default 3001).
-# Its tool names are the plain workflow names, with no prefix. It has no
-# login check, so keep that port closed to other machines.
-# MCPTransport is an extra, opt-in MCP server with prefixed tool names.
-# It needs the fastmcp package, and a port that nothing else uses.
+# Nexus creates a built-in MCP server on mcp_port (default 3001). This is
+# the server that agents reach after app.start(). Its tool names are the
+# plain workflow names, with no prefix. It has no login check, so keep that
+# port closed to other machines.
 #
-# Use app.add_transport() to register it for lifecycle management.
-# Nexus.start() calls transport.start(registry) on all transports.
+# app.add_transport() adds a transport to a list inside Nexus. In this
+# version, that is all it does for MCPTransport:
+#   - app.start() does not start the added transport.
+#   - A new handler is not passed on to it.
+#   - app.stop() does not call its stop().
+# To see this for ourselves, we use an MCPTransport that notes each call.
+
+import asyncio
 
 from nexus import Nexus
 
-app = Nexus(
-    api_port=8000,
-    enable_durability=False,
-)
 
-custom_mcp = MCPTransport(port=5001, namespace="tutorial")
+class RecordingMCPTransport(MCPTransport):
+    """An MCPTransport that notes each call it gets from Nexus."""
+
+    def __init__(self, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.calls: list[str] = []
+
+    async def start(self, registry) -> None:
+        self.calls.append("start")
+
+    async def stop(self) -> None:
+        self.calls.append("stop")
+
+    def on_handler_registered(self, handler_def) -> None:
+        self.calls.append("on_handler_registered")
+
+
+app = Nexus(api_port=8000, enable_durability=False)
+custom_mcp = RecordingMCPTransport(port=5001, namespace="tutorial")
 result = app.add_transport(custom_mcp)
 
 assert result is app  # add_transport() returns the app, so calls can be chained
-
-# The transport is now managed by Nexus
 assert custom_mcp in app._transports
 
-# ── 8. Handler registration and MCP tools ─────────────────────────
-# When Nexus registers a handler, it notifies all transports via
-# on_handler_registered(). MCPTransport uses this to hot-register
-# new MCP tools at runtime (if the server is already running).
+# ── 8. The built-in MCP server serves your handlers ───────────────
+# Register a handler. Then ask the built-in server for its tool list. This
+# is the answer that an agent gets when it sends "tools/list".
+
+
+@app.handler("greet", description="Greet a user")
+async def greet(name: str) -> dict:
+    return {"message": f"Hello, {name}!"}
+
+
+reply = asyncio.run(app._mcp_server._handle_list_tools({}, request_id=1))
+tool_names = [tool["name"] for tool in reply["result"]["tools"]]
+
+assert tool_names == ["greet"]  # Plain name, not "tutorial_greet"
+assert custom_mcp.calls == []  # The added transport was not told
+
+# In this version, the built-in server passes an agent's arguments as one
+# dict named "parameters". So a tool call to "greet", which expects "name",
+# fails. If "name" had a default value, the tool would run but ignore what
+# the agent sent. A handler for agents must take "parameters: dict".
 #
-# In this tutorial, the server isn't running, so on_handler_registered
-# is a no-op. But the handler is still in the registry for when
-# start() is eventually called.
+# Nexus reads the type "dict" from the function. The line "from __future__
+# import annotations" turns that type into plain text, and the call then
+# fails. So this file does not have that line.
 
-from nexus.registry import HandlerDef
 
-example_def = HandlerDef(
-    name="example",
-    description="An example handler",
+@app.handler("greet_agent", description="Greet a user, for agents")
+async def greet_agent(parameters: dict) -> dict:
+    return {"message": f"Hello, {parameters['name']}!"}
+
+
+def call_tool(name: str) -> dict:
+    """Return the built-in server's answer to a "tools/call" request."""
+    request = {"name": name, "arguments": {"name": "Ada"}}
+    return asyncio.run(app._mcp_server._handle_call_tool(request, request_id=2))
+
+
+assert (
+    "Required parameter 'name' not provided" in call_tool("greet")["error"]["message"]
 )
+assert "Hello, Ada!" in call_tool("greet_agent")["result"]["content"][0]["text"]
 
-# Before start, on_handler_registered is safe to call (no-op)
-custom_mcp.on_handler_registered(example_def)
-assert custom_mcp._server is None  # Still no server, call was a no-op
+# Now call app.start(). Normally it opens two ports and waits. Here we
+# replace the two functions that open the ports, so that they only write
+# down their name. Then we can see which servers app.start() really starts.
+
+servers_started: list[str] = []
+app._mcp_server.run = lambda: servers_started.append("built-in MCP")
+app._http_transport.run_blocking = lambda host: servers_started.append("HTTP")
+
+app.start()
+app._mcp_thread.join(timeout=10)
+app.stop()
+
+assert sorted(servers_started) == ["HTTP", "built-in MCP"]
+assert custom_mcp.calls == []  # Never started, and never stopped
+
+# If you need an MCPTransport, your own code must call its start() and
+# stop(), and on_handler_registered() for each handler you add later. It
+# also needs the fastmcp package and a port that nothing else uses. For
+# most apps, use the built-in server.
 
 # ── 9. Background thread architecture ─────────────────────────────
 # MCPTransport runs the FastMCP server in a daemon thread with its
 # own asyncio event loop. This is because the main thread is blocked
 # by uvicorn (HTTP), so MCP needs its own loop.
 #
-# Thread lifecycle:
+# Thread lifecycle, when you call these methods:
 #   start() -> creates FastMCP, registers tools, spawns thread
 #   stop()  -> signals the loop to stop, joins the thread (5s timeout)
 #
@@ -142,10 +199,11 @@ assert mcp._thread is None  # No thread until start() is called
 # - MCPTransport registers handlers as MCP tools for AI agents
 # - Tool names are "{namespace}_{handler_name}" to avoid collisions
 # - Runs in a background daemon thread with its own event loop
-# - Added to Nexus via app.add_transport(MCPTransport(...))
-# - Nexus also has a built-in MCP server on mcp_port (default 3001)
+# - The built-in MCP server on mcp_port (default 3001) serves your handlers
+# - Handlers for agents take one argument, parameters: dict
+# - app.add_transport() lists a transport, but app.start() does not start it
 # - health_check() reports transport status
-# - Hot-registers new tools via on_handler_registered()
-# - NOTE: We don't call start() because it requires FastMCP + blocks
+# - on_handler_registered() adds one tool, but Nexus does not call it
+# - NOTE: The start() call above opened no ports. A real one blocks.
 
 print("PASS: 02-nexus/03_mcp_transport")

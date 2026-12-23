@@ -101,6 +101,8 @@ df = pl.DataFrame({
 
 ### Step 2: Instantiate and Profile
 
+> **Where await works:** In a notebook, you can run these lines as they are. In a `.py` file, `await` outside a function is a syntax error. Put the lines inside `async def main():` and call `asyncio.run(main())`, as the full script `textbook/python/05-ml/01_data_explorer.py` does.
+
 ```python
 from kailash_ml import DataExplorer
 from kailash_ml.engines.data_explorer import DataProfile

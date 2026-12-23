@@ -122,7 +122,7 @@ assert history[0]["data"]["index"] == 2  # Oldest surviving
 assert history[2]["data"]["index"] == 4  # Most recent</code></pre>
 
   <div class="callout">
-    <strong>Note:</strong> Nexus creates an EventBus internally (capacity=256). The HandlerRegistry publishes <code>HANDLER_REGISTERED</code> events automatically when handlers are added.
+    <strong>Note:</strong> Nexus creates an EventBus internally (capacity=256). The HandlerRegistry publishes <code>HANDLER_REGISTERED</code> events automatically when handlers are added. In this version, <code>app.start()</code> does not start this bus. To run it with your server, call <code>app.add_startup_handler(app._event_bus.start)</code> before <code>app.start()</code> (see Chapter 4).
   </div>
 
   <h2>Common Mistakes</h2>

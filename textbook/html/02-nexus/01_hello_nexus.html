@@ -98,6 +98,7 @@ workflow = builder.build(name="greeter")
 
 app.register("greet", workflow)</code></pre>
   <p><code>register()</code> makes the workflow available on all channels. After this call, the workflow is accessible at <code>POST /workflows/greet/execute</code> (HTTP), as a CLI command, and as an MCP tool.</p>
+  <p><strong>MCP arguments:</strong> In this version, a handler with named arguments, such as <code>greet(name)</code>, works over HTTP but not when an agent calls it over MCP. Chapter 3 shows the form that works for MCP.</p>
 
   <h3>Step 3: Register via @handler</h3>
   <pre><code class="language-python">@app.handler("add", description="Add two numbers")

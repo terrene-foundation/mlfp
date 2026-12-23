@@ -30,12 +30,14 @@ from kailash.trust.pact import (
     intersect_envelopes,
 )
 from kailash.trust.pact.config import (
+    CommunicationConstraintConfig,
     ConstraintEnvelopeConfig,
     DataAccessConstraintConfig,
     DepartmentConfig,
     FinancialConstraintConfig,
     OperationalConstraintConfig,
     OrgDefinition,
+    TemporalConstraintConfig,
 )
 
 # ── 1. Create a ConstraintEnvelopeConfig ─────────────────────────────
@@ -439,5 +441,50 @@ for access in ("read", "write"):
 
 # So repeat the same paths in every envelope, and check that the effective
 # lists are not empty before you rely on them.
+
+# ── 14. What an empty field means in the other dimensions ───────────
+# allowed_actions is the safe one: an empty list means nothing is allowed.
+# In the other dimensions, an empty or missing field means no limit.
+
+
+def ask(context: dict, **dimensions) -> str:
+    """Ask for the action "send" under an envelope with these dimensions."""
+    limits = {
+        "operational": OperationalConstraintConfig(allowed_actions=["send"]),
+        **dimensions,
+    }
+    engine = engine_with(ConstraintEnvelopeConfig(id="env-empty", **limits))
+    return engine.verify_action("D1-R1", "send", context).level
+
+
+# Actions: an empty list blocks everything
+no_actions = OperationalConstraintConfig(allowed_actions=[])
+assert ask({}, operational=no_actions) == "blocked"
+
+# Channels: an empty list allows every channel
+mail = {"channel": "email"}
+only_chat = CommunicationConstraintConfig(allowed_channels=["chat"])
+no_channels = CommunicationConstraintConfig(allowed_channels=[])
+assert ask(mail, communication=only_chat) == "blocked"
+assert ask(mail, communication=no_channels) == "auto_approved"
+
+# Money: without a financial part, any cost is allowed
+cost = {"cost": 1_000_000.0}
+small_budget = FinancialConstraintConfig(max_spend_usd=100.0)
+assert ask(cost, financial=small_budget) == "blocked"
+assert ask(cost, financial=None) == "auto_approved"
+
+# Hours: you need both a start and an end. One alone sets no limit.
+now = datetime.now(UTC)
+start = (now + timedelta(hours=2)).strftime("%H:%M")
+end = (now + timedelta(hours=3)).strftime("%H:%M")
+later = TemporalConstraintConfig(active_hours_start=start, active_hours_end=end)
+no_end = TemporalConstraintConfig(active_hours_start=start)
+assert ask({}, temporal=later) == "blocked"
+assert ask({}, temporal=no_end) == "auto_approved"
+
+# The engine can only check what you tell it. Leave out the channel, and
+# the channel limit is not checked.
+assert ask({}, communication=only_chat) == "auto_approved"
 
 print("PASS: 06-pact/04_envelopes")

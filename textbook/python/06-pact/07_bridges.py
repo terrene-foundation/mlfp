@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from kailash.trust import ConfidentialityLevel, TrustPosture
@@ -302,6 +303,24 @@ for path, expected in (("/incidents/2026-04", True), ("/design/api", False)):
         bridges=[scoped_bridge],
     )
     assert scoped_access.allowed is expected
+
+# Empty shared_paths means NO path limit, even on a "scoped" bridge. The
+# item outside /incidents is now open too.
+no_path_limit = can_access(
+    role_address="D2-R1-T1-R1",
+    knowledge_item=KnowledgeItem(
+        item_id="design-doc",
+        classification=ConfidentialityLevel.RESTRICTED,
+        owning_unit_address="D1-R1-T1",
+        path="/design/api",
+    ),
+    posture=TrustPosture.AUTONOMOUS,
+    compiled_org=compiled,
+    clearances=clearances,
+    ksps=[],
+    bridges=[replace(scoped_bridge, shared_paths=())],
+)
+assert no_path_limit.allowed is True
 
 # ── 7. Ad-hoc bridge with expiry ────────────────────────────────────
 

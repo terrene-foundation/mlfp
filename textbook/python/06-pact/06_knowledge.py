@@ -133,8 +133,10 @@ except AttributeError:
     pass  # Expected: frozen=True
 
 # ── 7. KSP with compartment restrictions ────────────────────────────
-# Compartments on a KSP restrict which compartments can be shared. An
-# item passes only if the KSP lists every compartment the item has.
+# Compartments on a KSP restrict which compartments can be shared. If the
+# KSP lists any compartments, an item passes only if every compartment it
+# has is on that list. If the KSP lists none, there is NO compartment limit.
+# Section 11 shows both cases.
 
 compartmented_ksp = KnowledgeSharePolicy(
     id="ksp-compliance-share",
@@ -331,7 +333,63 @@ one_allows = can_access(
 assert one_allows.allowed is True
 assert one_allows.audit_details["ksp_id"] == "ksp-eng-fin-confidential"
 
-# ── 11. Owning unit semantics ───────────────────────────────────────
+# ── 11. An empty KSP field means NO LIMIT ───────────────────────────
+# The analyst has CONFIDENTIAL clearance but holds no compartments. The
+# item below is CONFIDENTIAL, so step 3 does not check compartments. (It
+# does for SECRET and TOP_SECRET items.) Only the KSP can protect it.
+
+aml_report = KnowledgeItem(
+    item_id="aml-report",
+    classification=ConfidentialityLevel.CONFIDENTIAL,
+    owning_unit_address="D1",
+    compartments=frozenset({"aml-cases"}),
+)
+
+
+def share(compartments: set[str]) -> AccessDecision:
+    """Ask for the AML report under a KSP with these compartments."""
+    policy = KnowledgeSharePolicy(
+        id="ksp-compartments",
+        source_unit_address="D1",
+        target_unit_address="D2",
+        max_classification=ConfidentialityLevel.CONFIDENTIAL,
+        compartments=frozenset(compartments),
+    )
+    return can_access(
+        role_address="D2-R1-R1",
+        knowledge_item=aml_report,
+        posture=TrustPosture.AUTONOMOUS,
+        compiled_org=compiled,
+        clearances=clearances_upgraded,
+        ksps=[policy],
+        bridges=[],
+    )
+
+
+# The KSP lists the item's compartment
+assert share({"aml-cases"}).allowed is True
+
+# The KSP lists other compartments only
+refused = share({"compliance-reports"})
+assert refused.allowed is False
+assert refused.step_failed == 4
+assert refused.audit_details["deny_code"] == "compartment_scope"
+
+# The KSP lists nothing, so this check is skipped
+assert share(set()).allowed is True
+
+# The other optional KSP fields work the same way. Left out, they set no
+# limit. So fill in every limit that you want.
+defaults = cross_dept_ksp
+assert defaults.compartments == frozenset()  # Any compartment
+assert defaults.shared_paths == ()  # Any path
+assert defaults.shared_types == frozenset()  # Any knowledge type
+assert defaults.shared_classifications == frozenset()  # Any level up to the cap
+assert defaults.min_clearance is None  # No extra clearance rule
+assert defaults.conditions == {}  # Any time, any environment
+assert defaults.expires_at is None  # Never expires
+
+# ── 12. Owning unit semantics ───────────────────────────────────────
 # The owning_unit_address determines containment. It should be a D or T
 # prefix, not a role address.
 

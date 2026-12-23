@@ -86,6 +86,8 @@ You do not name the target column. The pipeline takes the first column that is n
 
 ### Step 1: Set Up Infrastructure
 
+> **Where await works:** In a notebook, you can run these lines as they are. In a `.py` file, `await` outside a function is a syntax error. Put the lines inside `async def main():` and call `asyncio.run(main())`, as the full script `textbook/python/05-ml/07_training_pipeline.py` does.
+
 ```python
 from kailash.db.connection import ConnectionManager
 from kailash_ml import FeatureField, FeatureSchema, ModelRegistry, TrainingPipeline

@@ -38,6 +38,9 @@ assert isinstance(app, Nexus)
 #   - POST /workflows/{name}/execute (HTTP API)
 #   - CLI: python -m nexus.cli run {name} --param key=value
 #   - MCP tool: {name}
+# In this version, a handler with named arguments, such as greet(name),
+# works over HTTP but not when an agent calls it over MCP. Tutorial 03
+# shows the form that works for MCP.
 
 builder = WorkflowBuilder()
 builder.add_node(

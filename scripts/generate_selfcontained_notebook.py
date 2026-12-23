@@ -39,9 +39,11 @@ from __future__ import annotations
 
 import argparse
 import ast
+import builtins
 import json
 import re
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 
@@ -254,14 +256,86 @@ def has_side_effects(source: str) -> bool:
     return any(not isinstance(n, (ast.Import, ast.ImportFrom)) for n in body)
 
 
-def build_cell1_content(module: str, exercise_source: str) -> str:
-    """Concatenate every `shared/` helper the exercise needs into one cell body.
+def helper_paths(module: str, exercise_source: str) -> list[str]:
+    """Every `shared/` file the exercise needs, in the order to inline them.
 
     Uses the transitive closure of `shared.*` imports — an exercise that
     only imports `shared.mlfpNN.ex_1` still pulls in `shared.data_loader`
     and `shared.kailash_helpers` if `ex_1.py` itself imports them.
     """
     imports = collect_helper_imports_transitive(exercise_source)
+    paths: list[str] = []
+
+    # Order matters: kailash_helpers is imported by diagnostics which is
+    # imported by ex_N — inline top-down so forward references resolve.
+    if any(i == "shared" or i.startswith("shared.") for i in imports):
+        paths.append("shared/kailash_helpers.py")
+    # data_loader is referenced by some ex_N helpers via `from shared.data_loader`
+    if "shared.data_loader" in imports:
+        paths.append("shared/data_loader.py")
+    # `shared/__init__.py` pulls run_profile in for everyone; inline it only
+    # where one of its functions is used.
+    if "shared.run_profile" in imports and re.search(
+        r"\brun_(alerts|compare|profile|report)\b", exercise_source
+    ):
+        paths.append("shared/run_profile.py")
+
+    # Importing any `shared.mlfpNN.*` first runs `shared/mlfpNN/__init__.py`.
+    # Inline it at the same point when it does more than re-export names:
+    # settings and patches must be in place before the code that needs them.
+    package_init = f"shared/{module}/__init__.py"
+    if any(i.startswith(f"shared.{module}") for i in imports):
+        if has_side_effects(load_helper(package_init)):
+            paths.append(package_init)
+
+    # M6 Ollama bootstrap — every M6 ex_N.py imports from this module, so
+    # it must be inlined BEFORE the per-module diagnostics and ex_N files
+    # (which call make_delegate / DEFAULT_CHAT_MODEL from the bootstrap).
+    if f"shared.{module}._ollama_bootstrap" in imports:
+        paths.append(f"shared/{module}/_ollama_bootstrap.py")
+
+    # Per-module diagnostics: a single file in M5 (print_prescription_pad), a
+    # subpackage in M6. M5's DLDiagnostics itself ships in kailash-ml and is
+    # installed by the Cell 0 pip line.
+    if f"shared.{module}.diagnostics" in imports:
+        paths.append(f"shared/{module}/diagnostics.py")
+        # The subpackage: leaves first, then the files that use them.
+        order = [
+            "_judges",
+            "_plots",
+            "_traces",
+            "retrieval",
+            "output",
+            "alignment",
+            "interpretability",
+            "governance",
+            "agent",
+            "observatory",
+            "__init__",
+        ]
+        paths += [f"shared/{module}/diagnostics/{name}.py" for name in order]
+
+    # Per-exercise ex_N.py, then any companion ex_N_<topic>.py that builds on it
+    for imp in sorted(imports):
+        if m := re.match(rf"^shared\.{module}\.(ex_\d+(?:_\w+)?)$", imp):
+            paths.append(f"shared/{module}/{m.group(1)}.py")
+    return [path for path in paths if (REPO_ROOT / path).exists()]
+
+
+def notebook_namespace(module: str, exercise_source: str) -> Namespace:
+    """The helper files and the exercise as they will meet in the notebook."""
+    paths = helper_paths(module, exercise_source)
+    files = [(path, rewrite_repo_root_resolution(load_helper(path))) for path in paths]
+    return Namespace(files, exercise_source)
+
+
+def build_cell1_content(module: str, exercise_source: str) -> str:
+    """Every `shared/` helper the exercise needs, as one cell body."""
+    files, _ = keep_names_apart(notebook_namespace(module, exercise_source))
+    return helper_cell_source(module, files, exercise_source)
+
+
+def helper_cell_source(module: str, files: list[tuple[str, str]], exercise_source: str) -> str:
     parts: list[str] = [
         "# ══════════════════════════════════════════════════════════════════",
         "# MLFP inlined helpers — DO NOT EDIT (collapse this cell!)",
@@ -270,110 +344,11 @@ def build_cell1_content(module: str, exercise_source: str) -> str:
         "from __future__ import annotations",
         "",
     ]
-
-    # Order matters: kailash_helpers is imported by diagnostics which is
-    # imported by ex_N — inline top-down so forward references resolve.
-    if "shared" in imports or any(i.startswith("shared.") for i in imports):
-        parts.append("# ── shared/kailash_helpers.py ──")
-        parts.append(load_helper("shared/kailash_helpers.py"))
-        parts.append("")
-
-    # data_loader is referenced by some ex_N helpers via `from shared.data_loader`
-    for imp in sorted(imports):
-        if imp == "shared.data_loader":
-            parts.append("# ── shared/data_loader.py ──")
-            parts.append(load_helper("shared/data_loader.py"))
-            parts.append("")
-
-    # `shared/__init__.py` pulls run_profile in for everyone; inline it only
-    # where one of its functions is used.
-    if "shared.run_profile" in imports and re.search(
-        r"\brun_(alerts|compare|profile|report)\b", exercise_source
-    ):
-        parts.append("# ── shared/run_profile.py ──")
-        parts.append(load_helper("shared/run_profile.py"))
-        parts.append("")
-
-    # Importing any `shared.mlfpNN.*` first runs `shared/mlfpNN/__init__.py`.
-    # Inline it at the same point when it does more than re-export names:
-    # settings and patches must be in place before the code that needs them.
-    package_init = f"shared/{module}/__init__.py"
-    if any(i.startswith(f"shared.{module}") for i in imports):
-        source = load_helper(package_init)
-        if has_side_effects(source):
-            parts.append(f"# ── {package_init} ──")
-            parts.append(source)
-            parts.append("")
-
-    # M6 Ollama bootstrap — every M6 ex_N.py imports from this module, so
-    # it must be inlined BEFORE the per-module diagnostics and ex_N files
-    # (which call make_delegate / DEFAULT_CHAT_MODEL from the bootstrap).
-    if f"shared.{module}._ollama_bootstrap" in imports:
-        bootstrap_path = f"shared/{module}/_ollama_bootstrap.py"
-        if (REPO_ROOT / bootstrap_path).exists():
-            parts.append(f"# ── {bootstrap_path} ──")
-            parts.append(load_helper(bootstrap_path))
-            parts.append("")
-
-    # Per-module diagnostics: a single file in M5 (print_prescription_pad), a
-    # subpackage in M6. M5's DLDiagnostics itself ships in kailash-ml and is
-    # installed by the Cell 0 pip line.
-    for imp in sorted(imports):
-        if imp == f"shared.{module}.diagnostics":
-            # M6 has shared/mlfp06/diagnostics/*.py (subpackage, still local)
-            pkg = REPO_ROOT / "shared" / module / "diagnostics"
-            single_file = f"shared/{module}/diagnostics.py"
-            if (REPO_ROOT / single_file).exists():
-                parts.append(f"# ── {single_file} ──")
-                parts.append(load_helper(single_file))
-                parts.append("")
-            if pkg.is_dir():
-                # Inline in a dependency-friendly order: leaves first, then
-                # high-level modules that reference them.
-                order = [
-                    "_judges.py",
-                    "_plots.py",
-                    "_traces.py",
-                    "retrieval.py",
-                    "output.py",
-                    "alignment.py",
-                    "interpretability.py",
-                    "governance.py",
-                    "agent.py",
-                    "observatory.py",
-                    "__init__.py",
-                ]
-                for f in order:
-                    fp = pkg / f
-                    if not fp.exists():
-                        continue
-                    parts.append(f"# ── shared/{module}/diagnostics/{f} ──")
-                    parts.append(load_helper(f"shared/{module}/diagnostics/{f}"))
-                    parts.append("")
-
-    # Per-exercise ex_N.py, then any companion ex_N_<topic>.py that builds on it
-    for imp in sorted(imports):
-        m = re.match(rf"^shared\.{module}\.(ex_\d+(?:_\w+)?)$", imp)
-        if m:
-            ex_file = f"shared/{module}/{m.group(1)}.py"
-            if (REPO_ROOT / ex_file).exists():
-                parts.append(f"# ── {ex_file} ──")
-                parts.append(load_helper(ex_file))
-                parts.append("")
-
-    # Rewrite inlined helpers that themselves import `from shared.*`:
-    # those references now resolve to names already defined in this cell.
-    # Also strip relative imports (`from .x import y`) that appear in the
-    # M6 diagnostics subpackage — those symbols are co-located now.
-    body = "\n".join(parts)
-    body = strip_shared_imports(body)
-    body = strip_relative_imports(body)
-    # Flatten module-style references to leaf names. After inlining,
-    # `_plots.py` contributes PRIMARY, TEMPLATE, etc. at top level; the
-    # consuming files still write `_plots.PRIMARY` which no longer
-    # resolves. Rewrite those to the bare name.
-    body = flatten_module_references(body, ("_plots", "_judges", "_traces"))
-    body = rewrite_repo_root_resolution(body)
+    for path, source in files:
+        parts += [f"# ── {path} ──", source, ""]
+    # Helpers that import `from shared.*`, or `from .x` inside a subpackage,
+    # find those names defined earlier in this cell.
+    body = strip_relative_imports(strip_shared_imports("\n".join(parts)))
     body = dedupe_future_imports(body)
     if needs_real_annotations(exercise_source):
         body += RESET_FUTURE_IMPORTS
@@ -398,21 +373,6 @@ def needs_real_annotations(exercise_source: str) -> bool:
     )
 
 
-def flatten_module_references(source: str, module_names: tuple[str, ...]) -> str:
-    """Replace `module_name.X` with `X` for each named subpackage module.
-
-    The inlining concatenates subpackage files into one namespace, so
-    `_plots.PRIMARY` no longer resolves through a module object — but
-    `PRIMARY` is defined at the same top level. The textual rewrite is
-    safe because these names are chosen to be subpackage-private (leading
-    underscore) and do not appear as prefixes of unrelated identifiers.
-    """
-    for name in module_names:
-        pattern = re.compile(rf"\b{re.escape(name)}\.")
-        source = pattern.sub("", source)
-    return source
-
-
 def rewrite_repo_root_resolution(source: str) -> str:
     """Make `REPO_ROOT = Path(__file__).resolve().parents[N]` Colab-safe.
 
@@ -435,6 +395,421 @@ def rewrite_repo_root_resolution(source: str) -> str:
         source,
     )
     return source
+
+
+# ─────────────────────────────────────────────────────────────────────
+# One namespace for many files: keep names apart
+# ─────────────────────────────────────────────────────────────────────
+#
+# In a script every shared file is a module with its own names. The notebook
+# puts them all into one namespace, so when two files (or a file and the
+# exercise) define the same name, the last definition replaces the others.
+# `keep_names_apart` finds the names where that changes what some code reads,
+# and renames them in the files that must give way: `EPOCHS` of ex_1.py
+# becomes `EPOCHS__ex_1`. A repeated name that changes nothing stays.
+
+EXERCISE = "exercise"
+Position = tuple[int, int]  # line (from 1), column (in UTF-8 bytes)
+Symbol = tuple[str, str]  # the file that defines a name, and the name
+
+
+class GlobalNames:
+    """Where one source file defines and reads its global names."""
+
+    def __init__(self, source: str, package: str = "") -> None:
+        self.source = source
+        self.package = package  # what a relative import starts from
+        self.lines = source.encode().split(b"\n")
+        self.binds: dict[str, list[tuple[int, object]]] = {}  # name -> (statement, what)
+        self.reads: list[tuple[str, int, bool]] = []  # (name, statement, inside a function)
+        self.tokens: list[tuple[str, Position]] = []  # every place that spells a global name
+        self.import_as: list[tuple[str, ast.alias]] = []  # global names set by an import
+        self.shared: dict[str, tuple[str, str]] = {}  # name -> (shared module, its name there)
+        self.shared_as: list[tuple[ast.alias, str, bool]] = []  # (alias, module, top level)
+        self.modules: dict[str, str] = {}  # `from . import _plots`: name -> module
+        self.module_reads: list[tuple[str, str, ast.Attribute, bool]] = []  # `_plots.STYLE`
+        self._scopes: list[tuple[str, set[str], set[str]]] = []  # (kind, local, global)
+        self._deferred = 0
+        self._statement = 0
+        self._body = ast.parse(source).body
+        for self._statement, statement in enumerate(self._body):
+            self._visit(statement)
+
+    # -- scopes --
+
+    def _is_global(self, name: str) -> bool:
+        for depth, (kind, local, declared_global) in enumerate(reversed(self._scopes)):
+            if name in declared_global:
+                return True
+            if name in local and (kind != "class" or depth == 0):
+                return False
+        return True
+
+    def _bind(self, name: str, what: object, position: Position | None) -> None:
+        if self._scopes and self._scopes[-1][0] == "class":
+            if name not in self._scopes[-1][2]:
+                self._scopes[-1][1].add(name)
+                return
+        if self._is_global(name):
+            self.binds.setdefault(name, []).append((self._statement, what))
+            if position is not None:
+                self.tokens.append((name, position))
+
+    def _statement_text(self) -> str:
+        return ast.dump(self._body[self._statement])
+
+    def _in_scope(self, kind: str, local: set[str], declared: set[str], nodes: list) -> None:
+        self._scopes.append((kind, local, declared))
+        for node in nodes:
+            self._visit(node)
+        self._scopes.pop()
+
+    # -- syntax tree --
+
+    def _visit(self, node: ast.AST) -> None:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            self._visit_function(node)
+        elif isinstance(node, ast.ClassDef):
+            for part in [*node.decorator_list, *node.bases, *node.keywords]:
+                self._visit(part)
+            self._in_scope("class", set(), set(), node.body)
+            self._bind(node.name, self._statement_text(), self._name_after_keyword(node))
+        elif isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            self._visit(node.generators[0].iter)
+            local = {n for g in node.generators for n in _stored_names(g.target)}
+            parts = [p for p in ast.iter_child_nodes(node) if not isinstance(p, ast.comprehension)]
+            for i, g in enumerate(node.generators):
+                parts += [*([g.iter] if i else []), *g.ifs]
+            self._in_scope("comprehension", local, set(), parts)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            self._visit_import(node)
+        elif isinstance(node, ast.If) and "TYPE_CHECKING" in ast.unparse(node.test):
+            for part in node.orelse:
+                self._visit(part)
+        elif isinstance(node, ast.Name):
+            position = (node.lineno, node.col_offset)
+            if not isinstance(node.ctx, ast.Load):
+                self._bind(node.id, self._statement_text(), position)
+            elif self._is_global(node.id):
+                self.reads.append((node.id, self._statement, self._deferred > 0))
+                self.tokens.append((node.id, position))
+        elif isinstance(node, ast.Attribute) and self._is_module(node.value):
+            module = self.modules[node.value.id]
+            self.module_reads.append((module, node.attr, node, self._deferred > 0))
+        elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr)):
+            self._visit_assignment(node)
+        elif isinstance(node, ast.Global):
+            line = self.lines[node.lineno - 1]
+            for name in node.names:
+                found = re.search(rb"\b%s\b" % name.encode(), line[node.col_offset + 6 :])
+                self.tokens.append((name, (node.lineno, node.col_offset + 6 + found.start())))
+        else:
+            if isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and node.name:
+                self._bind(node.name, self._statement_text(), None)
+            for part in ast.iter_child_nodes(node):
+                self._visit(part)
+
+    def _is_module(self, node: ast.AST) -> bool:
+        return (
+            isinstance(node, ast.Name) and node.id in self.modules and self._is_global(node.id)
+        )
+
+    def _name_after_keyword(self, node: ast.AST) -> Position:
+        line = self.lines[node.lineno - 1]
+        found = re.compile(rb"(?:async\s+)?(?:def|class)\s+").match(line, node.col_offset)
+        return node.lineno, found.end()
+
+    def _visit_function(self, node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda) -> None:
+        a = node.args
+        arguments = [*a.posonlyargs, *a.args, *a.kwonlyargs, *filter(None, (a.vararg, a.kwarg))]
+        for part in [*a.defaults, *a.kw_defaults, *(x.annotation for x in arguments)]:
+            if part is not None:
+                self._visit(part)
+        body = [node.body] if isinstance(node, ast.Lambda) else node.body
+        if not isinstance(node, ast.Lambda):
+            for part in [*node.decorator_list, *([node.returns] if node.returns else [])]:
+                self._visit(part)
+            self._bind(node.name, self._statement_text(), self._name_after_keyword(node))
+        local, declared = _local_names(body)
+        local |= {x.arg for x in arguments}
+        self._deferred += 1
+        self._in_scope("function", local - declared, declared, body)
+        self._deferred -= 1
+
+    def _visit_assignment(self, node: ast.AST) -> None:
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        for part in (getattr(node, "annotation", None), node.value):
+            if part is not None:
+                self._visit(part)
+        for target in targets:
+            if isinstance(node, ast.AugAssign) and isinstance(target, ast.Name):
+                if self._is_global(target.id):
+                    self.reads.append((target.id, self._statement, self._deferred > 0))
+            if isinstance(node, ast.AnnAssign) and node.value is None:
+                continue  # `x: int` alone sets nothing
+            self._visit(target)
+
+    def _visit_import(self, node: ast.Import | ast.ImportFrom) -> None:
+        module = getattr(node, "module", None) or ""
+        if getattr(node, "level", 0):
+            module = f"{self.package}.{module}".rstrip(".")
+        is_shared = isinstance(node, ast.ImportFrom) and module.split(".")[0] == "shared"
+        for alias in node.names:
+            name = alias.asname or alias.name.split(".")[0]
+            if not is_shared:
+                target = f"{module}.{alias.name}" if module else alias.name
+                target = target if alias.asname or module else name
+                before = len(self.tokens)
+                self._bind(name, ("import", target), (0, 0))
+                if len(self.tokens) > before:  # a global name; its text is in the alias
+                    self.tokens.pop()
+                    self.import_as.append((name, alias))
+                continue
+            top_level = not self._scopes
+            if _shared_import_to_path(f"{module}.{alias.name}") is not None:
+                self.modules[name] = f"{module}.{alias.name}"
+                continue
+            self.shared_as.append((alias, module, top_level))
+            if top_level:
+                self.shared[name] = (module, alias.name)
+                if name != alias.name:  # the notebook gets the line `name = original`
+                    self.binds.setdefault(name, []).append((self._statement, "alias"))
+
+
+_global_names = lru_cache(maxsize=256)(GlobalNames)
+
+
+def _stored_names(node: ast.AST) -> set[str]:
+    return {
+        n.id for n in ast.walk(node) if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load)
+    }
+
+
+def _local_names(body: list[ast.AST]) -> tuple[set[str], set[str]]:
+    """Names a function body sets itself, and names it declares `global`."""
+    local: set[str] = set()
+    declared: set[str] = set()
+    to_do = list(body)
+    while to_do:
+        node = to_do.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            local.add(node.name)
+            continue
+        if isinstance(node, ast.Lambda):
+            continue
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            walrus = [n.target for n in ast.walk(node) if isinstance(n, ast.NamedExpr)]
+            local |= {t.id for t in walrus}
+            continue
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            local |= {a.asname or a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.Global):
+            declared |= set(node.names)
+        elif isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
+            local.add(node.id)
+        elif isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and node.name:
+            local.add(node.name)
+        to_do += ast.iter_child_nodes(node)
+    return local, declared
+
+
+def _is_new_container(statement: ast.stmt) -> bool:
+    """True for `REGISTRY = {}`: two of these look alike but must not be mixed."""
+    value = getattr(statement, "value", None)
+    if isinstance(value, ast.Call):
+        return ast.unparse(value.func) in {"dict", "list", "set", "defaultdict", "deque"}
+    return isinstance(value, (ast.List, ast.Dict)) and ast.unparse(value) in {"[]", "{}"}
+
+
+class Namespace:
+    """The global names of the helper files, in notebook order, and the exercise."""
+
+    def __init__(self, files: list[tuple[str, str]], exercise_source: str) -> None:
+        self.order = [path for path, _ in files]
+        self.files = {path: _global_names(source, _package_of(path)) for path, source in files}
+        self.files[EXERCISE] = _global_names(exercise_source)
+
+    def names_of(self, path: str) -> GlobalNames:
+        if path not in self.files:  # a package that only passes names on
+            self.files[path] = _global_names(load_helper(path), _package_of(path))
+        return self.files[path]
+
+    def origin(self, path: str, name: str) -> Symbol | None:
+        """The definition that `name` means in the file `path`."""
+        names = self.names_of(path)
+        if name in names.shared and name not in names.binds:
+            return self.imported(*names.shared[name])
+        return (path, name) if name in names.binds else None
+
+    def imported(self, module: str, name: str) -> Symbol | None:
+        """The definition that `from module import name` gives."""
+        path = _shared_import_to_path(module)
+        return path and self.origin(path.relative_to(REPO_ROOT).as_posix(), name)
+
+    def same(self, a: Symbol | None, b: Symbol | None, assumed: frozenset = frozenset()) -> bool:
+        """True if it makes no difference which of the two definitions is used."""
+        a, b = self._without_alias(a), self._without_alias(b)
+        if a == b or (a, b) in assumed:
+            return True
+        if a is None or b is None:
+            return False
+        names_a, names_b = self.names_of(a[0]), self.names_of(b[0])
+        binds_a, binds_b = names_a.binds[a[1]], names_b.binds[b[1]]
+        if [what for _, what in binds_a] != [what for _, what in binds_b]:
+            return False
+        if all(isinstance(what, tuple) for _, what in binds_a):  # the same import
+            return True
+        for names, binds in ((names_a, binds_a), (names_b, binds_b)):
+            if any(_is_new_container(names._body[statement]) for statement, _ in binds):
+                return False
+        statements = {s for s, _ in binds_a}
+        return all(
+            self.same(self.origin(a[0], read), self.origin(b[0], read), assumed | {(a, b)})
+            for read, statement, _ in names_a.reads
+            if statement in statements
+        )
+
+    def _without_alias(self, symbol: Symbol | None) -> Symbol | None:
+        if symbol is not None:
+            names = self.names_of(symbol[0])
+            if [what for _, what in names.binds[symbol[1]]] == ["alias"]:
+                return self._without_alias(self.imported(*names.shared[symbol[1]]))
+        return symbol
+
+    def definers(self, name: str) -> list[str]:
+        return [path for path in self.order if name in self.names_of(path).binds]
+
+    def harmful_clashes(self) -> dict[str, list[str]]:
+        """Names that some code would read with another file's meaning, and where."""
+        harmful: dict[str, list[str]] = {}
+        own = self.files[EXERCISE].binds
+
+        def check(reader: str, name: str, wanted: Symbol | None, upto: int, late: bool) -> None:
+            if wanted is None and not hasattr(builtins, name):
+                return  # not defined in the script either
+            name = wanted[1] if wanted else name
+            found = [p for p in self.order[:upto] if name in self.names_of(p).binds]
+            got = (found[-1], name) if found else None
+            if late and name in own:
+                got = (EXERCISE, name)
+            if not self.same(wanted, got):
+                harmful.setdefault(name, []).append(reader)
+
+        for i, path in enumerate(self.order):
+            names = self.files[path]
+            for name, _, deferred in names.reads:
+                upto = len(self.order) if deferred else i + 1
+                check(path, name, self.origin(path, name), upto, deferred)
+            for module, name, _, deferred in names.module_reads:
+                upto = len(self.order) if deferred else i + 1
+                check(path, name, self.imported(module, name), upto, deferred)
+            for alias, module, top_level in names.shared_as:
+                if not top_level or alias.asname:
+                    upto = i + 1 if top_level else len(self.order)
+                    check(path, alias.name, self.imported(module, alias.name), upto, not top_level)
+        for alias, module, _ in self.files[EXERCISE].shared_as:
+            wanted = self.imported(module, alias.name)
+            check(EXERCISE, alias.name, wanted, len(self.order), False)
+        return harmful
+
+    def used_statements(self) -> list[ast.stmt]:
+        """Statements of the helpers and the exercise that can run in this notebook."""
+        used: set[tuple[str, int]] = set()
+        exercise = self.files[EXERCISE]
+        to_do = [(EXERCISE, i) for i in range(len(exercise._body))]
+        for path in self.order:  # everything but functions and classes runs at once
+            body = self.files[path]._body
+            to_do += [(path, i) for i, node in enumerate(body) if not _is_definition(node)]
+        wanted = [self.imported(module, alias.name) for alias, module, _ in exercise.shared_as]
+        while to_do or wanted:
+            if wanted:
+                symbol = self._without_alias(wanted.pop())
+                if symbol:
+                    binds = self.names_of(symbol[0]).binds[symbol[1]]
+                    to_do += [(symbol[0], statement) for statement, _ in binds]
+                continue
+            item = path, statement = to_do.pop()
+            if item in used:
+                continue
+            used.add(item)
+            names = self.names_of(path)
+            wanted += [self.origin(path, n) for n, at, _ in names.reads if at == statement]
+        return [self.names_of(path)._body[i] for path, i in sorted(used)]
+
+    def new_names(self) -> dict[Symbol, str]:
+        """New names for the definitions that must give way."""
+        renamed: dict[Symbol, str] = {}
+        exercise = self.files[EXERCISE]
+        for name in self.harmful_clashes():
+            definers = self.definers(name)
+            if name in exercise.binds:
+                keeper: Symbol | None = (EXERCISE, name)
+            elif name in exercise.shared:
+                keeper = self.origin(EXERCISE, name)
+            elif hasattr(builtins, name):
+                keeper = None
+            else:
+                keeper = (definers[-1], name)
+            for path in definers:
+                if keeper is None or not self.same((path, name), keeper):
+                    stem = Path(path).stem
+                    stem = Path(path).parent.name if stem == "__init__" else stem
+                    renamed[path, name] = f"{name}__{stem}"
+        return renamed
+
+    def rewrite(self, path: str, renamed: dict[Symbol, str]) -> str:
+        """The source of `path` with the new names, everything else unchanged."""
+        names = self.files[path]
+        edits: list[tuple[int, int, int, str]] = []  # line, start, end, new text
+
+        def flat(symbol: Symbol | None, name: str) -> str:
+            return renamed.get(symbol, symbol[1]) if symbol else name
+
+        for name, (line, start) in names.tokens:
+            new = flat(self.origin(path, name), name)
+            if new != name:
+                edits.append((line, start, start + len(name.encode()), new))
+        for name, alias in names.import_as:
+            new = flat((path, name), name)
+            if new != name:
+                edits.append(_alias_edit(alias, alias.name, new))
+        for alias, module, top_level in names.shared_as:
+            new = flat(self.imported(module, alias.name), alias.name)
+            local = alias.asname or alias.name
+            if top_level and path != EXERCISE:
+                # The other lines of this file use the new name directly.
+                local = flat((path, local), local) if alias.asname else new
+            if (new, local) != (alias.name, alias.asname or alias.name):
+                edits.append(_alias_edit(alias, new, local))
+        for module, name, node, _ in names.module_reads:
+            new = flat(self.imported(module, name), name)
+            edits.append((node.lineno, node.col_offset, node.end_col_offset, new))
+
+        lines = list(names.lines)
+        for line, start, end, new in sorted(set(edits), reverse=True):
+            text = lines[line - 1]
+            lines[line - 1] = text[:start] + new.encode() + text[end:]
+        return b"\n".join(lines).decode()
+
+
+def _is_definition(node: ast.stmt) -> bool:
+    return isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+
+
+def _alias_edit(alias: ast.alias, name: str, local: str) -> tuple[int, int, int, str]:
+    text = name if name == local else f"{name} as {local}"
+    return alias.lineno, alias.col_offset, alias.end_col_offset, text
+
+
+def _package_of(path: str) -> str:
+    return ".".join(Path(path).parent.parts)
+
+
+def keep_names_apart(namespace: Namespace) -> tuple[list[tuple[str, str]], str]:
+    """The helper files and the exercise, with new names where one is needed."""
+    renamed = namespace.new_names()
+    files = [(path, namespace.rewrite(path, renamed)) for path in namespace.order]
+    return files, namespace.rewrite(EXERCISE, renamed)
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -522,6 +897,36 @@ def detect_packages(source: str, helper_source: str) -> list[str]:
     """
     names = third_party_imports(source) | third_party_imports(helper_source, skip_guarded=True)
     return [*BASE_PACKAGES, *(pkg for name, pkg in IMPORT_PACKAGES.items() if name in names)]
+
+
+_SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL", re.I)
+
+
+def public_settings(env_example: str) -> dict[str, str]:
+    """The settings in .env.example that have a value and are no secret."""
+    pairs = re.findall(r"(?m)^([A-Z][A-Z0-9_]*)=(.+)$", env_example)
+    return {k: v.strip() for k, v in pairs if v.strip() and not _SECRET_NAME.search(k)}
+
+
+def settings_without_default(statements: list[ast.stmt]) -> set[str]:
+    """Environment variables that the code reads and has no other value for."""
+    found: set[str] = set()
+    to_do: list[ast.AST] = list(statements)
+    while to_do:
+        node = to_do.pop()
+        if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or):
+            to_do.append(node.values[-1])  # `read or default`
+            continue
+        to_do += ast.iter_child_nodes(node)
+        if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load):
+            if ast.unparse(node.value).endswith("environ"):
+                found.add(ast.unparse(node.slice).strip("'"))
+        elif isinstance(node, ast.Call) and ast.unparse(node.func).endswith(
+            ("environ.get", "getenv")
+        ):
+            if len(node.args) == 1 or ast.unparse(node.args[1]) in {"''", "None"}:
+                found.add(ast.unparse(node.args[0]).strip("'"))
+    return found
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -628,8 +1033,11 @@ def ollama_bootstrap_cell_source(lesson_id: str) -> str:
     )
 
 
-def cell0_source(packages: list[str]) -> str:
+def cell0_source(packages: list[str], settings: dict[str, str] | None = None) -> str:
     pkgs = " ".join(packages)
+    setup = "".join(f"os.environ.setdefault({k!r}, {v!r})\n" for k, v in (settings or {}).items())
+    if setup:
+        setup = f"# Settings for this notebook. You may change them.\nimport os\n{setup}\n"
     return (
         "# ══════════════════════════════════════════════════════════════════\n"
         "# Colab setup — self-contained. No git clone, no FORK_URL, no sys.path.\n"
@@ -639,6 +1047,7 @@ def cell0_source(packages: list[str]) -> str:
         "\n"
         "import nest_asyncio; nest_asyncio.apply()\n"
         "\n"
+        f"{setup}"
         "import torch\n"
         "if torch.cuda.is_available():\n"
         "    print(f'✓ GPU available: {torch.cuda.get_device_name(0)}')\n"
@@ -892,14 +1301,19 @@ def validate_cells(cells: list[dict], *, path: Path, allow_blanks: bool) -> None
 
 def build_notebook(source_py: Path, *, module: str, allow_blanks: bool) -> dict:
     raw = source_py.read_text()
-    body = strip_copyright_header(raw)
+    namespace = notebook_namespace(module, raw)
+    files, exercise = keep_names_apart(namespace)
+    cell1_body = helper_cell_source(module, files, raw)
+    body = strip_copyright_header(exercise)
     body = strip_shared_imports(body)
     body = dedupe_future_imports(body)
 
-    cell1_body = build_cell1_content(module, raw)
     packages = detect_packages(raw, cell1_body)
+    needed = settings_without_default(namespace.used_statements())
+    example = public_settings((REPO_ROOT / ".env.example").read_text())
+    settings = {name: value for name, value in example.items() if name in needed}
 
-    cells = [make_code_cell(cell0_source(packages))]
+    cells = [make_code_cell(cell0_source(packages, settings))]
 
     # M6 lessons need a real LLM. Insert the Ollama bootstrap cell between
     # the pip-install cell and the inlined-helpers cell so the daemon is

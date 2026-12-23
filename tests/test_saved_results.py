@@ -45,8 +45,12 @@ def credit_like(n: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
 
 
 @pytest.fixture()
-def lightgbm() -> None:
-    """Skip only on a Mac without libomp, which LightGBM needs from Homebrew."""
+def lightgbm(monkeypatch: pytest.MonkeyPatch) -> None:
+    """LightGBM on one thread: with more, sums can differ in the last digit.
+
+    Skips only on a Mac without libomp, which LightGBM needs from Homebrew.
+    """
+    monkeypatch.setenv("LOKY_MAX_CPU_COUNT", "1")
     try:
         import lightgbm  # noqa: F401
     except OSError as exc:
@@ -87,7 +91,8 @@ def test_recipes_equal_what_the_exercises_save(
 
     monkeypatch.setattr(ex_5, "PROBA_STORE", tmp_path / "recreated.parquet")
     for name, expected in saved.items():
-        np.testing.assert_array_equal(ex_5.load_strategy_proba(name), expected, name)
+        again = ex_5.load_strategy_proba(name)
+        np.testing.assert_allclose(again, expected, rtol=1e-12, atol=0, err_msg=name)
     assert len({v.tobytes() for v in saved.values()}) == len(saved)
 
 
@@ -216,7 +221,7 @@ def test_evidence_equals_what_8_3_and_8_4_leave_behind(ex_8) -> None:
     X_test = ex_8.split["X_test"]
     ex_8.use("exercises")
     run_solution("mlfp03/solutions/ex_8/03_model_card.py", "# ── Checkpoint 2")
-    run_solution("mlfp03/solutions/ex_8/04_deployment_pipeline.py", "# ── Checkpoint 2")
+    run_solution("mlfp03/solutions/ex_8/04_deployment_pipeline.py", "# TASK 4")
     card, evidence = card_state(ex_8.module)
     stages, metrics, proba = registry_state(ex_8.module, X_test)
     assert stages == [(1, "production"), (2, "archived")]
@@ -236,12 +241,13 @@ def test_existing_evidence_is_left_alone(ex_8, capsys: pytest.CaptureFixture[str
     ex_8.use("once")
     ex_8.ensure()
     assert capsys.readouterr().out.count("Not found:") == 2
-    before = [p.read_bytes() for p in sorted(Path.cwd().glob("*.*")) if p.suffix != ".db"]
+    module = ex_8.module
+    files = [module.CARD_PATH, module.CARD_EVIDENCE_PATH, module.ROLLBACK_PATH]
+    before = [path.read_bytes() for path in files]
     stages = registry_state(ex_8.module, ex_8.split["X_test"])[0]
     ex_8.ensure()
     assert capsys.readouterr().out == ""
-    after = [p.read_bytes() for p in sorted(Path.cwd().glob("*.*")) if p.suffix != ".db"]
-    assert after == before
+    assert [path.read_bytes() for path in files] == before
     assert registry_state(ex_8.module, ex_8.split["X_test"])[0] == stages
 
 

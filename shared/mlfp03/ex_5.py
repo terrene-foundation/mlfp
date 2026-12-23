@@ -9,10 +9,12 @@ and an OUTPUT_DIR convention for every technique file to write visual proof
 to the same place.
 
 Technique-specific code (SMOTE call, focal loss gradient, Platt/Isotonic
-model wiring) does NOT belong here — it lives in the per-technique files.
+model wiring) does NOT belong here — it lives in the per-technique files,
+and in ex_5_recipes.py for files that need a result nobody saved yet.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -313,9 +315,48 @@ def print_roi(name: str, roi: dict[str, float]) -> None:
 # ════════════════════════════════════════════════════════════════════════
 # Each technique file writes its y_proba vector to a parquet under
 # OUTPUT_DIR so that later technique files (threshold opt, calibration,
-# final comparison) can read them without re-training.
+# final comparison) can read them without re-training. If a vector is not
+# there (a new Colab machine starts empty), load_strategy_proba trains that
+# strategy with the same settings and seed, and saves it.
 
 PROBA_STORE = OUTPUT_DIR / "strategy_probabilities.parquet"
+
+# A recipe takes (X_train, y_train, X_test) and returns P(default) on X_test.
+Recipe = Callable[[np.ndarray, np.ndarray, np.ndarray], np.ndarray]
+
+
+def lightgbm_proba(
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+    X_test: np.ndarray,
+    sample_weight: np.ndarray | None = None,
+    **params: Any,
+) -> np.ndarray:
+    """P(default) on X_test from the LightGBM settings shared by 5.1 and 5.2."""
+    import lightgbm as lgb  # here, so files that train nothing do not need it
+
+    model = lgb.LGBMClassifier(n_estimators=300, random_state=42, verbose=-1, **params)
+    model.fit(X_train, y_train, sample_weight=sample_weight)
+    return model.predict_proba(X_test)[:, 1]
+
+
+def class_balance_weight(y_train: np.ndarray) -> float:
+    """Non-defaulters per defaulter in the training rows."""
+    pos_rate = float(y_train.mean())
+    return (1 - pos_rate) / pos_rate
+
+
+# strategy name -> (the file that normally saves it, its recipe).
+# shared/mlfp03/ex_5_recipes.py adds the strategies that only 5.5 and 5.6 read.
+RECIPES: dict[str, tuple[str, Recipe]] = {
+    "baseline": ("5.1", lightgbm_proba),
+    "cost_sensitive_scale": (
+        "5.2",
+        lambda X_train, y_train, X_test: lightgbm_proba(
+            X_train, y_train, X_test, scale_pos_weight=class_balance_weight(y_train)
+        ),
+    ),
+}
 
 
 def save_strategy_proba(name: str, y_proba: np.ndarray) -> None:
@@ -331,14 +372,18 @@ def save_strategy_proba(name: str, y_proba: np.ndarray) -> None:
 
 
 def load_strategy_proba(name: str) -> np.ndarray:
-    """Read back a previously-saved probability vector for a strategy."""
-    if not PROBA_STORE.exists():
-        raise FileNotFoundError(
-            f"{PROBA_STORE} not found — run the earlier technique files first."
+    """Return a strategy's saved probabilities; train and save them if missing."""
+    if name not in list_saved_strategies():
+        if name not in RECIPES:
+            raise KeyError(f"Strategy {name!r} not found in {PROBA_STORE}")
+        source, recipe = RECIPES[name]
+        print(
+            f"Not found: the {name!r} probabilities that Exercise {source} saves. "
+            "Training that model now so this notebook works on its own."
         )
+        X_train, y_train, X_test, _, _ = load_credit_splits()
+        save_strategy_proba(name, recipe(X_train, y_train, X_test))
     df = pl.read_parquet(PROBA_STORE).filter(pl.col("strategy") == name)
-    if df.height == 0:
-        raise KeyError(f"Strategy {name!r} not found in {PROBA_STORE}")
     return df["y_proba"].to_numpy()
 
 

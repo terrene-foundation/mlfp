@@ -26,9 +26,10 @@
 #   4. Call every tool through the protocol, including one call the
 #      schema must reject
 #
-# HOW TO RUN: as a script (python .../04_mcp_server.py).  Task 3 launches
-# THIS file as a stdio MCP server subprocess (with --serve-mcp), so the
-# file you write is the server the client talks to.
+# HOW TO RUN: as a script (python .../04_mcp_server.py) or as a notebook.
+# Task 3 launches THIS file as a stdio MCP server subprocess (with
+# --serve-mcp), so the code you write is the server the client talks to.
+# In a notebook, Task 3 first saves the cells you have run to a file.
 #
 # ════════════════════════════════════════════════════════════════════════
 """
@@ -62,6 +63,7 @@ from shared.mlfp06.ex_6 import (
     load_squad_corpus,
     run_checked,
 )
+from shared.mlfp06.ex_6_server import save_server_script
 
 
 # ════════════════════════════════════════════════════════════════════════
@@ -233,10 +235,8 @@ print("=" * 70)
 
 _this_file = globals().get("__file__")
 if _this_file is None:
-    raise RuntimeError(
-        "Task 3 launches this exercise file as a stdio MCP server, so it "
-        "must run as a script: python modules/mlfp06/.../04_mcp_server.py"
-    )
+    # A notebook is not a file, so save the cells you have run as one.
+    _this_file = save_server_script(globals(), OUTPUT_DIR / "ex6_mcp_server.py")
 SERVER_CONFIG = {
     "transport": "stdio",
     "command": sys.executable,

@@ -13,7 +13,8 @@
 #   - How to catch SMOTE fabricating impossible rows in your own data
 #
 # PREREQUISITES: 01_metrics_and_baseline.py (saves the baseline — this
-#                file reads it back for the calibration comparison)
+#                file reads it back for the calibration comparison, and
+#                trains it first if it is not there)
 # ESTIMATED TIME: ~30 min
 #
 # 5-PHASE STRUCTURE:

@@ -246,6 +246,14 @@ def strip_relative_imports(source: str) -> str:
     return "\n".join(out)
 
 
+def has_side_effects(source: str) -> bool:
+    """True if a package `__init__` does more than document and import names."""
+    body = ast.parse(source).body
+    if body and ast.get_docstring(ast.Module(body=body, type_ignores=[])) is not None:
+        body = body[1:]
+    return any(not isinstance(n, (ast.Import, ast.ImportFrom)) for n in body)
+
+
 def build_cell1_content(module: str, exercise_source: str) -> str:
     """Concatenate every `shared/` helper the exercise needs into one cell body.
 
@@ -285,6 +293,17 @@ def build_cell1_content(module: str, exercise_source: str) -> str:
         parts.append("# ── shared/run_profile.py ──")
         parts.append(load_helper("shared/run_profile.py"))
         parts.append("")
+
+    # Importing any `shared.mlfpNN.*` first runs `shared/mlfpNN/__init__.py`.
+    # Inline it at the same point when it does more than re-export names:
+    # settings and patches must be in place before the code that needs them.
+    package_init = f"shared/{module}/__init__.py"
+    if any(i.startswith(f"shared.{module}") for i in imports):
+        source = load_helper(package_init)
+        if has_side_effects(source):
+            parts.append(f"# ── {package_init} ──")
+            parts.append(source)
+            parts.append("")
 
     # M6 Ollama bootstrap — every M6 ex_N.py imports from this module, so
     # it must be inlined BEFORE the per-module diagnostics and ex_N files
@@ -332,9 +351,9 @@ def build_cell1_content(module: str, exercise_source: str) -> str:
                     parts.append(load_helper(f"shared/{module}/diagnostics/{f}"))
                     parts.append("")
 
-    # Per-exercise ex_N.py
+    # Per-exercise ex_N.py, then any companion ex_N_<topic>.py that builds on it
     for imp in sorted(imports):
-        m = re.match(rf"^shared\.{module}\.(ex_\d+)$", imp)
+        m = re.match(rf"^shared\.{module}\.(ex_\d+(?:_\w+)?)$", imp)
         if m:
             ex_file = f"shared/{module}/{m.group(1)}.py"
             if (REPO_ROOT / ex_file).exists():
@@ -356,7 +375,27 @@ def build_cell1_content(module: str, exercise_source: str) -> str:
     body = flatten_module_references(body, ("_plots", "_judges", "_traces"))
     body = rewrite_repo_root_resolution(body)
     body = dedupe_future_imports(body)
+    if needs_real_annotations(exercise_source):
+        body += RESET_FUTURE_IMPORTS
     return body
+
+
+# In a notebook, `from __future__ import annotations` in one cell stays on for
+# every later cell, and the helpers above use it. An exercise that leaves it
+# out needs its annotations to be real types, as they are in its script.
+RESET_FUTURE_IMPORTS = """
+# Later cells need real type annotations, so switch the import above off again.
+from IPython import get_ipython
+
+if get_ipython() is not None:
+    get_ipython().compile.reset_compiler_flags()
+"""
+
+
+def needs_real_annotations(exercise_source: str) -> bool:
+    return not re.search(
+        r"(?m)^from __future__ import annotations", exercise_source
+    )
 
 
 def flatten_module_references(source: str, module_names: tuple[str, ...]) -> str:

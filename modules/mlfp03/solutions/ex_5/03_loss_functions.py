@@ -13,7 +13,8 @@
 #   - How to sweep gamma and read the ranking-vs-calibration trade-off
 #
 # PREREQUISITES: 01_metrics_and_baseline.py (the gamma=0 run must
-#                reproduce its baseline — that is how we test our code)
+#                reproduce its baseline — that is how we test our code;
+#                the baseline is trained first if it is not there)
 # ESTIMATED TIME: ~35 min
 #
 # 5-PHASE STRUCTURE:

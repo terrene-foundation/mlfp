@@ -13,9 +13,9 @@
 #   - See which gates fail when the incoming data shifts
 #
 # PREREQUISITES: 02_drift_monitoring.py, 03_model_card.py and
-# 04_deployment_pipeline.py must have run — their outputs are the
-# evidence this file checks. Missing evidence FAILS a gate; nothing is
-# faked to make it pass.
+# 04_deployment_pipeline.py — the outputs of 8.3 and 8.4 are the evidence
+# this file checks. If they are not on this machine, their steps run here
+# first, for real. Nothing is faked to make a gate pass.
 #
 # ESTIMATED TIME: ~40 min
 #
@@ -60,6 +60,7 @@ from shared.mlfp03.ex_8 import (
     to_frame,
     train_calibrated_model,
 )
+from shared.mlfp03.ex_8_evidence import ensure_evidence
 
 
 # ════════════════════════════════════════════════════════════════════════
@@ -98,6 +99,12 @@ split = load_credit_split()
 X_train, y_train = split["X_train"], split["y_train"]
 X_test, y_test = split["X_test"], split["y_test"]
 feature_names = split["feature_names"]
+
+# The gates below only READ evidence. If the model card (8.3) or the
+# production model (8.4) is not on this machine, run those steps now, before
+# any gate: train, measure and write the card; train, check and register the
+# model, then rehearse the rollback.
+ensure_evidence(split)
 
 # Re-train the model 8.4 registered. Training is seeded, so if the
 # pipeline is reproducible this model predicts exactly like the live one.
@@ -175,7 +182,7 @@ checklist = {
     "Calibrated: Brier beats the base-rate forecast": ____,
     "Conformal coverage within 2 pts of 90%": conformal["coverage"] >= 0.88,
     # Hint: does the card file 8.3 writes exist? (do NOT create it here)
-    "Model card written by 8.3": ____,
+    "Model card is on file": ____,
     # Hint: the card's AUC (card_auc) vs the re-measured AUC, within 0.005
     "Card describes THIS model (|ΔAUC| < 0.005)": ____,
     "Card reports race, gender and age fairness": card_attributes == {"race", "gender", "age_band"},
@@ -208,8 +215,8 @@ print("  For human sign-off:", *(review_items or ["none"]), sep="\n    ")
 # ── Checkpoint 1 ────────────────────────────────────────────────────────
 assert all(isinstance(v, bool) for v in checklist.values()), "Task 2: every gate is computed"
 assert all_pass, (
-    "Task 2: a gate failed — read the [FAIL] lines; if evidence is missing, "
-    "run 02_drift_monitoring.py, 03_model_card.py and 04_deployment_pipeline.py first"
+    "Task 2: a gate failed — read the [FAIL] lines above to see which "
+    "measurement, file or registry entry did not hold up"
 )
 print("\n[ok] Checkpoint 1 — readiness gates all green on real evidence\n")
 

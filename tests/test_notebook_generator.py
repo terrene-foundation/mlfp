@@ -19,8 +19,10 @@ from pathlib import Path
 import pytest
 
 from scripts.generate_selfcontained_notebook import (
+    build_cell1_content,
     convert_asyncio,
     convert_tree,
+    has_side_effects,
     py_to_cells,
     strip_shared_imports,
 )
@@ -153,3 +155,65 @@ def test_solution_notebook_defines_every_name(path: Path) -> None:
     # A notebook may await at the top level; plain Python may not.
     code = re.sub(r"(?m)^async (?=with|for)|\bawait ", "", code)
     assert undefined_names(code) == set()
+
+
+@pytest.mark.parametrize("module", [f"mlfp0{n}" for n in range(2, 7)])
+def test_notebooks_run_the_package_setup_before_the_helpers(module: str) -> None:
+    """`shared/mlfpNN/__init__.py` holds settings and patches (no wandb login,
+    JSON replies, warning filters). A script runs it on import; a notebook has
+    to carry it, ahead of the code that needs it."""
+    source = (REPO / "shared" / module / "__init__.py").read_text()
+    setup = [
+        ast.dump(node)
+        for node in ast.parse(source).body[1:]
+        if not isinstance(node, (ast.Import, ast.ImportFrom))
+    ]
+    assert has_side_effects(source) == bool(setup)
+    exercise = f"from shared.{module}.ex_1 import OUTPUT_DIR\n"
+    cell = build_cell1_content(module, exercise)
+    found = [ast.dump(node) for node in ast.parse(cell).body]
+    assert set(setup) <= set(found)
+    if setup:
+        first_helper = min(
+            cell.index(f"# ── shared/{module}/{name}")
+            for name in ("_ollama_bootstrap.py", "ex_1.py")
+            if f"# ── shared/{module}/{name}" in cell
+        )
+        assert cell.index(f"# ── shared/{module}/__init__.py ──") < first_helper
+
+
+def test_package_setup_is_left_out_when_nothing_uses_it() -> None:
+    assert "mlfp06/__init__.py" not in build_cell1_content("mlfp06", "x = 1\n")
+    assert not has_side_effects('"""Doc."""\nfrom shared.x import y\n')
+    assert has_side_effects('import os\nos.environ["A"] = "1"\n')
+
+
+@pytest.mark.parametrize("deferred", [True, False])
+def test_annotations_are_as_in_the_script(deferred: bool) -> None:
+    """A `from __future__` import in the helper cell must not leak into an
+    exercise that leaves it out because a framework reads its annotations."""
+    from IPython.core.interactiveshell import InteractiveShell
+
+    exercise = "from __future__ import annotations\n" if deferred else "import os\n"
+    helpers = build_cell1_content("mlfp01", exercise)
+    InteractiveShell.clear_instance()
+    shell = InteractiveShell.instance()
+    try:
+        for cell in (helpers, exercise):
+            assert shell.run_cell(cell).success
+        shell.run_cell("def f(x: int): ...")
+        annotation = shell.user_ns["f"].__annotations__["x"]
+    finally:
+        InteractiveShell.clear_instance()
+    assert annotation == ("int" if deferred else int)
+
+
+@pytest.mark.parametrize("path", SOLUTIONS, ids=lambda p: str(p.relative_to(REPO)))
+def test_exercise_does_not_rely_on_being_a_file(path: Path) -> None:
+    """A notebook cell has no `__file__`; an exercise may only ask for it safely."""
+    uses = [
+        node
+        for node in ast.walk(ast.parse(path.read_text()))
+        if isinstance(node, ast.Name) and node.id == "__file__"
+    ]
+    assert not uses, "Use globals().get('__file__') and handle None"

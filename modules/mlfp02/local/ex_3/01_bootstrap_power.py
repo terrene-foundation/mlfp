@@ -196,12 +196,16 @@ normal_boot_ci = ____
 
 # Method 3: BCa — bias-corrected and accelerated (gold standard)
 # TODO: Use stats.bootstrap with method="BCa", confidence_level=0.95.
-# Hint: stats.bootstrap((treat_conv, ctrl_conv),
-#         statistic=lambda t, c: t.mean() - c.mean(),
+# Hint: stats.bootstrap((treat_conv.astype(np.int8), ctrl_conv.astype(np.int8)),
+#         statistic=lambda t, c, axis: t.mean(axis=axis) - c.mean(axis=axis),
 #         n_resamples=N_BOOTSTRAP, confidence_level=0.95, method="BCa",
 #         random_state=RANDOM_SEED, batch=100)
 # NOTE: batch=100 caps peak memory — without it SciPy builds one
 # (n_resamples × 500K) array and the process is OOM-killed.
+# BCa also recomputes the statistic once per user, each time leaving that user
+# out, so it copies the data hundreds of thousands of times. Two choices keep
+# that quick, and the interval is the same: a 0 or 1 fits in one byte (int8)
+# instead of eight, and `axis` lets SciPy take many means in one call.
 bca_result = ____
 bca_ci = (bca_result.confidence_interval.low, bca_result.confidence_interval.high)
 

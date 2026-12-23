@@ -13,7 +13,8 @@
 #     result once on the untouched test set
 #   - How to translate the chosen threshold into annual S$ savings
 #
-# PREREQUISITES: 02_sampling_strategies.py (cost-sensitive test proba saved)
+# PREREQUISITES: 02_sampling_strategies.py (saves the cost-sensitive test
+#                probabilities; they are trained first if not there)
 # ESTIMATED TIME: ~30 min
 #
 # 5-PHASE STRUCTURE:

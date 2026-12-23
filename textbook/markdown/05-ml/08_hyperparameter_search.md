@@ -69,7 +69,7 @@ The best trial is selected based on the `metric_to_optimize` and `direction`.
 
 ## Code Walkthrough
 
-The full script is `textbook/python/05-ml/08_hyperparameter_search.py`. It also creates `df`, `schema`, `base_model_spec`, and `eval_spec`, which you met in Chapter 7. Lines with `await` must run inside an `async def` function.
+The full script is `textbook/python/05-ml/08_hyperparameter_search.py`. In a `.py` file, lines with `await` must run inside an `async def` function; in a notebook, you can run them as they are.
 
 ### Step 1: Set Up and Define a SearchSpace
 
@@ -78,9 +78,14 @@ The search asks a TrainingPipeline to train one model per trial. The pipeline sa
 ```python
 import tempfile
 
+import polars as pl
+
 from kailash.db.connection import ConnectionManager
-from kailash_ml import HyperparameterSearch, ModelRegistry, TrainingPipeline
+from kailash_ml import (
+    FeatureField, FeatureSchema, HyperparameterSearch, ModelRegistry, TrainingPipeline,
+)
 from kailash_ml.engines.model_registry import LocalFileArtifactStore
+from kailash_ml.engines.training_pipeline import EvalSpec, ModelSpec
 
 conn = ConnectionManager("sqlite:///:memory:")
 await conn.initialize()
@@ -88,6 +93,33 @@ await conn.initialize()
 registry = ModelRegistry(conn, LocalFileArtifactStore(tempfile.mkdtemp()))
 pipeline = TrainingPipeline(feature_store=None, registry=registry)
 search = HyperparameterSearch(pipeline)
+```
+
+Next, create the data, the schema, and the settings that stay the same in every trial.
+
+```python
+df = pl.DataFrame({
+    "entity_id": [f"e{i}" for i in range(150)],
+    "feat_a": [float(i % 8) for i in range(150)],
+    "feat_b": [float(i * 0.3) for i in range(150)],
+    "target": [i % 2 for i in range(150)],
+})
+
+schema = FeatureSchema(
+    name="hp_search_demo",
+    features=[
+        FeatureField(name="feat_a", dtype="float64"),
+        FeatureField(name="feat_b", dtype="float64"),
+    ],
+    entity_id_column="entity_id",
+)
+
+base_model_spec = ModelSpec(
+    model_class="sklearn.ensemble.RandomForestClassifier",
+    hyperparameters={"random_state": 42},
+    framework="sklearn",
+)
+eval_spec = EvalSpec(metrics=["accuracy"])
 ```
 
 The engines live at the top level of `kailash_ml`. The configuration and result types live in the module of the engine they belong to.
@@ -211,6 +243,8 @@ min_result = await search.search(
 best_acc = min_result.best_metrics["accuracy"]
 for trial in min_result.all_trials:
     assert best_acc <= trial.metrics["accuracy"]
+
+await conn.close()
 ```
 
 ## Common Mistakes

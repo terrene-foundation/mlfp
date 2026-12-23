@@ -91,9 +91,38 @@ app2.add_middleware(
 cache_config = CacheConfig(
     default_ttl=300,
     max_entries=5000,
-    no_cache_handlers={"create_user", "delete_user"},
+    no_cache_handlers={"my_account", "my_orders"},
 )
 app2.add_middleware(ResponseCacheMiddleware, config=cache_config)</code></pre>
+  <p>Only GET and HEAD answers are cached, so requests that change data never are.</p>
+
+  <div class="warning">
+    <strong>Security warning:</strong> the cache finds a stored answer by its method, path and query. It does not look at who is asking: not the login, not the cookies, not the tenant. If an answer depends on the user, the next user can receive it. Cache only answers that are the same for everyone.
+  </div>
+
+  <p><code>no_cache_handlers</code> lists names that the cache must skip. It compares them with the <strong>last part of the URL path</strong> only, so it does not cover a path such as <code>/my_orders/123</code>. The safer way is to mark each personal answer with <code>Cache-Control: no-store</code>. The cache then never keeps it:</p>
+  <pre><code class="language-python">from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from fastapi.testclient import TestClient
+
+
+def personal_page(request: Request) -&gt; JSONResponse:
+    """Each person must see only their own name."""
+    return JSONResponse(
+        {"user": request.headers["x-user"]},
+        headers={"Cache-Control": "no-store"},  # Never keep a copy
+    )
+
+
+site = FastAPI()
+site.add_api_route("/account", personal_page)
+site.add_middleware(ResponseCacheMiddleware, config=CacheConfig())
+
+with TestClient(site) as client:
+    for user in ("ana", "ben"):
+        page = client.get("/account", headers={"x-user": user})
+        if page.json() != {"user": user}:
+            raise RuntimeError("One person received the page of another person")</code></pre>
 
   <h3>Step 5: Method Chaining</h3>
   <pre><code class="language-python">app3 = Nexus(api_port=8002, enable_durability=False)
@@ -132,6 +161,7 @@ assert "ResponseCacheMiddleware" in names</code></pre>
     <tr><th>Mistake</th><th>Problem</th><th>Fix</th></tr>
     <tr><td>Adding security headers before CSRF</td><td>CSRF's 403 responses have no security headers</td><td>Add security headers last (outermost)</td></tr>
     <tr><td>Exempting too many CSRF paths</td><td>Attack surface widened</td><td>Only exempt webhook paths</td></tr>
+    <tr><td>Caching personal or tenant answers</td><td>One user can receive another user's data</td><td>Send <code>Cache-Control: no-store</code> with these answers</td></tr>
     <tr><td>Forgetting LIFO ordering</td><td>Unexpected execution order</td><td>Last added = outermost</td></tr>
   </table>
 
@@ -139,7 +169,7 @@ assert "ResponseCacheMiddleware" in names</code></pre>
   <ul>
     <li>CORS is best configured via the Nexus constructor.</li>
     <li><code>add_middleware()</code> follows the LIFO onion model.</li>
-    <li>Three built-in middleware: SecurityHeaders, CSRF, ResponseCache.</li>
+    <li>Three built-in middleware: SecurityHeaders, CSRF, ResponseCache. Use the cache only for answers that are the same for everyone.</li>
     <li><code>app.middleware</code> provides runtime introspection via <code>MiddlewareInfo</code>.</li>
     <li><code>add_middleware()</code> returns <code>self</code> for fluent chaining.</li>
   </ul>

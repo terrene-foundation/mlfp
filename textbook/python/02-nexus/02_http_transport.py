@@ -131,6 +131,7 @@ assert app.fastapi_app is not None
 # Nexus.add_middleware() delegates to its HTTPTransport. It also
 # records MiddlewareInfo for introspection.
 
+# Cache only answers that are the same for everyone (see Chapter 5).
 from nexus.middleware.cache import CacheConfig, ResponseCacheMiddleware
 
 app.add_middleware(

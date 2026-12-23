@@ -145,7 +145,9 @@ except AttributeError:
     pass  # Expected: frozen=True
 
 # ── 5. Monotonic tightening validation ───────────────────────────────
-# Child envelopes must be at most as permissive as parent envelopes.
+# Child envelopes should allow no more than parent envelopes. This call
+# compares the limits that both envelopes set. It is not enough alone: an
+# empty limit is usually not checked at all (sections 13 and 14).
 
 # This should pass — lead_envelope is tighter than cto_envelope
 RoleEnvelope.validate_tightening(
@@ -348,15 +350,19 @@ assert scoped.financial.max_spend_usd == 1000.0  # Intersected
 assert "deploy" in scoped.operational.allowed_actions
 
 # ── 13. Paths: an empty list means NO LIMIT ─────────────────────────
-# GovernanceEngine enforces read_paths and write_paths. Three rules:
+# GovernanceEngine checks read_paths and write_paths. Three rules:
 #
 #   1. Write a plain folder, such as "/engineering". It covers every file
 #      inside. "*" and "**" have no special meaning.
-#   2. An EMPTY list does not mean "nothing allowed". It means the engine
-#      skips the check, so every path is allowed.
+#   2. An EMPTY list does not mean "nothing allowed". The engine then skips
+#      the check, so there is no limit. It also skips the check when your
+#      request does not name a path.
 #   3. Layers are compared as exact text. "/engineering" and
 #      "/engineering/backend" have nothing in common, so their intersection
-#      is empty. By rule 2, that removes the limit.
+#      is empty, and rule 2 applies.
+#
+# So a child envelope can lose a limit that its parent has. Check for this
+# before you ask the engine, as checked_level() does below.
 
 
 def path_envelope(paths: list[str]) -> ConstraintEnvelopeConfig:
@@ -391,9 +397,19 @@ def engine_with(envelope: ConstraintEnvelopeConfig) -> GovernanceEngine:
     return engine
 
 
-def level(engine: GovernanceEngine, access: str, path: str, **extra: str) -> str:
-    """Ask the engine whether D1-R1 may read or write this path."""
-    context = {"resource_path": path, "access_type": access, **extra}
+def checked_level(
+    engine: GovernanceEngine, access: str, path: str, task_id: str | None = None
+) -> str:
+    """Check the request and the limits first. Then ask the engine."""
+    if access not in ("read", "write") or not path:
+        raise ValueError("Say whether you read or write, and which path")
+    envelope = engine.compute_envelope("D1-R1", task_id=task_id)
+    data = envelope.data_access if envelope is not None else None
+    if data is None or not data.read_paths or not data.write_paths:
+        raise ValueError("This envelope has no path limit. Set its paths first")
+    context = {"resource_path": path, "access_type": access}
+    if task_id is not None:
+        context["task_id"] = task_id
     return engine.verify_action("D1-R1", access, context).level
 
 
@@ -405,25 +421,19 @@ stars = engine_with(path_envelope(["/engineering/**"]))
 
 for access in ("read", "write"):
     # Rule 1: a plain folder covers its files, and nothing else.
-    assert level(plain, access, OWN_FILE) == "auto_approved"
-    assert level(plain, access, OTHER_FILE) == "blocked"
+    assert checked_level(plain, access, OWN_FILE) == "auto_approved"
+    assert checked_level(plain, access, OTHER_FILE) == "blocked"
     # With "**" the role cannot even reach its own files.
-    assert level(stars, access, OWN_FILE) == "blocked"
+    assert checked_level(stars, access, OWN_FILE) == "blocked"
 
-# Rules 2 and 3: two different folders give an empty list, and the engine
-# then allows a file that neither envelope allowed.
+# Two different folders have no text in common, so the result is empty
 no_overlap = intersect_envelopes(
     path_envelope(["/engineering"]), path_envelope(["/engineering/backend"])
 )
 assert no_overlap.data_access.read_paths == []
 assert no_overlap.data_access.write_paths == []
 
-unlimited = engine_with(no_overlap)
-for access in ("read", "write"):
-    assert level(unlimited, access, OTHER_FILE) == "auto_approved"  # Danger!
-
-# A task envelope that leaves out its paths has the same effect. The
-# engine accepts it, and the role loses its path limit during that task.
+# This task envelope forgot its paths
 plain.set_task_envelope(
     TaskEnvelope(
         id="te-no-paths",
@@ -436,62 +446,99 @@ plain.set_task_envelope(
         expires_at=datetime.now(UTC) + timedelta(hours=1),
     )
 )
-for access in ("read", "write"):
-    assert level(plain, access, OTHER_FILE, task_id="task-no-paths") == "auto_approved"
 
-# So repeat the same paths in every envelope, and check that the effective
-# lists are not empty before you rely on them.
+# Our check refuses both, so no file is opened by mistake
+for bad_engine, task_id in [
+    (engine_with(no_overlap), None),
+    (plain, "task-no-paths"),
+]:
+    try:
+        checked_level(bad_engine, "read", OWN_FILE, task_id=task_id)
+    except ValueError as e:
+        assert "no path limit" in str(e)
+    else:
+        raise AssertionError("An envelope without a path limit was accepted")
+
+# To avoid the problem, repeat the same paths in every envelope.
 
 # ── 14. What an empty field means in the other dimensions ───────────
 # allowed_actions is the safe one: an empty list means nothing is allowed.
-# For the paths, channels, money and hours below, an empty or missing field
-# means no limit.
+# For paths, channels, money and hours, an empty or missing field means no
+# limit. The engine also checks only the facts that you pass to it, and it
+# keeps no totals: max_spend_usd limits each action, not the sum.
+#
+# So check two things before you ask: the envelope has every limit, and the
+# request has every fact.
+
+# Every limit is set here
+LIMITS = {
+    "operational": OperationalConstraintConfig(allowed_actions=["send"]),
+    "financial": FinancialConstraintConfig(max_spend_usd=100.0),
+    "communication": CommunicationConstraintConfig(allowed_channels=["chat"]),
+    "temporal": TemporalConstraintConfig(
+        active_hours_start="00:00", active_hours_end="23:59"
+    ),
+}
 
 
-def ask(context: dict, **dimensions) -> str:
-    """Ask for the action "send" under an envelope with these dimensions."""
-    limits = {
-        "operational": OperationalConstraintConfig(allowed_actions=["send"]),
-        **dimensions,
-    }
-    engine = engine_with(ConstraintEnvelopeConfig(id="env-empty", **limits))
-    return engine.verify_action("D1-R1", "send", context).level
+def ask(context: dict, **changes) -> str:
+    """Check the envelope and the request first. Then ask to "send"."""
+    envelope = ConstraintEnvelopeConfig(id="env-send", **{**LIMITS, **changes})
+    channels = envelope.communication and envelope.communication.allowed_channels
+    hours = envelope.temporal
+    if envelope.financial is None:
+        raise ValueError("Set a spending limit first")
+    if not channels:
+        raise ValueError("List the allowed channels first")
+    if not (hours and hours.active_hours_start and hours.active_hours_end):
+        raise ValueError("Set both the start and the end of the active hours first")
+    for fact in ("channel", "is_external", "cost"):
+        if context.get(fact) is None:
+            raise ValueError(f"The request must say its {fact}")
+    return engine_with(envelope).verify_action("D1-R1", "send", context).level
 
 
-# Actions: an empty list blocks everything
+# A complete request inside every limit is approved
+chat = {"channel": "chat", "is_external": False, "cost": 1.0}
+assert ask(chat) == "auto_approved"
+
+# The engine stops a request that breaks one limit
+assert ask({**chat, "channel": "email"}) == "blocked"
+assert ask({**chat, "cost": 500.0}) == "blocked"
 no_actions = OperationalConstraintConfig(allowed_actions=[])
-assert ask({}, operational=no_actions) == "blocked"
+assert ask(chat, operational=no_actions) == "blocked"
 
-# Channels: an empty list allows every channel
-mail = {"channel": "email"}
-only_chat = CommunicationConstraintConfig(allowed_channels=["chat"])
-no_channels = CommunicationConstraintConfig(allowed_channels=[])
-assert ask(mail, communication=only_chat) == "blocked"
-assert ask(mail, communication=no_channels) == "auto_approved"
-
-# One limit stays on: external messages need a person's approval by
-# default. "held" means the action waits for that approval.
-external_mail = {"channel": "email", "is_external": True}
-assert ask(external_mail, communication=no_channels) == "held"
-assert ask(external_mail) == "held"  # Even with no communication part
-
-# Money: without a financial part, any cost is allowed
-cost = {"cost": 1_000_000.0}
-small_budget = FinancialConstraintConfig(max_spend_usd=100.0)
-assert ask(cost, financial=small_budget) == "blocked"
-assert ask(cost, financial=None) == "auto_approved"
-
-# Hours: you need both a start and an end. One alone sets no limit.
 now = datetime.now(UTC)
 start = (now + timedelta(hours=2)).strftime("%H:%M")
 end = (now + timedelta(hours=3)).strftime("%H:%M")
 later = TemporalConstraintConfig(active_hours_start=start, active_hours_end=end)
-no_end = TemporalConstraintConfig(active_hours_start=start)
-assert ask({}, temporal=later) == "blocked"
-assert ask({}, temporal=no_end) == "auto_approved"
+assert ask(chat, temporal=later) == "blocked"
 
-# The engine can only check what you tell it. Leave out the channel, and
-# the channel limit is not checked.
-assert ask({}, communication=only_chat) == "auto_approved"
+# External messages need a person's approval by default. "held" means the
+# action waits for that approval.
+assert ask({**chat, "is_external": True}) == "held"
+
+# Our check refuses an envelope with an empty limit
+for empty in (
+    {"financial": None},
+    {"communication": CommunicationConstraintConfig(allowed_channels=[])},
+    {"temporal": TemporalConstraintConfig(active_hours_start=start)},
+):
+    try:
+        ask(chat, **empty)
+    except ValueError:
+        pass  # Expected: fill in the limit first
+    else:
+        raise AssertionError(f"An empty limit was accepted: {empty}")
+
+# It also refuses a request that leaves out a fact
+for fact in chat:
+    incomplete = {key: value for key, value in chat.items() if key != fact}
+    try:
+        ask(incomplete)
+    except ValueError as e:
+        assert fact in str(e)
+    else:
+        raise AssertionError(f"A request without its {fact} was accepted")
 
 print("PASS: 06-pact/04_envelopes")

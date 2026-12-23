@@ -2,7 +2,7 @@
 
 ## Overview
 
-Clearance controls _what data_ a role can see. Operating envelopes control _what a role can do_ -- spending limits, allowed actions, data paths, and time windows. Envelopes follow a strict rule: **monotonic tightening**. A child envelope can never be more permissive than its parent. This chapter teaches you how to create, intersect, and compute effective envelopes.
+Clearance controls _what data_ a role can see. Operating envelopes control _what a role can do_ -- spending limits, allowed actions, data paths, and time windows. Envelopes follow one rule: **monotonic tightening**. A child envelope should never allow more than its parent. In this version the SDK does not enforce the rule everywhere, so this chapter also shows the checks to add yourself. This chapter teaches you how to create, intersect, and compute effective envelopes.
 
 ## Prerequisites
 
@@ -22,7 +22,9 @@ An operating envelope is a multi-dimensional boundary that constrains what a rol
 
 ### Why Monotonic Tightening?
 
-A manager cannot grant their subordinate more authority than they themselves have. This is monotonic tightening: each layer down the hierarchy can only narrow the envelope, never widen it. This prevents privilege escalation through delegation.
+A manager cannot grant their subordinate more authority than they themselves have. This is monotonic tightening: each layer down the hierarchy should only narrow the envelope, never widen it. The aim is that nobody can gain extra authority through delegation.
+
+> **Known gap:** the SDK keeps this rule for numbers and for allowed actions. It does not keep it when a limit is left empty, because an empty limit is usually not checked at all. So check that every envelope has its limits before you rely on it (Steps 8 and 9).
 
 ### Three Envelope Layers
 
@@ -40,7 +42,7 @@ When two envelopes are intersected:
 - **Operational**: intersection of allowed actions, union of blocked actions
 - **Data access**: paths that appear in both lists, compared as exact text
 
-> **Security warning:** an empty `read_paths` or `write_paths` list means **no limit**, not "nothing allowed". The paths `/engineering` and `/engineering/backend` are different texts, so their intersection is empty, and the engine then allows every path. Repeat the same paths in every envelope. Step 8 shows this.
+> **Security warning:** an empty `read_paths` or `write_paths` list means **no limit**, not "nothing allowed". The paths `/engineering` and `/engineering/backend` are different texts, so their intersection is empty, and the engine then allows every path. Repeat the same paths in every envelope. Step 8 adds a check for this.
 
 - **Confidentiality**: minimum of levels
 
@@ -54,9 +56,9 @@ When two envelopes are intersected:
 | `DataAccessConstraintConfig`                      | Read and write path patterns                     |
 | `RoleEnvelope`                                    | Standing envelope from supervisor to subordinate |
 | `TaskEnvelope`                                    | Ephemeral narrowing for a specific task          |
-| `intersect_envelopes(a, b)`                       | Compute most restrictive combination             |
+| `intersect_envelopes(a, b)`                       | Combine two envelopes, field by field            |
 | `compute_effective_envelope(...)`                 | Three-layer intersection                         |
-| `RoleEnvelope.validate_tightening(parent, child)` | Verify monotonic tightening                      |
+| `RoleEnvelope.validate_tightening(parent, child)` | Compare the limits that both envelopes set       |
 | `MonotonicTighteningError`                        | Raised when child exceeds parent                 |
 
 ## Code Walkthrough
@@ -153,11 +155,13 @@ try:
     RoleEnvelope.validate_tightening(parent_envelope=cto_envelope, child_envelope=wider)
 except MonotonicTighteningError:
     pass  # Child max_spend exceeds parent
+else:
+    raise AssertionError("The wider envelope was accepted")
 ```
 
 ### Step 5: Task Envelopes
 
-Task envelopes are ephemeral -- they narrow the standing envelope for a specific task and expire automatically:
+Task envelopes are ephemeral. They are meant to narrow the standing envelope for one task, and they expire automatically:
 
 ```python
 from datetime import UTC, datetime, timedelta
@@ -223,16 +227,22 @@ try:
     FinancialConstraintConfig(max_spend_usd=float("nan"))
 except ValueError:
     pass  # NaN bypasses all comparisons
+else:
+    raise AssertionError("NaN was accepted")
 
 try:
     FinancialConstraintConfig(max_spend_usd=float("inf"))
 except ValueError:
     pass  # Inf bypasses budget checks
+else:
+    raise AssertionError("Inf was accepted")
 ```
 
 ### Step 8: Write Paths Safely
 
-`GovernanceEngine` enforces the paths. Write a plain folder: `/engineering` covers every file inside it. The characters `*` and `**` have no special meaning.
+`GovernanceEngine` checks the paths. Write a plain folder: `/engineering` covers every file inside it. The characters `*` and `**` have no special meaning.
+
+The engine skips the path check when the list is empty, or when your request does not name a path. So `checked_level()` below refuses both cases before it asks the engine:
 
 ```python
 from kailash.trust.pact import GovernanceEngine, RoleDefinition
@@ -259,49 +269,74 @@ def engine_with(envelope):
     ))
     return engine
 
-def level(engine, access, path, **extra):
-    """Ask the engine whether D1-R1 may read or write this path."""
-    context = {"resource_path": path, "access_type": access, **extra}
+def checked_level(engine, access, path, task_id=None):
+    """Check the request and the limits first. Then ask the engine."""
+    if access not in ("read", "write") or not path:
+        raise ValueError("Say whether you read or write, and which path")
+    envelope = engine.compute_envelope("D1-R1", task_id=task_id)
+    data = envelope.data_access if envelope is not None else None
+    if data is None or not data.read_paths or not data.write_paths:
+        raise ValueError("This envelope has no path limit. Set its paths first")
+    context = {"resource_path": path, "access_type": access}
+    if task_id is not None:
+        context["task_id"] = task_id
     return engine.verify_action("D1-R1", access, context).level
+
+OWN_FILE = "/engineering/backend/app.py"
+OTHER_FILE = "/finance/salaries.csv"
 
 plain = engine_with(path_envelope(["/engineering"]))
 stars = engine_with(path_envelope(["/engineering/**"]))
-no_overlap = engine_with(intersect_envelopes(
-    path_envelope(["/engineering"]), path_envelope(["/engineering/backend"]),
-))
 
 for access in ("read", "write"):
     # A plain folder covers its files, and nothing else
-    assert level(plain, access, "/engineering/backend/app.py") == "auto_approved"
-    assert level(plain, access, "/finance/salaries.csv") == "blocked"
+    assert checked_level(plain, access, OWN_FILE) == "auto_approved"
+    assert checked_level(plain, access, OTHER_FILE) == "blocked"
 
     # With "**" the role cannot even reach its own files
-    assert level(stars, access, "/engineering/backend/app.py") == "blocked"
-
-    # Danger: the intersection is empty, so every path is allowed
-    assert level(no_overlap, access, "/finance/salaries.csv") == "auto_approved"
+    assert checked_level(stars, access, OWN_FILE) == "blocked"
 ```
 
-A task envelope that leaves out its paths has the same effect. The engine accepts it, and the role loses its path limit during that task:
+A limit can disappear in two ways: two envelopes name different folders, or a task envelope leaves out its paths. The engine reports no error, so the check must catch it:
 
 ```python
-plain.set_task_envelope(TaskEnvelope(
-    id="te-no-paths", task_id="task-no-paths", parent_envelope_id="re-paths",
-    envelope=ConstraintEnvelopeConfig(
-        id="env-no-paths",
-        operational=OperationalConstraintConfig(allowed_actions=["read", "write"]),
-    ),
-    expires_at=datetime.now(UTC) + timedelta(hours=1),
-))
+# Two different folders have no text in common, so the result is empty
+no_overlap = intersect_envelopes(
+    path_envelope(["/engineering"]), path_envelope(["/engineering/backend"])
+)
+assert no_overlap.data_access.read_paths == []
+assert no_overlap.data_access.write_paths == []
 
-for access in ("read", "write"):
-    assert level(plain, access, "/finance/salaries.csv",
-                 task_id="task-no-paths") == "auto_approved"
+# This task envelope forgot its paths
+plain.set_task_envelope(
+    TaskEnvelope(
+        id="te-no-paths",
+        task_id="task-no-paths",
+        parent_envelope_id="re-paths",
+        envelope=ConstraintEnvelopeConfig(
+            id="env-no-paths",
+            operational=OperationalConstraintConfig(allowed_actions=["read", "write"]),
+        ),
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
+    )
+)
+
+# Our check refuses both, so no file is opened by mistake
+for bad_engine, task_id in [
+    (engine_with(no_overlap), None),
+    (plain, "task-no-paths"),
+]:
+    try:
+        checked_level(bad_engine, "read", OWN_FILE, task_id=task_id)
+    except ValueError as e:
+        assert "no path limit" in str(e)
+    else:
+        raise AssertionError("An envelope without a path limit was accepted")
 ```
 
 ### Step 9: Know What an Empty Field Means
 
-`allowed_actions` is the safe one: an empty list means nothing is allowed. For most other fields, empty or left out means **no limit**. The last row is an exception:
+`allowed_actions` is the safe one: an empty list means nothing is allowed. For most other fields, empty or left out means **no limit**, so always fill them in. The last row is an exception:
 
 | Field                                         | Empty or left out means                        |
 | --------------------------------------------- | ---------------------------------------------- |
@@ -315,63 +350,92 @@ for access in ("read", "write"):
 | No envelope at all                            | Every action is allowed                        |
 | `external_requires_approval`                  | External messages wait for a person's approval |
 
+The engine also checks only the facts that you pass to it. It cannot check a cost or a channel that your request leaves out. And it keeps no totals: `max_spend_usd` limits each action, not the sum of all actions, and the action limits need the count from you.
+
+So check two things before you ask: the envelope has every limit, and the request has every fact.
+
 ```python
 from kailash.trust.pact.config import (
     CommunicationConstraintConfig, TemporalConstraintConfig,
 )
 
-def ask(context: dict, **dimensions) -> str:
-    """Ask for the action "send" under an envelope with these dimensions."""
-    limits = {
-        "operational": OperationalConstraintConfig(allowed_actions=["send"]),
-        **dimensions,
-    }
-    engine = engine_with(ConstraintEnvelopeConfig(id="env-empty", **limits))
-    return engine.verify_action("D1-R1", "send", context).level
+# Every limit is set here
+LIMITS = {
+    "operational": OperationalConstraintConfig(allowed_actions=["send"]),
+    "financial": FinancialConstraintConfig(max_spend_usd=100.0),
+    "communication": CommunicationConstraintConfig(allowed_channels=["chat"]),
+    "temporal": TemporalConstraintConfig(
+        active_hours_start="00:00", active_hours_end="23:59"
+    ),
+}
 
 
-# Actions: an empty list blocks everything
+def ask(context: dict, **changes) -> str:
+    """Check the envelope and the request first. Then ask to "send"."""
+    envelope = ConstraintEnvelopeConfig(id="env-send", **{**LIMITS, **changes})
+    channels = envelope.communication and envelope.communication.allowed_channels
+    hours = envelope.temporal
+    if envelope.financial is None:
+        raise ValueError("Set a spending limit first")
+    if not channels:
+        raise ValueError("List the allowed channels first")
+    if not (hours and hours.active_hours_start and hours.active_hours_end):
+        raise ValueError("Set both the start and the end of the active hours first")
+    for fact in ("channel", "is_external", "cost"):
+        if context.get(fact) is None:
+            raise ValueError(f"The request must say its {fact}")
+    return engine_with(envelope).verify_action("D1-R1", "send", context).level
+
+
+# A complete request inside every limit is approved
+chat = {"channel": "chat", "is_external": False, "cost": 1.0}
+assert ask(chat) == "auto_approved"
+
+# The engine stops a request that breaks one limit
+assert ask({**chat, "channel": "email"}) == "blocked"
+assert ask({**chat, "cost": 500.0}) == "blocked"
 no_actions = OperationalConstraintConfig(allowed_actions=[])
-assert ask({}, operational=no_actions) == "blocked"
+assert ask(chat, operational=no_actions) == "blocked"
 
-# Channels: an empty list allows every channel
-mail = {"channel": "email"}
-only_chat = CommunicationConstraintConfig(allowed_channels=["chat"])
-no_channels = CommunicationConstraintConfig(allowed_channels=[])
-assert ask(mail, communication=only_chat) == "blocked"
-assert ask(mail, communication=no_channels) == "auto_approved"
-
-# One limit stays on: external messages need a person's approval by
-# default. "held" means the action waits for that approval.
-external_mail = {"channel": "email", "is_external": True}
-assert ask(external_mail, communication=no_channels) == "held"
-assert ask(external_mail) == "held"  # Even with no communication part
-
-# Money: without a financial part, any cost is allowed
-cost = {"cost": 1_000_000.0}
-small_budget = FinancialConstraintConfig(max_spend_usd=100.0)
-assert ask(cost, financial=small_budget) == "blocked"
-assert ask(cost, financial=None) == "auto_approved"
-
-# Hours: you need both a start and an end. One alone sets no limit.
 now = datetime.now(UTC)
 start = (now + timedelta(hours=2)).strftime("%H:%M")
 end = (now + timedelta(hours=3)).strftime("%H:%M")
 later = TemporalConstraintConfig(active_hours_start=start, active_hours_end=end)
-no_end = TemporalConstraintConfig(active_hours_start=start)
-assert ask({}, temporal=later) == "blocked"
-assert ask({}, temporal=no_end) == "auto_approved"
+assert ask(chat, temporal=later) == "blocked"
 
-# The engine can only check what you tell it. Leave out the channel, and
-# the channel limit is not checked.
-assert ask({}, communication=only_chat) == "auto_approved"
+# External messages need a person's approval by default. "held" means the
+# action waits for that approval.
+assert ask({**chat, "is_external": True}) == "held"
+
+# Our check refuses an envelope with an empty limit
+for empty in (
+    {"financial": None},
+    {"communication": CommunicationConstraintConfig(allowed_channels=[])},
+    {"temporal": TemporalConstraintConfig(active_hours_start=start)},
+):
+    try:
+        ask(chat, **empty)
+    except ValueError:
+        pass  # Expected: fill in the limit first
+    else:
+        raise AssertionError(f"An empty limit was accepted: {empty}")
+
+# It also refuses a request that leaves out a fact
+for fact in chat:
+    incomplete = {key: value for key, value in chat.items() if key != fact}
+    try:
+        ask(incomplete)
+    except ValueError as e:
+        assert fact in str(e)
+    else:
+        raise AssertionError(f"A request without its {fact} was accepted")
 ```
 
-The last check matters: the engine only checks what your code passes in the context. Always pass the path, channel, data type and cost of the action.
+Write a check like this for every kind of action in your own system. Include each fact that a limit needs, such as the path, the channel, the data type and the cost.
 
 ## Common Mistakes
 
-1. **Widening instead of tightening** -- Attempting to give a subordinate more permissive limits than the supervisor. Always validate with `RoleEnvelope.validate_tightening()`.
+1. **Widening instead of tightening** -- Attempting to give a subordinate more permissive limits than the supervisor. Validate with `RoleEnvelope.validate_tightening()`, and also check that no limit is empty.
 
 2. **Forgetting task expiry** -- Task envelopes expire silently. After expiry, the effective envelope reverts to the standing RoleEnvelope.
 
@@ -392,8 +456,8 @@ The last check matters: the engine only checks what your code passes in the cont
 ## Key Takeaways
 
 - Operating envelopes constrain what a role can do across financial, operational, and data dimensions
-- Monotonic tightening prevents privilege escalation through delegation
-- Intersection computes the most restrictive combination: min for numbers, intersection for sets
+- Monotonic tightening is the rule for delegation. The SDK does not enforce it for empty limits, so check them yourself
+- Intersection takes the minimum of numbers and the common entries of lists. An empty path list then means no limit
 - Task envelopes provide ephemeral narrowing that expires automatically
 - NaN and Inf are explicitly rejected as security invariants
 - An empty path list means no path limit, so repeat the paths in every envelope

@@ -89,6 +89,8 @@ You do not name the target column. The pipeline takes the first column that is n
 > **Where await works:** In a notebook, you can run these lines as they are. In a `.py` file, `await` outside a function is a syntax error. Put the lines inside `async def main():` and call `asyncio.run(main())`, as the full script `textbook/python/05-ml/07_training_pipeline.py` does.
 
 ```python
+import tempfile
+
 from kailash.db.connection import ConnectionManager
 from kailash_ml import FeatureField, FeatureSchema, ModelRegistry, TrainingPipeline
 from kailash_ml.engines.model_registry import LocalFileArtifactStore
@@ -97,9 +99,12 @@ from kailash_ml.engines.training_pipeline import EvalSpec, ModelSpec
 conn = ConnectionManager("sqlite:///:memory:")
 await conn.initialize()
 
-registry = ModelRegistry(conn, LocalFileArtifactStore("model_artifacts"))
+# A new, empty folder for the model files
+registry = ModelRegistry(conn, LocalFileArtifactStore(tempfile.mkdtemp()))
 pipeline = TrainingPipeline(feature_store=None, registry=registry)
 ```
+
+> **Keep the database and the model folder together:** This database is only in memory, so its version numbers start at 1 again each time you run the code. With a fixed folder, the new version 1 would overwrite the old model file. To keep your models, use a database file and a fixed folder, and never start a new database with an old folder.
 
 The pipeline trains on the DataFrame that you pass to `train()`, so it needs no feature store here. To train on stored features, read them with FeatureStore first (Chapter 5).
 

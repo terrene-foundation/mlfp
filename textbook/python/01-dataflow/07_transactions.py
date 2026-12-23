@@ -35,11 +35,16 @@ db_path = os.path.join(tmp_dir.name, "textbook_dataflow_07.db")
 db = DataFlow(database_url=f"sqlite:///{db_path}")
 
 
+# Money is stored in whole cents, as an int. A float cannot store most amounts
+# exactly, so sums go wrong and a correct transfer may be refused.
+assert 0.1 + 0.2 != 0.3, "Floats are not exact"
+
+
 @db.model
 class Account:
     id: str
     owner: str
-    balance: float
+    balance_cents: int
     currency: str = "SGD"
 
 
@@ -47,18 +52,30 @@ assert asyncio.run(db.initialize()), "DataFlow initialization should succeed"
 
 # Seed data
 sync = db.express_sync
-sync.create("Account", {"id": "alice", "owner": "Alice", "balance": 1000.0})
-sync.create("Account", {"id": "bob", "owner": "Bob", "balance": 500.0})
+for account_id, owner, cents, currency in [
+    ("alice", "Alice", 100_000, "SGD"),  # 1,000.00 Singapore dollars
+    ("bob", "Bob", 50_000, "SGD"),
+    ("dana", "Dana", 0, "USD"),
+]:
+    sync.create(
+        "Account",
+        {
+            "id": account_id,
+            "owner": owner,
+            "balance_cents": cents,
+            "currency": currency,
+        },
+    )
 
 
-def balance(account_id: str) -> float:
-    """Read a balance from the database.
+def balance(account_id: str) -> int:
+    """Read a balance, in cents, from the database.
 
     Express remembers what it read for one hour by default. A transaction
     does not clear that cache, so a normal read could return an old balance.
     cache_ttl=0 skips the cache and reads the real value.
     """
-    return sync.read("Account", account_id, cache_ttl=0)["balance"]
+    return sync.read("Account", account_id, cache_ttl=0)["balance_cents"]
 
 
 # ── 1. ACCESS — two transaction managers ────────────────────────────
@@ -82,8 +99,17 @@ print("Transaction managers accessible via db")
 # DataFlow names the table for Account "accounts". SQLite marks each
 # value with "?". Never paste values into the SQL text yourself.
 
-DEBIT = "UPDATE accounts SET balance = balance - ? WHERE id = ? AND balance >= ?"
-CREDIT = "UPDATE accounts SET balance = balance + ? WHERE id = ?"
+# Both statements also name the currency. 5 US dollars are not 5 Singapore
+# dollars, so an account in another currency must not match.
+
+DEBIT = (
+    "UPDATE accounts SET balance_cents = balance_cents - ? "
+    "WHERE id = ? AND currency = ? AND balance_cents >= ?"
+)
+CREDIT = (
+    "UPDATE accounts SET balance_cents = balance_cents + ? "
+    "WHERE id = ? AND currency = ?"
+)
 
 
 def change_one(
@@ -106,61 +132,76 @@ with manager.begin() as tx:
     assert tx.status == "active"
     assert tx.isolation_level == "READ COMMITTED", "Default isolation"
 
-    change_one(tx, DEBIT, [200.0, "alice", 200.0], "Debit failed")
-    change_one(tx, CREDIT, [200.0, "bob"], "Credit failed")
+    change_one(tx, DEBIT, [20_000, "alice", "SGD", 20_000], "Debit failed")
+    change_one(tx, CREDIT, [20_000, "bob", "SGD"], "Credit failed")
 
 # The block ended normally, so both changes were saved
 assert tx.status == "committed"
-assert balance("alice") == 800.0
-assert balance("bob") == 700.0
-print(f"Committed {tx.id}: alice={balance('alice')}, bob={balance('bob')}")
+assert balance("alice") == 80_000
+assert balance("bob") == 70_000
+print(f"Committed {tx.id}: alice={balance('alice')}, bob={balance('bob')} cents")
 
 # ── 3. ROLLBACK — an exception undoes everything ────────────────────
 # If an exception leaves the block, the database undoes every change made
 # in it. The exception then continues, so you can handle it.
 
 
-def transfer(source: str, target: str, amount: float) -> None:
-    """Move money between two accounts, or change nothing at all."""
+def transfer(
+    source: str, target: str, amount_cents: int, currency: str = "SGD"
+) -> None:
+    """Move money between two accounts in one currency, or change nothing."""
     # A negative amount would move money the wrong way
-    if not amount > 0:
-        raise ValueError("Amount must be positive")
+    if type(amount_cents) is not int or amount_cents <= 0:
+        raise ValueError("Amount must be a whole number of cents above 0")
 
     with manager.begin() as tx:
+        # No row matches if the account is unknown, has too little money, or
+        # uses another currency
         change_one(
             tx,
             DEBIT,
-            [amount, source, amount],
-            "Insufficient funds or unknown sender",
+            [amount_cents, source, currency, amount_cents],
+            "Cannot debit the sender",
         )
-        change_one(tx, CREDIT, [amount, target], "Unknown recipient")
+        change_one(
+            tx,
+            CREDIT,
+            [amount_cents, target, currency],
+            "Cannot credit the recipient",
+        )
 
 
-def assert_rejected(source: str, target: str, amount: float, reason: str) -> None:
+def assert_rejected(source: str, target: str, amount_cents, reason: str) -> None:
     """Check that a transfer fails for this reason and changes no balance."""
-    before = (balance("alice"), balance("bob"))
+    names = ("alice", "bob", "dana")
+    before = [balance(name) for name in names]
     message = "no error"
     try:
-        transfer(source, target, amount)
+        transfer(source, target, amount_cents)
     except ValueError as e:
         message = str(e)
-    assert (balance("alice"), balance("bob")) == before, "A balance changed"
+    assert [balance(name) for name in names] == before, "A balance changed"
     assert message == reason
 
 
 # Alice is debited first, but "carol" has no account. The credit changes no
 # row, so transfer() raises, and the rollback gives Alice her money back.
-assert_rejected("alice", "carol", 25.0, "Unknown recipient")
+assert_rejected("alice", "carol", 2_500, "Cannot credit the recipient")
+
+# Dana's account is in US dollars, so the credit matches no row either
+assert_rejected("alice", "dana", 2_500, "Cannot credit the recipient")
 
 # Alice does not have this much money
-assert_rejected("alice", "bob", 9999.0, "Insufficient funds or unknown sender")
+assert_rejected("alice", "bob", 999_900, "Cannot debit the sender")
 
 # These are refused before a transaction starts
-assert_rejected("alice", "bob", 0.0, "Amount must be positive")
-assert_rejected("alice", "bob", -50.0, "Amount must be positive")
+for bad_amount in (0, -5_000, 25.5):
+    assert_rejected(
+        "alice", "bob", bad_amount, "Amount must be a whole number of cents above 0"
+    )
 
-assert balance("alice") == 800.0
-assert balance("bob") == 700.0
+assert balance("alice") == 80_000
+assert balance("bob") == 70_000
 print("Rolled back: no balance changed")
 
 # ── 4. ISOLATION LEVELS ─────────────────────────────────────────────
@@ -172,12 +213,12 @@ print("Rolled back: no balance changed")
 
 with manager.begin(isolation_level="SERIALIZABLE") as tx:
     assert tx.isolation_level == "SERIALIZABLE"
-    change_one(tx, DEBIT, [100.0, "bob", 100.0], "Debit failed")
-    change_one(tx, CREDIT, [100.0, "alice"], "Credit failed")
+    change_one(tx, DEBIT, [10_000, "bob", "SGD", 10_000], "Debit failed")
+    change_one(tx, CREDIT, [10_000, "alice", "SGD"], "Credit failed")
 
 assert tx.status == "committed"
-assert balance("alice") == 900.0
-assert balance("bob") == 600.0
+assert balance("alice") == 90_000
+assert balance("bob") == 60_000
 print("SERIALIZABLE transaction committed")
 
 # ── 5. SAVEPOINT — undo part of a transaction ───────────────────────
@@ -188,16 +229,17 @@ print("SERIALIZABLE transaction committed")
 # "OperationalError: database is locked".
 
 with manager.begin() as tx:
-    change_one(tx, CREDIT, [50.0, "alice"], "Credit failed")
+    change_one(tx, CREDIT, [5_000, "alice", "SGD"], "Credit failed")
 
     tx.execute_raw("SAVEPOINT before_bonus")
-    change_one(tx, CREDIT, [1_000_000.0, "bob"], "Credit failed")  # a mistake
+    # A mistake: far too much money
+    change_one(tx, CREDIT, [100_000_000, "bob", "SGD"], "Credit failed")
     tx.execute_raw("ROLLBACK TO SAVEPOINT before_bonus")
 
-    change_one(tx, CREDIT, [25.0, "bob"], "Credit failed")
+    change_one(tx, CREDIT, [2_500, "bob", "SGD"], "Credit failed")
 
-assert balance("alice") == 950.0, "Change before the savepoint is kept"
-assert balance("bob") == 625.0, "Only the correct bonus is saved"
+assert balance("alice") == 95_000, "Change before the savepoint is kept"
+assert balance("bob") == 62_500, "Only the correct bonus is saved"
 print("Savepoint: the mistake was undone, the rest was committed")
 
 # ── 6. STATS — counting transactions ────────────────────────────────
@@ -205,9 +247,9 @@ print("Savepoint: the mistake was undone, the rest was committed")
 
 stats = db.transactions.get_stats()
 assert stats == {
-    "total_started": 5,
+    "total_started": 6,
     "total_committed": 3,
-    "total_rolled_back": 2,
+    "total_rolled_back": 3,
 }
 print(f"Stats: {stats}")
 
@@ -216,13 +258,13 @@ print(f"Stats: {stats}")
 # raises an error instead of quietly running outside a transaction.
 
 try:
-    tx.execute_raw(CREDIT, [1.0, "alice"])
+    tx.execute_raw(CREDIT, [100, "alice", "SGD"])
     assert False, "Should have raised RuntimeError"
 except RuntimeError as e:
     assert "outside the transaction body" in str(e)
     print("Late execute_raw() call rejected")
 
-assert balance("alice") == 950.0
+assert balance("alice") == 95_000
 
 # ── Cleanup ─────────────────────────────────────────────────────────
 

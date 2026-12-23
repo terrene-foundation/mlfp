@@ -174,7 +174,8 @@ assert blocked_verdict.allowed is False
 assert blocked_verdict.is_blocked is True
 
 # ── 7. verify_action with financial context ─────────────────────────
-# Pass a "cost" in context to trigger financial envelope checks.
+# Pass a "cost" in context to trigger financial envelope checks. The limits
+# are per action. The engine keeps no running total, so keep your own.
 
 low_cost_verdict = engine.verify_action(
     "D1-R1-T1-R1",

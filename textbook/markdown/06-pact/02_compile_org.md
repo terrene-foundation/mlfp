@@ -172,6 +172,8 @@ try:
     compiled.nodes["INJECTED"] = compiled.get_node("D1")
 except TypeError:
     pass  # Read-only: prevents runtime tampering
+else:
+    raise AssertionError("The compiled nodes were changed")
 ```
 
 ### Step 8: Compilation Errors
@@ -192,6 +194,8 @@ try:
     ))
 except CompilationError:
     pass  # Duplicate role IDs
+else:
+    raise AssertionError("Duplicate role IDs were accepted")
 
 # Dangling reports_to reference
 try:
@@ -204,6 +208,8 @@ try:
     ))
 except CompilationError:
     pass  # Dangling reference
+else:
+    raise AssertionError("The missing manager was accepted")
 ```
 
 ## Common Mistakes

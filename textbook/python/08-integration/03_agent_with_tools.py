@@ -34,7 +34,8 @@ from kaizen_agents.delegate.adapters import get_adapter_for_model
 from kaizen_agents.delegate.loop import ToolRegistry
 
 # ── 1. Define the agent's signature ─────────────────────────────────
-# A signature describes the job: what goes in and what must come out.
+# A signature describes the job: what goes in and what must come out. This
+# one is a separate example. The live agent in section 6 does not read it.
 
 
 class DataAnalystSignature(Signature):
@@ -191,8 +192,16 @@ assert not isinstance(CreditModelTools(), AgentInfusionProtocol)
 
 # ── 6. The agent: Delegate, tools and a budget ──────────────────────
 # Delegate runs the loop: ask the model, run the tool it chose, send the
-# result back, repeat. Always set budget_usd, so that a long loop cannot
-# cost more than you planned.
+# result back, repeat. Always set budget_usd, but do not treat it as a hard
+# limit. Delegate adds up the estimated cost only AFTER a whole run ends.
+# One run can call the model many times, so it can cost more than the
+# budget. The next run is then refused.
+#
+# So also set a small max_turns, and set a spending limit in your account
+# with the model provider.
+#
+# The model follows system_prompt. Write your instructions there. They guide
+# the model, but they do not guarantee what it does.
 #
 # get_adapter_for_model() picks the provider from the model name.
 
@@ -222,7 +231,10 @@ if live_model and any(os.environ.get(name) for name in key_names):
         model=live_model,
         adapter=get_adapter_for_model(live_model),
         tools=registry,
-        system_prompt="You are a data analyst. Use the tools to answer questions.",
+        system_prompt=(
+            "You are a data analyst. Use the tools to answer questions. "
+            "Always profile the data before you analyze it."
+        ),
         max_turns=5,
         budget_usd=0.10,
     )

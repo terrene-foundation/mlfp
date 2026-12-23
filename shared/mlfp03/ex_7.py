@@ -29,6 +29,7 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 
+from kailash.security import SecurityConfig, set_security_config
 from kailash_ml.types import FeatureField, FeatureSchema
 
 from shared import MLFPDataLoader
@@ -40,6 +41,11 @@ from shared.kailash_helpers import setup_environment, split_then_preprocess
 
 setup_environment()
 load_dotenv()
+
+# PythonCodeNode limits memory to 512 MB by default. On Linux the limit covers
+# the whole Python program, and the data libraries already reserve more, so
+# training after a code node would stop with a MemoryError. Allow more here.
+set_security_config(SecurityConfig(memory_limit=64 * 1024**3))  # 64 GB
 
 RANDOM_SEED: int = 42
 TARGET_COLUMN: str = "default"

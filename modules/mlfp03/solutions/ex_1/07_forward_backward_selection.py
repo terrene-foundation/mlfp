@@ -99,7 +99,7 @@ sfs_fwd = SequentialFeatureSelector(
     n_features_to_select=N_SELECT,
     direction="forward",
     cv=cv,
-    n_jobs=8,
+    n_jobs=-1,
 )
 # SFS has no pipeline wrapper for scaling per fold; scale once on the
 # SEARCH subsample only (never the full frame) to keep the demo honest.
@@ -115,7 +115,7 @@ sfs_bwd = SequentialFeatureSelector(
     n_features_to_select=N_SELECT,
     direction="backward",
     cv=cv,
-    n_jobs=8,
+    n_jobs=-1,
 )
 sfs_bwd.fit(Xs, y_search)
 bwd_set = [c for c, keep in zip(feature_cols, sfs_bwd.get_support()) if keep]
@@ -150,7 +150,7 @@ def cv_auc(cols: list[str]) -> float:
     scores = cross_val_score(
         est, X_eval[:, idx], y_eval,
         cv=StratifiedKFold(5, shuffle=True, random_state=0),
-        scoring="roc_auc", n_jobs=8,
+        scoring="roc_auc", n_jobs=-1,
     )
     return float(scores.mean())
 

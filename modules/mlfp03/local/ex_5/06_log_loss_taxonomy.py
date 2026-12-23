@@ -43,7 +43,7 @@ from shared.mlfp03.ex_5 import (
     load_credit_splits,
     load_strategy_proba,
 )
-from shared.mlfp03.ex_5_recipes import RECIPES  # settings of every strategy in 01-05
+from shared.mlfp03.ex_5_recipes_5 import RECIPES  # how 01-05 train each strategy
 
 load_dotenv()
 

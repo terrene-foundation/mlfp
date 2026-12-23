@@ -16,6 +16,8 @@ readiness checklist) stays in the per-technique files.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import os
 import pickle
 from pathlib import Path
@@ -254,6 +256,41 @@ DECISION_THRESHOLD = COST_FP_SGD / (COST_FP_SGD + COST_FN_SGD)
 PRODUCTION_MODEL_NAME = "credit_default_production"  # registered by 8.4
 CARD_PATH = OUTPUT_DIR / "ex8_03_model_card.md"  # written by 8.3
 CARD_EVIDENCE_PATH = OUTPUT_DIR / "ex8_03_model_card_evidence.json"  # written by 8.3
+ROLLBACK_PATH = OUTPUT_DIR / "ex8_04_rollback_drill.json"  # written by 8.4
+
+
+def card_digest(card: str) -> str:
+    """A code that changes when any character of the model card changes."""
+    return hashlib.sha256(card.encode()).hexdigest()
+
+
+def card_matches_evidence() -> bool:
+    """True if the card on disk is the one written from the saved measurements."""
+    if not (CARD_PATH.exists() and CARD_EVIDENCE_PATH.exists()):
+        return False
+    evidence = json.loads(CARD_EVIDENCE_PATH.read_text())
+    return evidence.get("card_digest") == card_digest(CARD_PATH.read_text())
+
+
+def save_rollback_drill(tested_version: int, drill_version: int) -> None:
+    """Record which versions the rollback drill of 8.4 used."""
+    versions = {"tested_version": tested_version, "drill_version": drill_version}
+    ROLLBACK_PATH.write_text(json.dumps(versions, indent=2))
+
+
+def rollback_drill_holds(stages: dict[int, str]) -> bool:
+    """True if the registry still shows the recorded rollback drill.
+
+    ``stages`` maps each registered version to its stage. The tested version
+    must be live, and the version that replaced it in the drill archived.
+    """
+    if not ROLLBACK_PATH.exists():
+        return False
+    drill = json.loads(ROLLBACK_PATH.read_text())
+    return (
+        stages.get(drill["tested_version"]) == "production"
+        and stages.get(drill["drill_version"]) == "archived"
+    )
 
 
 def evaluate_classification(

@@ -14,17 +14,23 @@ import builtins
 import json
 import re
 import symtable
+from functools import lru_cache
+from importlib import metadata
 from pathlib import Path
 
 import pytest
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 
 from scripts.generate_selfcontained_notebook import (
+    COLAB_IMPORTS,
     build_cell1_content,
     convert_asyncio,
     convert_tree,
     has_side_effects,
     py_to_cells,
     strip_shared_imports,
+    third_party_imports,
 )
 
 REPO = Path(__file__).resolve().parent.parent
@@ -217,3 +223,75 @@ def test_exercise_does_not_rely_on_being_a_file(path: Path) -> None:
         if isinstance(node, ast.Name) and node.id == "__file__"
     ]
     assert not uses, "Use globals().get('__file__') and handle None"
+
+
+ALL_NOTEBOOKS = sorted(REPO.glob("modules/mlfp0*/colab-selfcontained*/**/*.ipynb"))
+
+
+@lru_cache(maxsize=None)
+def installed_by(packages: tuple[str, ...]) -> set[str]:
+    """The packages and everything they require, in the locked environment."""
+    found: set[tuple[str, frozenset[str]]] = set()
+    to_do = [(canonicalize_name(p), frozenset[str]()) for p in packages]
+    while to_do:
+        name, extras = item = to_do.pop()
+        if item in found:
+            continue
+        found.add(item)
+        try:
+            requires = metadata.requires(name) or []
+        except metadata.PackageNotFoundError:  # not needed on this platform
+            continue
+        for requirement in map(Requirement, requires):
+            marker = requirement.marker
+            if marker is None or any(marker.evaluate({"extra": e}) for e in extras | {""}):
+                to_do.append((canonicalize_name(requirement.name), frozenset(requirement.extras)))
+    return {name for name, _ in found}
+
+
+@lru_cache(maxsize=None)
+def cell_imports(code: str) -> set[str]:
+    return third_party_imports(code, skip_guarded="# MLFP inlined helpers" in code)
+
+
+def test_every_import_is_installed_by_the_notebook_or_by_colab() -> None:
+    distributions = metadata.packages_distributions()
+    missing: set[str] = set()
+    for path in ALL_NOTEBOOKS:
+        cells = json.loads(path.read_text())["cells"]
+        codes = ["".join(c["source"]) for c in cells if c["cell_type"] == "code"]
+        install = re.search(r"(?m)^!pip install -q (.+)$", "\n".join(codes))
+        if install is None:  # a page that only links to other notebooks
+            assert not any(map(cell_imports, codes)), path
+            continue
+        installed = installed_by(tuple(install.group(1).split()))
+        for name in set().union(*map(cell_imports, codes)) - COLAB_IMPORTS:
+            providers = {canonicalize_name(d) for d in distributions.get(name, [])}
+            if not providers & installed:
+                missing.add(f"{path.relative_to(REPO)}: {name}")
+    assert not missing, "\n".join(sorted(missing))
+
+
+def test_imports_are_found_inside_functions_but_not_in_text() -> None:
+    code = '''"""
+from the start
+"""
+import os
+def f():
+    import lime.lime_text as l
+try:
+    import ragas
+except ImportError:
+    from bert_score import score
+'''
+    assert third_party_imports(code) == {"lime", "ragas", "bert_score"}
+    assert third_party_imports(code, skip_guarded=True) == {"lime"}
+
+
+@pytest.mark.parametrize("number", range(1, 7))
+def test_student_notebook_carries_only_recipes_of_earlier_exercises(number: int) -> None:
+    (path,) = REPO.glob(f"modules/mlfp03/local/ex_5/0{number}_*.py")
+    helpers = build_cell1_content("mlfp03", path.read_text())
+    sources = [int(n) for n in re.findall(r"── shared/mlfp03/ex_5_recipes_(\d)\.py", helpers)]
+    assert all(source < number for source in sources), sources
+    assert not re.search(rf'\("5\.{number}", ', helpers)

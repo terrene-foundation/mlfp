@@ -46,6 +46,7 @@ from shared.mlfp03.ex_8 import (
     evaluate_classification,
     load_credit_split,
     open_registry,
+    save_rollback_drill,
     train_calibrated_model,
 )
 
@@ -214,6 +215,7 @@ assert result["max_pred_diff"] < 1e-12, "Task 3: the live artefact must be the m
 assert (result["drill_version"], "archived") in result["versions"], (
     "Task 3: the replaced release should be archived"
 )
+save_rollback_drill(result["live_version"], result["drill_version"])  # 8.5 checks it
 print("\n[ok] Checkpoint 2 — registered, promoted, rollback rehearsed and verified\n")
 
 

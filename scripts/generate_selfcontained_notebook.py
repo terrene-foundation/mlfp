@@ -442,31 +442,86 @@ def rewrite_repo_root_resolution(source: str) -> str:
 # ─────────────────────────────────────────────────────────────────────
 
 
+# Installed in every notebook.
+BASE_PACKAGES = (
+    "kailash",
+    "polars",
+    "plotly",
+    "gdown",
+    "python-dotenv",
+    "nest-asyncio",
+    "httpx",
+)
+
+# Imports that work on every Colab machine without installing anything.
+COLAB_IMPORTS = {"IPython", "PIL", "datasets", "matplotlib", "torch", "torchvision"}
+
+# Import name -> pip package, for imports that neither of the above provides.
+# tests/test_notebook_generator.py fails when a notebook imports something that
+# neither its install cell nor Colab provides; add the package here then.
+IMPORT_PACKAGES = {
+    "kailash_ml": "kailash-ml",
+    "kailash_align": "kailash-align",
+    "pact": "kailash-pact",
+    "nexus": "kailash-nexus",
+    "kailash_mcp": "kailash-mcp",
+    "kaizen": "kailash-kaizen",
+    "kaizen_agents": "kaizen-agents",
+    "bertopic": "bertopic",
+    "catboost": "catboost",
+    "gymnasium": "gymnasium",
+    "hdbscan": "hdbscan",
+    "imblearn": "imbalanced-learn",
+    "lime": "lime",
+    "mcp": "mcp",
+    "mlxtend": "mlxtend",
+    "peft": "peft",
+    "safetensors": "safetensors",
+    "shap": "shap",
+    "torch_geometric": "torch-geometric",
+    "transformers": "transformers",
+    "yfinance": "yfinance",
+}
+
+
+def _is_import_guard(node: ast.AST) -> bool:
+    """True for `if TYPE_CHECKING:` and for `try:` with `except ImportError:`."""
+    if isinstance(node, ast.If):
+        return "TYPE_CHECKING" in ast.unparse(node.test)
+    return isinstance(node, ast.Try) and any(
+        h.type is not None and "ImportError" in ast.unparse(h.type) for h in node.handlers
+    )
+
+
+def third_party_imports(source: str, *, skip_guarded: bool = False) -> set[str]:
+    """Top-level names of the packages that `source` imports, at any depth.
+
+    `skip_guarded` leaves out imports the code can do without: type-only ones,
+    and those in a `try:` that handles ImportError.
+    """
+    names: set[str] = set()
+    to_do: list[ast.AST] = [ast.parse(_strip_magics(source))]
+    while to_do:
+        node = to_do.pop()
+        if isinstance(node, ast.Import):
+            names |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            names.add(node.module.split(".")[0])
+        elif skip_guarded and _is_import_guard(node):
+            to_do += node.orelse
+        else:
+            to_do += ast.iter_child_nodes(node)
+    return names - set(sys.stdlib_module_names) - {"shared"}
+
+
 def detect_packages(source: str, helper_source: str) -> list[str]:
-    """Which pip packages does the combined source need?"""
-    combined = source + "\n" + helper_source
-    packages = [
-        "kailash",
-        "polars",
-        "plotly",
-        "gdown",
-        "python-dotenv",
-        "nest-asyncio",
-        "httpx",
-    ]
-    pkg_map = {
-        "kailash_ml": "kailash-ml",
-        "kailash_align": "kailash-align",
-        "kailash_pact": "kailash-pact",
-        "kailash_nexus": "kailash-nexus",
-        "kailash_mcp": "kailash-mcp",
-        "kaizen": "kailash-kaizen",
-    }
-    for prefix, pkg in pkg_map.items():
-        if f"from {prefix}" in combined or f"import {prefix}" in combined:
-            if pkg not in packages:
-                packages.append(pkg)
-    return packages
+    """Which pip packages do the exercise and its inlined helpers need?
+
+    Everything an exercise imports is installed. The helpers are shared by many
+    exercises, so their guarded imports stay optional.
+    """
+    names = third_party_imports(source) | third_party_imports(helper_source, skip_guarded=True)
+    return [*BASE_PACKAGES, *(pkg for name, pkg in IMPORT_PACKAGES.items() if name in names)]
 
 
 # ─────────────────────────────────────────────────────────────────────

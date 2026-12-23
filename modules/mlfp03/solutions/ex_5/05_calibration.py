@@ -53,7 +53,7 @@ from shared.mlfp03.ex_5 import (
     reliability_bins,
     save_strategy_proba,
 )
-from shared.mlfp03.ex_5_recipes import RECIPES  # noqa: F401 — how 01-03 train each strategy
+from shared.mlfp03.ex_5_recipes_3 import RECIPES  # noqa: F401 — recipes of earlier files
 
 load_dotenv()
 

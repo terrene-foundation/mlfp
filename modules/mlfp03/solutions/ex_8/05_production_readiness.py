@@ -45,17 +45,18 @@ from kailash_ml.engines.model_registry import ModelNotFoundError
 
 from shared.mlfp03.ex_8 import (
     CARD_EVIDENCE_PATH,
-    CARD_PATH,
     DECISION_THRESHOLD,
     MODEL_NAME,
     OUTPUT_DIR,
     PRODUCTION_MODEL_NAME,
+    card_matches_evidence,
     conformal_on_test,
     evaluate_classification,
     fairness_report,
     fairness_summary,
     load_credit_split,
     open_registry,
+    rollback_drill_holds,
     simulate_sudden_drift,
     to_frame,
     train_calibrated_model,
@@ -148,7 +149,7 @@ async def registry_and_monitor_evidence() -> dict[str, Any]:
             versions = await registry.get_model_versions(PRODUCTION_MODEL_NAME)
         except ModelNotFoundError:
             versions = []
-        out["n_archived"] = sum(1 for v in versions if v.stage == "archived")
+        out["stages"] = {v.version: v.stage for v in versions}
     finally:
         await conn.close()
 
@@ -178,7 +179,7 @@ checklist = {
     "AUC-ROC meets the 0.70 policy floor": metrics["auc_roc"] >= 0.70,
     "Calibrated: Brier beats the base-rate forecast": metrics["brier"] < no_skill_brier,
     "Conformal coverage within 2 pts of 90%": conformal["coverage"] >= 0.88,
-    "Model card is on file": CARD_PATH.exists(),
+    "Model card is on file, with its own measurements": card_matches_evidence(),
     "Card describes THIS model (|ΔAUC| < 0.005)": bool(abs(card_auc - metrics["auc_roc"]) < 0.005),
     "Card reports race, gender and age fairness": card_attributes == {"race", "gender", "age_band"},
     "Four-fifths rule: race and gender": bool(di["race"] >= 0.8 and di["gender"] >= 0.8),
@@ -187,7 +188,7 @@ checklist = {
         ev["monitor_clean_quiet"] and ev["monitor_catches_shift"]
     ),
     "Reproducible: live registry model = retrained model": bool(ev["live_max_diff"] < 1e-9),
-    "Rollback target exists (archived version)": ev["n_archived"] >= 1,
+    "Rollback rehearsed: tested version live, drill archived": rollback_drill_holds(ev["stages"]),
 }
 # Not gated — needs a human decision (see the model card, section 8).
 review_items = [

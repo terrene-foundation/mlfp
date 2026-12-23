@@ -41,6 +41,7 @@ from shared.mlfp03.ex_5 import (
     print_metrics_table,
     save_strategy_proba,
 )
+from shared.mlfp03.ex_5_recipes_1 import RECIPES  # noqa: F401 — recipes of earlier files
 
 load_dotenv()
 

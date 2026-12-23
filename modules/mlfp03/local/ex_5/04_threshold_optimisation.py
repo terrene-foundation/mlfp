@@ -45,6 +45,7 @@ from shared.mlfp03.ex_5 import (
     print_metrics_table,
     print_roi,
 )
+from shared.mlfp03.ex_5_recipes_2 import RECIPES  # noqa: F401 — recipes of earlier files
 
 load_dotenv()
 

@@ -42,6 +42,7 @@ from shared.mlfp03.ex_8 import (
     COST_FP_SGD,
     DECISION_THRESHOLD,
     OUTPUT_DIR,
+    card_digest,
     conformal_on_test,
     evaluate_classification,
     fairness_report,
@@ -256,6 +257,7 @@ model_card = f"""
 CARD_PATH.write_text(model_card)
 evidence = {
     "created": datetime.now().isoformat(),
+    "card_digest": card_digest(model_card),  # ties these numbers to this card
     "decision_threshold": DECISION_THRESHOLD,
     "metrics": metrics,
     "conformal": conformal,

@@ -45,17 +45,18 @@ from kailash_ml.engines.model_registry import ModelNotFoundError
 
 from shared.mlfp03.ex_8 import (
     CARD_EVIDENCE_PATH,
-    CARD_PATH,
     DECISION_THRESHOLD,
     MODEL_NAME,
     OUTPUT_DIR,
     PRODUCTION_MODEL_NAME,
+    card_matches_evidence,
     conformal_on_test,
     evaluate_classification,
     fairness_report,
     fairness_summary,
     load_credit_split,
     open_registry,
+    rollback_drill_holds,
     simulate_sudden_drift,
     to_frame,
     train_calibrated_model,
@@ -149,7 +150,7 @@ async def registry_and_monitor_evidence() -> dict[str, Any]:
             versions = await registry.get_model_versions(PRODUCTION_MODEL_NAME)
         except ModelNotFoundError:
             versions = []
-        out["n_archived"] = sum(1 for v in versions if v.stage == "archived")
+        out["stages"] = {v.version: v.stage for v in versions}
     finally:
         await conn.close()
 
@@ -181,8 +182,9 @@ checklist = {
     # Hint: compare the Brier score with no_skill_brier
     "Calibrated: Brier beats the base-rate forecast": ____,
     "Conformal coverage within 2 pts of 90%": conformal["coverage"] >= 0.88,
-    # Hint: does the card file 8.3 writes exist? (do NOT create it here)
-    "Model card is on file": ____,
+    # Hint: card_matches_evidence() checks that the card file is the one 8.3
+    # wrote from its saved measurements (do NOT write the card here)
+    "Model card is on file, with its own measurements": ____,
     # Hint: the card's AUC (card_auc) vs the re-measured AUC, within 0.005
     "Card describes THIS model (|ΔAUC| < 0.005)": ____,
     "Card reports race, gender and age fairness": card_attributes == {"race", "gender", "age_band"},
@@ -193,8 +195,9 @@ checklist = {
         ev["monitor_clean_quiet"] and ev["monitor_catches_shift"]
     ),
     "Reproducible: live registry model = retrained model": bool(ev["live_max_diff"] < 1e-9),
-    # Hint: ev["n_archived"] counts archived registry versions
-    "Rollback target exists (archived version)": ____,
+    # Hint: ev["stages"] maps version → stage. rollback_drill_holds(<stages>)
+    # compares it with the versions used in the 8.4 drill
+    "Rollback rehearsed: tested version live, drill archived": ____,
 }
 # Not gated — needs a human decision (see the model card, section 8).
 review_items = [

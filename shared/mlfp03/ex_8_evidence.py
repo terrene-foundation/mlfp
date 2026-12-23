@@ -31,11 +31,15 @@ from shared.mlfp03.ex_8 import (
     COST_FP_SGD,
     DECISION_THRESHOLD,
     PRODUCTION_MODEL_NAME,
+    ROLLBACK_PATH,
+    card_digest,
+    card_matches_evidence,
     conformal_on_test,
     evaluate_classification,
     fairness_report,
     fairness_summary,
     open_registry,
+    save_rollback_drill,
     train_calibrated_model,
 )
 
@@ -44,14 +48,22 @@ def ensure_evidence(split: dict[str, Any]) -> None:
     """Run the steps of 8.3 and 8.4 whose results are not on this machine."""
     if not (CARD_PATH.exists() and CARD_EVIDENCE_PATH.exists()):
         print(
-            "Not found: the model card that Exercise 8.3 writes. Measuring the "
-            "model and writing the card now so this notebook works on its own."
+            "Not found: the model card and measurements that Exercise 8.3 writes. "
+            "Measuring the model and writing them now so this notebook works on "
+            "its own."
         )
         write_model_card(split)
-    if not asyncio.run(_has_production_model()):
+    elif not card_matches_evidence():
         print(
-            "Not found: the production model that Exercise 8.4 registers. Training, "
-            "checking and registering it now so this notebook works on its own."
+            f"The model card {CARD_PATH} was not written from the measurements saved "
+            "with it, so its gate below will fail. Run Exercise 8.3 again to measure "
+            "the model and write a new card."
+        )
+    if not (ROLLBACK_PATH.exists() and asyncio.run(_has_production_model())):
+        print(
+            "Not found: the production model and rollback drill of Exercise 8.4. "
+            "Training, checking and registering the model, then rehearsing the "
+            "rollback, now so this notebook works on its own."
         )
         release_production_model(split)
 
@@ -191,6 +203,7 @@ def write_model_card(split: dict[str, Any]) -> None:
     CARD_PATH.write_text(model_card)
     evidence = {
         "created": datetime.now().isoformat(),
+        "card_digest": card_digest(model_card),
         "decision_threshold": DECISION_THRESHOLD,
         "metrics": metrics,
         "conformal": conformal,
@@ -253,5 +266,17 @@ async def _register_and_rehearse(
         await move(drill.version, "production", "rollback drill: release")
         await move(tested.version, "staging", "rollback drill: restore")
         await move(tested.version, "production", "rollback drill: restore")
+
+        live = await registry.get_model(PRODUCTION_MODEL_NAME, stage="production")
+        versions = await registry.get_model_versions(PRODUCTION_MODEL_NAME)
+        if live.version != tested.version:
+            raise RuntimeError(
+                f"Rollback failed: v{live.version} is live, not the tested v{tested.version}"
+            )
+        if (drill.version, "archived") not in [(v.version, v.stage) for v in versions]:
+            raise RuntimeError(f"Rollback failed: v{drill.version} was not archived")
+        if await registry.load_artifact(PRODUCTION_MODEL_NAME, live.version) != artifact:
+            raise RuntimeError("Rollback failed: the live model is not the tested model")
+        save_rollback_drill(tested.version, drill.version)
     finally:
         await conn.close()

@@ -9,7 +9,6 @@ that both hand kailash-align the same training run.
 """
 from __future__ import annotations
 
-import shutil
 from dataclasses import replace
 from typing import Any
 
@@ -35,8 +34,13 @@ def train_sft_adapter() -> list[dict[str, Any]]:
     )
     _, train_data, _ = load_imdb_sft()
     # Name the folder here: a notebook has one OUTPUT_DIR, and it is Exercise 8's.
+    # Always a new one, so files from an earlier run are kept.
     experiment_dir = ADAPTER_SEARCH_ROOTS[0] / "sft_output"
-    shutil.rmtree(experiment_dir, ignore_errors=True)
+    attempt = 1
+    while experiment_dir.exists():
+        attempt += 1
+        experiment_dir = ADAPTER_SEARCH_ROOTS[0] / f"sft_output_{attempt}"
+    print(f"The adapter will be saved in {experiment_dir}.")
     config = replace(
         build_sft_config(base_model=get_base_model_name(), lora_r=16, lora_alpha=32, num_epochs=3),
         experiment_dir=str(experiment_dir),

@@ -61,12 +61,13 @@ def lightgbm() -> None:
 @pytest.fixture()
 def ex_5(lightgbm, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     monkeypatch.chdir(tmp_path)
-    from shared.mlfp03 import ex_5, ex_5_recipes  # noqa: F401 — adds recipes
+    from shared.mlfp03 import ex_5, ex_5_recipes_5  # noqa: F401 — adds all recipes
 
     X_train, y_train = credit_like(900, seed=1)
     X_test, y_test = credit_like(200, seed=2)
     splits = (X_train, y_train, X_test, y_test, float(y_train.mean()))
     monkeypatch.setattr(ex_5, "load_credit_splits", lambda: splits)
+    monkeypatch.setattr(ex_5, "_split_in_use", None)
     monkeypatch.setattr(ex_5, "PROBA_STORE", tmp_path / "exercise.parquet")
     return ex_5
 
@@ -104,6 +105,39 @@ def test_saved_strategy_is_never_replaced(ex_5) -> None:
     ex_5.save_strategy_proba("baseline", mine)
     ex_5.load_strategy_proba("cost_sensitive_scale")
     np.testing.assert_array_equal(ex_5.load_strategy_proba("baseline"), mine)
+
+
+def test_unusable_probabilities_are_trained_again(
+    ex_5, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    good = ex_5.load_strategy_proba("baseline")
+
+    def reload_says(reason: str) -> None:
+        capsys.readouterr()
+        np.testing.assert_array_equal(ex_5.load_strategy_proba("baseline"), good)
+        out = capsys.readouterr().out
+        assert out.startswith("Not used: the saved 'baseline'") and reason in out, out
+
+    ex_5.save_strategy_proba("baseline", good[:1])
+    reload_says("1 rows are saved, but the test split has 200")
+    for bad in (np.nan, np.inf, 1.5):
+        ex_5.save_strategy_proba("baseline", np.append(good[1:], bad))
+        reload_says("not probabilities")
+
+    # A store written before fingerprints existed.
+    pl.read_parquet(ex_5.PROBA_STORE).drop("fingerprint").write_parquet(ex_5.PROBA_STORE)
+    reload_says("other data or other training settings")
+
+    monkeypatch.setattr(ex_5, "RECIPE_VERSION", ex_5.RECIPE_VERSION + 1)
+    reload_says("other data or other training settings")
+
+    # The same number of test rows from a different split.
+    X_train, y_train, X_test, y_test, rate = ex_5.load_credit_splits()
+    monkeypatch.setattr(
+        ex_5, "_split_in_use", (X_train, y_train, X_test[::-1], y_test[::-1], rate)
+    )
+    good = good[::-1]
+    reload_says("other data or other training settings")
 
 
 def test_unknown_strategy_is_an_error(ex_5) -> None:
@@ -145,6 +179,7 @@ def ex_8(lightgbm, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
         for module in (ex_8, ex_8_evidence):
             monkeypatch.setattr(module, "CARD_PATH", out / "card.md")
             monkeypatch.setattr(module, "CARD_EVIDENCE_PATH", out / "card.json")
+            monkeypatch.setattr(module, "ROLLBACK_PATH", out / "rollback.json")
 
     monkeypatch.setattr(ex_8, "load_credit_split", lambda: split)
     return SimpleNamespace(
@@ -155,6 +190,7 @@ def ex_8(lightgbm, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
 def card_state(module) -> tuple[str, dict]:
     evidence = json.loads(module.CARD_EVIDENCE_PATH.read_text())
     evidence.pop("created")
+    assert evidence.pop("card_digest") == module.card_digest(module.CARD_PATH.read_text())
     card = re.sub(r"(?m)^- \*\*Date\*\*.*$", "", module.CARD_PATH.read_text())
     return card, evidence
 
@@ -184,12 +220,15 @@ def test_evidence_equals_what_8_3_and_8_4_leave_behind(ex_8) -> None:
     card, evidence = card_state(ex_8.module)
     stages, metrics, proba = registry_state(ex_8.module, X_test)
     assert stages == [(1, "production"), (2, "archived")]
+    drill = ex_8.module.ROLLBACK_PATH.read_text()
+    assert json.loads(drill) == {"tested_version": 1, "drill_version": 2}
 
     ex_8.use("recreated")
     ex_8.ensure()
     assert card_state(ex_8.module) == (card, evidence)
     again = registry_state(ex_8.module, X_test)
     assert again[:2] == (stages, metrics)
+    assert ex_8.module.ROLLBACK_PATH.read_text() == drill
     np.testing.assert_array_equal(again[2], proba)
 
 
@@ -197,13 +236,38 @@ def test_existing_evidence_is_left_alone(ex_8, capsys: pytest.CaptureFixture[str
     ex_8.use("once")
     ex_8.ensure()
     assert capsys.readouterr().out.count("Not found:") == 2
-    card = ex_8.module.CARD_PATH.read_text() + "my own note\n"
-    ex_8.module.CARD_PATH.write_text(card)
+    before = [p.read_bytes() for p in sorted(Path.cwd().glob("*.*")) if p.suffix != ".db"]
     stages = registry_state(ex_8.module, ex_8.split["X_test"])[0]
     ex_8.ensure()
-    assert "Not found:" not in capsys.readouterr().out
-    assert ex_8.module.CARD_PATH.read_text() == card
+    assert capsys.readouterr().out == ""
+    after = [p.read_bytes() for p in sorted(Path.cwd().glob("*.*")) if p.suffix != ".db"]
+    assert after == before
     assert registry_state(ex_8.module, ex_8.split["X_test"])[0] == stages
+
+
+@pytest.mark.parametrize("card", ["", "# Model Card: another model\n"])
+def test_a_card_without_its_own_measurements_fails_its_gate(
+    ex_8, capsys: pytest.CaptureFixture[str], card: str
+) -> None:
+    ex_8.use("swapped_card")
+    ex_8.ensure()
+    assert ex_8.module.card_matches_evidence()
+    ex_8.module.CARD_PATH.write_text(card)
+    capsys.readouterr()
+    ex_8.ensure()
+    assert "Run Exercise 8.3 again" in capsys.readouterr().out
+    assert ex_8.module.CARD_PATH.read_text() == card
+    assert not ex_8.module.card_matches_evidence()
+
+
+def test_rollback_gate_needs_the_versions_of_the_drill(ex_8) -> None:
+    ex_8.use("drill")
+    holds = ex_8.module.rollback_drill_holds
+    assert not holds({1: "production", 2: "archived"})  # no drill on record
+    ex_8.module.save_rollback_drill(tested_version=3, drill_version=4)
+    assert holds({1: "archived", 3: "production", 4: "archived"})
+    assert not holds({1: "archived", 3: "archived", 4: "production"})
+    assert not holds({1: "archived", 3: "production", 4: "staging"})
 
 
 def test_a_model_that_fails_the_gates_leaves_no_production_evidence(ex_8) -> None:
@@ -220,6 +284,34 @@ def test_a_model_that_fails_the_gates_leaves_no_production_evidence(ex_8) -> Non
 # ── Exercise 6.8: trained adapter ───────────────────────────────────────
 
 
+def write_adapter(folder: Path, weights: bytes | None) -> None:
+    folder.mkdir(parents=True)
+    (folder / "adapter_config.json").write_text(json.dumps({"r": 16, "lora_alpha": 32}))
+    if weights is not None:
+        (folder / "adapter_model.safetensors").write_bytes(weights)
+
+
+def test_adapters_without_complete_weights_are_skipped(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from safetensors.numpy import save
+
+    from shared.mlfp06.ex_8 import discover_trained_adapters
+
+    weights = save({"lora_A": np.ones((2, 8), dtype=np.float32)})
+    for name, content in {
+        "config_only": None,
+        "empty": b"",
+        "cut_short": weights[:-4],
+        "no_tensors": save({}),
+        "trained": weights,
+    }.items():
+        write_adapter(tmp_path / name / "sft" / "adapter", content)
+    (found,) = discover_trained_adapters((tmp_path,))
+    assert (found["adapter_name"], found["trainable_params"]) == ("trained", 16)
+    assert capsys.readouterr().out.count("no complete weights file") == 4
+
+
 def test_adapter_training_run_equals_exercise_2_6(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -229,6 +321,7 @@ def test_adapter_training_run_equals_exercise_2_6(
     from shared.mlfp06 import ex_2, ex_8_adapter
 
     runs: list[tuple] = []
+    folders: list[str] = []
 
     class RecordingPipeline:
         """Records the run instead of training a language model."""
@@ -237,8 +330,12 @@ def test_adapter_training_run_equals_exercise_2_6(
             self.config = config
 
         async def train(self, dataset, adapter_name: str) -> SimpleNamespace:
-            folder = Path(self.config.experiment_dir)
-            settings = {**vars(self.config), "experiment_dir": folder.parts[-3:]}
+            settings = dict(vars(self.config))
+            folder = Path(settings.pop("experiment_dir"))
+            assert not folder.exists()
+            folder.mkdir(parents=True)
+            (folder / "checkpoint").write_text("kept")
+            folders.append(folder.name)
             runs.append((settings, dataset.to_dict(), adapter_name))
             return SimpleNamespace(
                 training_metrics={"train_loss": 1.0}, adapter_path=str(folder)
@@ -252,47 +349,112 @@ def test_adapter_training_run_equals_exercise_2_6(
 
     run_solution("mlfp06/solutions/ex_2/06_sft_alignment_pipeline.py", "# ── Checkpoint 3")
     ex_8_adapter.train_sft_adapter()
-    exercise, recreated = runs
-    assert recreated == exercise
-    assert exercise[0]["experiment_dir"] == ("outputs", "ex2_finetuning", "sft_output")
+    ex_8_adapter.train_sft_adapter()
+    assert runs[1] == runs[0] and runs[2] == runs[0]
+    assert folders == ["sft_output", "sft_output_2", "sft_output_3"]
+    kept = tmp_path / "outputs" / "ex2_finetuning"
+    assert len(list(kept.glob("*/checkpoint"))) == 3
 
 
 # ── Exercise 6.4: a notebook as an MCP server ───────────────────────────
 
-
-def test_notebook_cells_serve_the_last_corrected_tool(tmp_path: Path) -> None:
-    from kailash_mcp import MCPClient
-
-    from shared.mlfp06.ex_6_server import save_server_script
-
-    tool = """@mcp_server.tool()
+TOOL = """@mcp_server.tool()
 def add(a: int, b: int = 1) -> str:
     'Add two numbers.'
-    return str(a {op} b)
+    return str(a {op} b + offset)
 """
-    helpers = (REPO / "shared/mlfp06/ex_6_server.py").read_text()
-    cells = [
+NEW_SERVER = "mcp_server = MCPServer(name='notebook', transport='stdio')\n"
+
+
+def notebook_cells() -> list[str]:
+    """The history of a notebook: mistakes, experiments and corrected cells."""
+    helpers = "# MLFP inlined helpers\n" + (REPO / "shared/mlfp06/ex_6_server.py").read_text()
+    return [
         "",
         "get_ipython().system('pip install -q anything')",
-        helpers,  # the notebook carries this very file: it must not be left out
-        "from kailash_mcp import MCPServer\nprint('noise on stdout')",
+        helpers,  # the notebook carries this very file
+        "import os\nfrom kailash_mcp import MCPServer\nprint('noise on stdout')",
+        "os.environ['OPENAI_API_KEY'] = 'sk-secret'",
+        "import shutil\nshutil.rmtree('precious')",
         "mcp_server = ____",
-        "mcp_server = MCPServer(name='notebook', transport='stdio')\n" + tool.format(op="-"),
-        "SERVER_CONFIG = {}\nraise SystemExit('a client cell ran in the server')",
-        "x = await client.call_tool(SERVER_CONFIG, 'add', {})",
-        "mcp_server = MCPServer(name='notebook', transport='stdio')\n" + tool.format(op="+"),
-        "assert save_server_script",
+        "this is not Python",
+        "offset = 100",
+        NEW_SERVER + TOOL.format(op="-"),
+        "offset = 0\nprint(offset)",
+        "for a in [1, 2]:\n    raise SystemExit('an experiment ran in the server')",
+        NEW_SERVER + TOOL.format(op="+") + "assert offset == 0",
+        "script = save_server_script(globals(), 'server.py')\nx = await client.call_tool()",
     ]
-    script = save_server_script({"In": cells}, tmp_path / "server.py")
-    assert "a client cell ran" not in script.read_text()
+
+
+def test_notebook_serves_its_last_corrected_tool(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from mcp.client.stdio import stdio_client
+
+    from shared.mlfp06.ex_6_server import NotebookMCPClient, save_server_script
+
+    script = save_server_script({"In": notebook_cells()}, tmp_path / "server.py")
+    said = capsys.readouterr().out
+    assert said.count("\n") == 1 and str(script) in said
+    written = script.read_text()
+    for left_out in ("sk-secret", "precious", "an experiment ran", "noise on", "a - b"):
+        assert left_out not in written, left_out
+
     config = {"transport": "stdio", "command": sys.executable, "args": [str(script)]}
+    log = tmp_path / "server.log"
+    before = stdio_client.__wrapped__.__defaults__
 
     async def talk() -> tuple[list, dict]:
-        client = MCPClient()
+        client = NotebookMCPClient(log)
         tools = await client.discover_tools(config, timeout=120)
+        assert stdio_client.__wrapped__.__defaults__ is before
         return tools, await client.call_tool(config, "add", {"a": 2, "b": 3}, timeout=120)
 
     tools, reply = asyncio.run(talk())
+    assert stdio_client.__wrapped__.__defaults__ is before
     assert [t["name"] for t in tools] == ["add"]
     assert tools[0]["parameters"]["properties"]["a"]["type"] == "integer"
     assert reply["success"] and reply["content"] == "5"
+
+
+def test_server_messages_are_undone_after_an_error(tmp_path: Path) -> None:
+    from mcp.client.stdio import stdio_client
+
+    from shared.mlfp06.ex_6_server import _server_messages_to
+
+    before = stdio_client.__wrapped__.__defaults__
+    with pytest.raises(ValueError), _server_messages_to(tmp_path / "server.log"):
+        (file,) = stdio_client.__wrapped__.__defaults__
+        assert Path(file.name) == tmp_path / "server.log"
+        raise ValueError
+    assert stdio_client.__wrapped__.__defaults__ is before
+    assert file.closed
+
+
+@pytest.mark.parametrize(
+    "cell",
+    [
+        "API_KEY = 'abc'\noffset = len(API_KEY)",
+        "offset = len(dict(password='abc'))",
+        "offset = len('sk-abc123')",
+        "settings = {'OPENAI_API_KEY': 'abc'}\noffset = len(settings)",
+    ],
+)
+def test_a_server_that_needs_a_key_is_not_written(tmp_path: Path, cell: str) -> None:
+    from shared.mlfp06.ex_6_server import save_server_script
+
+    script = tmp_path / "server.py"
+    with pytest.raises(RuntimeError, match="keys must not be written"):
+        save_server_script({"In": [*notebook_cells(), cell]}, script)
+    assert not script.exists()
+
+
+def test_a_server_that_does_not_start_is_an_error(tmp_path: Path) -> None:
+    from shared.mlfp06.ex_6_server import save_server_script
+
+    cells = [*notebook_cells(), "offset = open('no_such_file.txt').read()"]
+    with pytest.raises(RuntimeError, match="(?s)did not start.*no_such_file.txt"):
+        save_server_script({"In": cells}, tmp_path / "server.py")
+    with pytest.raises(RuntimeError, match="Task 2"):
+        save_server_script({"In": cells[:4]}, tmp_path / "server.py")

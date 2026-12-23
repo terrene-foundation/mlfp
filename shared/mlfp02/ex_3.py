@@ -238,6 +238,48 @@ def print_header(title: str) -> None:
 
 
 # ════════════════════════════════════════════════════════════════════════
+# BCa INTERVAL — for a difference of two means
+# ════════════════════════════════════════════════════════════════════════
+
+
+def bca_interval(
+    boot_diffs: np.ndarray,
+    treatment: np.ndarray,
+    control: np.ndarray,
+    level: float = 0.95,
+) -> tuple[float, float]:
+    """BCa interval for ``treatment.mean() - control.mean()``.
+
+    BCa moves the two percentiles that we read from ``boot_diffs``:
+
+    - bias: how far the observed difference is from the bootstrap median
+    - acceleration: how skewed the effect of leaving out one user is
+
+    SciPy leaves out every user in turn and copies the data each time, which
+    takes many minutes for hundreds of thousands of users. Without user i, a
+    mean is ``(total - x_i) / (n - 1)``, so here one line gives all of them.
+    """
+    observed = treatment.mean() - control.mean()
+    below = (np.mean(boot_diffs < observed) + np.mean(boot_diffs <= observed)) / 2
+    bias = stats.norm.ppf(below)
+
+    cubes = squares = 0.0
+    for values, sign in ((treatment, 1.0), (control, -1.0)):
+        n = len(values)
+        without_one = sign * (values.sum() - values) / (n - 1)
+        effect = (n - 1) * (without_one.mean() - without_one)
+        cubes += np.sum(effect**3) / n**3
+        squares += np.sum(effect**2) / n**2
+    acceleration = cubes / (6 * squares**1.5)
+
+    tail = (1 - level) / 2
+    z = bias + stats.norm.ppf([tail, 1 - tail])
+    shares = stats.norm.cdf(bias + z / (1 - acceleration * z))
+    low, high = np.percentile(boot_diffs, 100 * shares)
+    return float(low), float(high)
+
+
+# ════════════════════════════════════════════════════════════════════════
 # PARAMETRIC BOOTSTRAP — resample from a FITTED model, not the data
 # ════════════════════════════════════════════════════════════════════════
 

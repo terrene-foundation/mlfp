@@ -53,6 +53,7 @@ from shared.mlfp02.ex_3 import (
     load_experiment_all,
     split_groups,
     conversion_arrays,
+    bca_interval,
     srm_check,
     srm_check_multi,
     print_header,
@@ -184,23 +185,11 @@ pctile_ci = np.percentile(boot_diffs, [2.5, 97.5])
 normal_boot_ci = (observed_diff - 1.96 * boot_se, observed_diff + 1.96 * boot_se)
 
 # Method 3: BCa — bias-corrected and accelerated (gold standard)
-# BCa also recomputes the statistic once per user, each time leaving that user
-# out, so it copies the data hundreds of thousands of times. Two choices keep
-# that quick, and the interval is the same: a 0 or 1 fits in one byte (int8)
-# instead of eight, and `axis` lets SciPy take many means in one call.
-bca_result = stats.bootstrap(
-    (treat_conv.astype(np.int8), ctrl_conv.astype(np.int8)),
-    statistic=lambda t, c, axis: t.mean(axis=axis) - c.mean(axis=axis),
-    n_resamples=N_BOOTSTRAP,
-    confidence_level=0.95,
-    method="BCa",
-    random_state=RANDOM_SEED,
-    # Process resamples in chunks. Without this, SciPy builds one
-    # (n_resamples × n_samples) array — with 500K users that is tens of GB
-    # and the process is OOM-killed. batch caps peak memory; results are identical.
-    batch=100,
-)
-bca_ci = (bca_result.confidence_interval.low, bca_result.confidence_interval.high)
+# It starts from the same boot_diffs, but moves the two percentiles to allow
+# for bias and skew. For small data, SciPy does the resampling and this step in
+# one call: stats.bootstrap(..., method="BCa"). With hundreds of thousands of
+# users that takes many minutes, so we use a direct formula for two means.
+bca_ci = bca_interval(boot_diffs, treat_conv, ctrl_conv, level=0.95)
 
 print(f"\n=== Bootstrap CIs for Conversion Rate Difference ===")
 print(f"{'Method':<25} {'Lower':>12} {'Upper':>12} {'Width':>12}")

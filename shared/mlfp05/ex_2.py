@@ -30,7 +30,7 @@ from kailash_ml import ExperimentTracker, ModelVisualizer
 from kailash_ml import ModelRegistry
 from kailash_ml.engines.model_registry import LocalFileArtifactStore
 from kailash_ml.types import MetricSpec
-from shared.kailash_helpers import get_device, setup_environment
+from shared.kailash_helpers import create_visualizer, get_device, setup_environment
 
 # ── Environment & Reproducibility ────────────────────────────────────
 setup_environment()
@@ -384,17 +384,6 @@ def register_model(
 # ═══════════════════════════════════════════════════════════════════════
 # Visualisation Helpers
 # ═══════════════════════════════════════════════════════════════════════
-def create_visualizer() -> ModelVisualizer:
-    """Return a configured ModelVisualizer instance.
-
-    Delegates to the canonical factory in shared.mlfp05 — the P2
-    experimental notice is acknowledged there.
-    """
-    from shared.mlfp05 import create_visualizer as _canonical
-
-    return _canonical()
-
-
 def save_training_plots(
     viz: ModelVisualizer,
     metrics: dict[str, list[float]],

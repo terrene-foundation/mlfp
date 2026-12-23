@@ -1,0 +1,155 @@
+# Copyright 2026 Terrene Foundation
+# SPDX-License-Identifier: Apache-2.0
+"""Regression tests: the notebook generator never drops code.
+
+It once treated every triple quote as a page-text boundary. That deleted
+multi-line string values, so notebooks crashed on names that were never set,
+and it left classes that had only a docstring without a body.
+"""
+
+from __future__ import annotations
+
+import ast
+import builtins
+import json
+import re
+import symtable
+from pathlib import Path
+
+import pytest
+
+from scripts.generate_selfcontained_notebook import (
+    convert_asyncio,
+    convert_tree,
+    py_to_cells,
+    strip_shared_imports,
+)
+
+REPO = Path(__file__).resolve().parent.parent
+SOLUTIONS = sorted(REPO.glob("modules/mlfp0*/solutions/**/*.py"))
+
+
+def code_of(source: str) -> str:
+    return "\n".join(
+        "".join(c["source"]) for c in py_to_cells(source) if c["cell_type"] == "code"
+    )
+
+
+def converted(source: str) -> str:
+    cells = convert_asyncio(py_to_cells(source))
+    return "".join("".join(c["source"]) for c in cells if c["cell_type"] == "code")
+
+
+def undefined_names(code: str) -> set[str]:
+    """Names that the code reads but never defines, at any level."""
+    table = symtable.symtable(code, "notebook", "exec")
+    defined = {s.get_name() for s in table.get_symbols() if s.is_assigned()}
+    defined |= {s.get_name() for s in table.get_symbols() if s.is_imported()}
+    read: set[str] = set()
+    pending = [table]
+    while pending:
+        scope = pending.pop()
+        pending += scope.get_children()
+        for symbol in scope.get_symbols():
+            if symbol.is_declared_global() and symbol.is_assigned():
+                defined.add(symbol.get_name())
+            if symbol.is_referenced() and (scope is table or symbol.is_global()):
+                read.add(symbol.get_name())
+    return read - defined - set(dir(builtins)) - {"__name__", "__file__"}
+
+
+def test_module_docstring_becomes_markdown() -> None:
+    cells = py_to_cells('# note\n"""Title\n\nBody."""\nx = 1\n')
+    kinds = [c["cell_type"] for c in cells]
+    assert kinds == ["code", "markdown", "code"]
+    assert "".join(cells[1]["source"]) == "Title\n\nBody.\n"
+
+
+def test_strings_and_docstrings_stay_in_the_code() -> None:
+    source = r'''"""Module."""
+report = f"""
+# ════════════
+not a header
+asyncio.run(example())
+"""
+path = r"""C:\new"""
+quoted = """a \""" b"""
+both = """one""" + """
+two"""
+class Problem(ValueError):
+    """Only a docstring."""
+# a """ in a comment
+after = 1
+'''
+    cells = convert_asyncio(py_to_cells(source))
+    scope: dict = {}
+    exec("".join("".join(c["source"]) for c in cells[1:]), scope)
+    assert "# ════════════\nnot a header\nasyncio.run(example())" in scope["report"]
+    assert scope["path"] == "C:\\new"
+    assert scope["quoted"] == 'a """ b'
+    assert scope["both"] == "one\ntwo"
+    assert scope["Problem"].__doc__ == "Only a docstring."
+    assert scope["after"] == 1
+
+
+def test_asyncio_import_stays_while_any_cell_needs_it() -> None:
+    header = "# ── Part ──\n"
+    used = f"import asyncio\n{header}rows = list(asyncio.run(work()))\n"
+    assert "import asyncio" in converted(used)
+    unused = f"import asyncio\n{header}asyncio.run(work())\n"
+    assert converted(unused).split() == ["await", "work()"]
+
+
+def test_renamed_helper_keeps_its_new_name() -> None:
+    source = (
+        "from shared.mlfp05.ex_5 import Generator as MLPGenerator\n"
+        "from shared.x import (\n    a,\n    b as c,  # why\n)\n"
+        "x = 1\n"
+    )
+    assert strip_shared_imports(source) == ("MLPGenerator = Generator\nc = b\nx = 1\n")
+
+
+@pytest.mark.parametrize("path", SOLUTIONS, ids=lambda p: str(p.relative_to(REPO)))
+def test_solution_keeps_every_statement(path: Path) -> None:
+    source = path.read_text()
+    body = ast.parse(source).body
+    if ast.get_docstring(ast.parse(source)) is not None:
+        body = body[1:]
+    expected = ast.dump(ast.Module(body=body, type_ignores=[]))
+    assert ast.dump(ast.parse(code_of(source))) == expected
+
+
+@pytest.mark.parametrize("module", [f"mlfp0{n}" for n in range(1, 7)])
+@pytest.mark.parametrize(
+    ("scripts", "notebooks", "blanks"),
+    [
+        ("solutions", "colab-selfcontained-solutions", False),
+        ("local", "colab-selfcontained", True),
+    ],
+)
+def test_notebooks_match_their_scripts(
+    module: str, scripts: str, notebooks: str, blanks: bool, tmp_path: Path
+) -> None:
+    root = REPO / "modules" / module
+    convert_tree(root / scripts, tmp_path, allow_blanks=blanks)
+    fresh = {p.relative_to(tmp_path): p.read_text() for p in tmp_path.rglob("*.ipynb")}
+    committed = {
+        p.relative_to(root / notebooks): p.read_text()
+        for p in (root / notebooks).rglob("*.ipynb")
+    }
+    stale = sorted(str(p) for p in fresh if fresh[p] != committed.get(p))
+    assert not stale, "Run scripts/generate_selfcontained_notebook.py again"
+    assert set(committed) == set(fresh), "A notebook has no script"
+
+
+NOTEBOOKS = sorted(REPO.glob("modules/mlfp0*/colab-selfcontained-solutions/**/*.ipynb"))
+
+
+@pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda p: str(p.relative_to(REPO)))
+def test_solution_notebook_defines_every_name(path: Path) -> None:
+    cells = json.loads(path.read_text())["cells"]
+    code = "\n".join("".join(c["source"]) for c in cells if c["cell_type"] == "code")
+    code = re.sub(r"(?m)^(\s*)[%!].*", r"\1pass", code)  # notebook commands
+    # A notebook may await at the top level; plain Python may not.
+    code = re.sub(r"(?m)^async (?=with|for)|\bawait ", "", code)
+    assert undefined_names(code) == set()

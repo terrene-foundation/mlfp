@@ -7,11 +7,13 @@
 # OBJECTIVE: Demonstrate all 8 Kailash packages working together
 # LEVEL: Advanced
 # PARITY: Python-only (full stack)
-# VALIDATES: Import and instantiation of all 8 package entry points
+# VALIDATES: Import of all 8 package entry points; WorkflowBuilder,
+#            DataFlow, Nexus and AlignmentConfig objects; clean shutdown
 #
 # Run: uv run python textbook/python/08-integration/05_full_platform.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 # ── 1. Package 1: kailash (Core SDK) ───────────────────────────────
@@ -49,7 +51,7 @@ print("2/8 kailash-ml: 13 engines loaded")
 
 from dataflow import DataFlow
 
-db = DataFlow(database_url="sqlite:///")
+db = DataFlow(database_url="sqlite:///:memory:")
 assert isinstance(db, DataFlow)
 print("3/8 kailash-dataflow: DataFlow")
 
@@ -91,7 +93,7 @@ from kailash.trust.pact import (
 )
 
 addr = Address.parse("D1-R1")
-assert addr.depth() == 2
+assert addr.depth == 2
 print("7/8 kailash-pact: Address, GovernanceEngine, compile_org")
 
 # ── 8. Package 8: kailash-align ────────────────────────────────────
@@ -104,8 +106,16 @@ from kailash_align import (
     AlignmentEvaluator,
 )
 
-assert AlignmentConfig is not None
+# This config is not used for training, so a placeholder model id is enough.
+align_config = AlignmentConfig(method="sft", base_model_id="your-org/your-base-model")
+assert align_config.validate() == []
 print("8/8 kailash-align: AlignmentPipeline, AlignmentConfig, AdapterRegistry")
+
+# ── 9. Close what you opened ───────────────────────────────────────
+# Nexus and DataFlow hold connections. Close them when you are done.
+
+app.close()
+db.close()
 
 # ── Summary ─────────────────────────────────────────────────────────
 print()
@@ -119,6 +129,6 @@ print("  6. kaizen-agents — Specialized agents")
 print("  7. kailash-pact  — Governance")
 print("  8. kailash-align — LLM fine-tuning")
 print()
-print("This is the foundation for the ASCENT M6 capstone exercise.")
+print("Together they form one governed ML platform.")
 
 print("PASS: 08-integration/05_full_platform")

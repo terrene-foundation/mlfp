@@ -6,17 +6,20 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Detect feature drift using PSI and KS-test, monitor
 #            performance degradation, and configure scheduled monitoring.
-#            Covers set_reference(), check_drift(), check_performance(),
-#            schedule_monitoring(), and DriftSpec.
+#            Covers set_reference_data(), check_drift(),
+#            check_performance(), schedule_monitoring(), and DriftSpec.
 # LEVEL: Intermediate
 # PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: DriftMonitor, DriftReport, DriftSpec, FeatureDriftResult,
-#            PerformanceDegradationReport — set_reference(), check_drift(),
-#            check_performance(), get_drift_history(), schedule_monitoring()
+#            PerformanceDegradationReport — set_reference_data(),
+#            check_drift(), check_performance(), get_drift_history(),
+#            schedule_monitoring(), start_scheduler(), list_schedules(),
+#            cancel_schedule(), stop_scheduler()
 #
 # Run: uv run python textbook/python/05-ml/12_drift_monitor.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -25,23 +28,31 @@ from datetime import timedelta
 import polars as pl
 
 from kailash.db.connection import ConnectionManager
-from kailash_ml import (
-    DriftMonitor,
-    DriftReport,
+from kailash_ml import DriftMonitor
+from kailash_ml.drift import DriftReport, FeatureDriftResult
+from kailash_ml.engines.drift_monitor import (
     DriftSpec,
-    FeatureDriftResult,
     PerformanceDegradationReport,
 )
+from kailash_ml.errors import ReferenceNotFoundError, TenantRequiredError
 
 
 async def main() -> None:
     # ── 1. Set up ConnectionManager + DriftMonitor ──────────────────────
+    # Give the monitor its own database.  Do not share one database between
+    # a ModelRegistry and a DriftMonitor: both create a table named
+    # _kml_drift_reports, with different columns, and check_drift() fails
+    # if the registry's table is there first.
+    #
+    # tenant_id is required.  It names the team or customer that owns the
+    # data, and one monitor only ever sees the data of its own tenant.
 
     conn = ConnectionManager("sqlite:///:memory:")
     await conn.initialize()
 
     monitor = DriftMonitor(
         conn,
+        tenant_id="textbook",
         psi_threshold=0.2,  # PSI > 0.2 triggers drift alert
         ks_threshold=0.05,  # KS p-value < 0.05 triggers drift alert
         performance_threshold=0.1,  # Absolute metric degradation threshold
@@ -58,9 +69,9 @@ async def main() -> None:
         }
     )
 
-    # ── 3. set_reference() — store per-feature reference distribution ────
+    # ── 3. set_reference_data() — store the reference distribution ───────
 
-    await monitor.set_reference(
+    await monitor.set_reference_data(
         model_name="churn_model",
         reference_data=reference_df,
         feature_columns=["age", "income", "tenure"],
@@ -68,14 +79,10 @@ async def main() -> None:
 
     # ── 4. check_drift() — no drift (same distribution) ──────────────────
 
-    # Current data drawn from same distribution
-    stable_df = pl.DataFrame(
-        {
-            "age": [26.0 + (i % 50) for i in range(300)],
-            "income": [30500.0 + i * 100.0 for i in range(300)],
-            "tenure": [float(2 + i % 24) for i in range(300)],
-        }
-    )
+    # New data drawn from the same distribution: a random sample of 300 rows.
+    # The first 300 rows would NOT do.  Income rises from row to row here, so
+    # they would contain only low incomes, and that is real drift.
+    stable_df = reference_df.sample(300, seed=7)
 
     report = await monitor.check_drift("churn_model", stable_df)
 
@@ -93,13 +100,15 @@ async def main() -> None:
         assert fr.psi >= 0.0
         assert fr.ks_statistic >= 0.0
         assert 0.0 <= fr.ks_pvalue <= 1.0
-        assert fr.drift_type in ("none", "moderate", "severe")
+        assert fr.drift_type == "none"
+        # Numeric columns also get a Jensen-Shannon distance (jsd)
+        assert fr.statistics_used == ["jsd", "ks", "psi"]
+        assert fr.jsd is not None
 
-    # Stable data should not trigger drift
-    assert report.overall_severity in ("none", "moderate")
-
-    # drifted_features property
-    assert isinstance(report.drifted_features, list)
+    # Stable data does not trigger drift
+    assert report.overall_drift_detected is False
+    assert report.overall_severity == "none"
+    assert report.drifted_features == []
 
     # ── 5. check_drift() — significant drift (shifted distribution) ──────
 
@@ -115,22 +124,20 @@ async def main() -> None:
     drift_report = await monitor.check_drift("churn_model", drifted_df)
 
     assert drift_report.overall_drift_detected is True
-    assert drift_report.overall_severity in ("moderate", "severe")
-    assert len(drift_report.drifted_features) > 0
+    assert drift_report.overall_severity == "severe"
+    assert drift_report.drifted_features == ["age", "income", "tenure"]
 
-    # At least some features should show drift
-    drifted_results = [f for f in drift_report.feature_results if f.drift_detected]
-    assert len(drifted_results) > 0
-
-    # PSI should be high for shifted distributions
-    for fr in drifted_results:
-        assert fr.psi > 0.1
+    # PSI is far above the 0.2 threshold for every shifted feature
+    for fr in drift_report.feature_results:
+        assert fr.psi > 0.2
 
     # ── 6. get_drift_history() — stored reports ──────────────────────────
 
     history = await monitor.get_drift_history("churn_model", limit=10)
     assert isinstance(history, list)
-    assert len(history) >= 2  # stable + drifted checks
+    assert len(history) == 2  # drifted check first, then the stable one
+    assert history[0]["overall_severity"] == "severe"
+    assert history[1]["overall_severity"] == "none"
 
     # ── 7. check_performance() — no baseline stored yet ──────────────────
     # First call stores current metrics as the baseline.
@@ -168,54 +175,63 @@ async def main() -> None:
     assert degraded_report.degraded is True
     assert degraded_report.degradation["accuracy"] > 0  # Positive = degraded
 
-    # ── 9. DriftSpec — custom thresholds for scheduled monitoring ────────
+    # ── 9. DriftSpec — what to do when a scheduled check finds drift ─────
+    # on_drift_detected is an async function.  The scheduler calls it with
+    # the report.  This is where you would send an alert or start retraining.
 
-    spec = DriftSpec(
-        feature_columns=["age", "income"],
-        psi_threshold=0.15,
-        ks_threshold=0.01,
-    )
+    alerts: list[DriftReport] = []
+    alert_sent = asyncio.Event()
 
-    assert spec.psi_threshold == 0.15
-    assert spec.ks_threshold == 0.01
-    assert spec.feature_columns == ["age", "income"]
+    async def alert_team(found: DriftReport) -> None:
+        alerts.append(found)
+        alert_sent.set()
 
-    # ── 10. schedule_monitoring() + cancel_monitoring() ──────────────────
-    # schedule_monitoring() creates an asyncio background task.
+    spec = DriftSpec(on_drift_detected=alert_team)
 
-    call_count = 0
+    # DriftSpec also has feature_columns, psi_threshold and ks_threshold
+    # fields.  The scheduler in this version does not apply them.  Set the
+    # thresholds on the DriftMonitor (step 1) and choose the columns in
+    # set_reference_data() (step 3).
+
+    # ── 10. schedule_monitoring() + start_scheduler() ────────────────────
+    # schedule_monitoring() saves the schedule in the database and returns
+    # its id.  Nothing runs until start_scheduler() starts the worker that
+    # looks for schedules that are due.  A new schedule is due at once.
 
     async def get_current_data() -> pl.DataFrame:
-        nonlocal call_count
-        call_count += 1
-        return stable_df
+        return drifted_df
 
-    await monitor.schedule_monitoring(
+    schedule_id = await monitor.schedule_monitoring(
         model_name="churn_model",
-        interval=timedelta(seconds=60),  # 60s interval
+        interval=timedelta(hours=1),
         data_fn=get_current_data,
         spec=spec,
     )
 
-    # Verify schedule is active
-    assert "churn_model" in monitor.active_schedules
+    schedules = await monitor.list_schedules(model_name="churn_model")
+    assert [s["schedule_id"] for s in schedules] == [schedule_id]
+    assert schedules[0]["interval_seconds"] == 3600
+    assert schedules[0]["enabled"] is True
 
-    # Cancel it (we do not want to wait 60s in a tutorial)
-    cancelled = await monitor.cancel_monitoring("churn_model")
-    assert cancelled is True
-    assert "churn_model" not in monitor.active_schedules
+    await monitor.start_scheduler(poll_interval=0.05)
+    await asyncio.wait_for(alert_sent.wait(), timeout=30)
+    await monitor.stop_scheduler()  # Always stop the worker before you exit
 
-    # Cancel non-existent returns False
-    cancelled_again = await monitor.cancel_monitoring("nonexistent_model")
-    assert cancelled_again is False
+    assert len(alerts) == 1  # The next check is an hour away
+    assert alerts[0].overall_severity == "severe"
+    assert len(await monitor.get_drift_history("churn_model")) == 3
 
-    # ── 11. shutdown() — cancel all schedules ────────────────────────────
+    # ── 11. cancel_schedule() — turn a schedule off ──────────────────────
 
-    await monitor.schedule_monitoring(
-        "churn_model", timedelta(seconds=60), get_current_data
-    )
-    await monitor.shutdown()
-    assert len(monitor.active_schedules) == 0
+    assert await monitor.cancel_schedule(schedule_id) is True
+    assert await monitor.list_schedules(model_name="churn_model") == []
+
+    # The row stays in the database, marked as disabled
+    all_rows = await monitor.list_schedules(enabled_only=False)
+    assert all_rows[0]["enabled"] is False
+
+    # Cancelling an unknown id returns False
+    assert await monitor.cancel_schedule("no-such-schedule") is False
 
     # ── 12. Serialization round-trips ────────────────────────────────────
 
@@ -238,17 +254,17 @@ async def main() -> None:
     assert pdr_restored.degraded == degraded_report.degraded
 
     # DriftSpec
-    ds_dict = spec.to_dict()
-    ds_restored = DriftSpec.from_dict(ds_dict)
-    assert ds_restored.feature_columns == spec.feature_columns
-    assert ds_restored.psi_threshold == spec.psi_threshold
+    # A function cannot be saved as data, so the callback is lost.  Set it
+    # again after you load a spec.
+    ds_restored = DriftSpec.from_dict(spec.to_dict())
+    assert ds_restored.on_drift_detected is None
 
     # ── 13. Edge case: check_drift without reference ─────────────────────
 
     try:
         await monitor.check_drift("no_reference_model", stable_df)
-        assert False, "Should raise ValueError"
-    except ValueError as e:
+        assert False, "Should raise ReferenceNotFoundError"
+    except ReferenceNotFoundError as e:
         assert "no reference" in str(e).lower()
 
     # ── 14. Edge case: schedule without reference ────────────────────────
@@ -278,18 +294,26 @@ async def main() -> None:
     # ── 16. Edge case: non-finite threshold values ───────────────────────
 
     try:
-        DriftMonitor(conn, psi_threshold=float("nan"))
+        DriftMonitor(conn, tenant_id="textbook", psi_threshold=float("nan"))
         assert False, "Should reject NaN threshold"
     except ValueError:
         pass  # Expected
 
     try:
-        DriftMonitor(conn, ks_threshold=float("inf"))
+        DriftMonitor(conn, tenant_id="textbook", ks_threshold=float("inf"))
         assert False, "Should reject Inf threshold"
     except ValueError:
         pass  # Expected
 
-    # ── 17. Clean up ─────────────────────────────────────────────────────
+    # ── 17. Edge case: empty tenant_id ───────────────────────────────────
+
+    try:
+        DriftMonitor(conn, tenant_id="")
+        assert False, "Should reject an empty tenant_id"
+    except TenantRequiredError:
+        pass  # Expected
+
+    # ── 18. Clean up ─────────────────────────────────────────────────────
 
     await conn.close()
 

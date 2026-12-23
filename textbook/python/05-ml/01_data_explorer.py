@@ -11,22 +11,24 @@
 # LEVEL: Basic
 # PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: DataExplorer, AlertConfig, DataProfile, ColumnProfile,
-#            profile(), compare(), visualize(), to_html()
+#            VisualizationReport, profile(), compare(), visualize(),
+#            to_html()
 #
 # Run: uv run python textbook/python/05-ml/01_data_explorer.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import asyncio
 
 import polars as pl
 
-from kailash_ml import (
-    AlertConfig,
+from kailash_ml import AlertConfig, DataExplorer
+from kailash_ml.engines.data_explorer import (
     ColumnProfile,
-    DataExplorer,
     DataProfile,
+    VisualizationReport,
 )
 
 
@@ -122,9 +124,24 @@ async def main() -> None:
 
     # ── 4. Type inference ───────────────────────────────────────────────
     # DataExplorer infers semantic types: numeric, categorical, boolean,
-    # id, constant, text
+    # id, constant, text.  It looks at the dtype and at how many distinct
+    # values the column holds.
 
-    assert age_col.inferred_type == "numeric"
+    # Every row of "age" has a different value here, so the column looks
+    # like a row identifier.  Small samples often cause this.
+    assert age_col.unique_count == age_col.count
+    assert age_col.inferred_type == "id"
+
+    # "score" has only 8 distinct values (7 numbers and null).  A number
+    # column with 10 or fewer distinct values is labelled categorical.
+    scores = next(cp for cp in profile.columns if cp.name == "score")
+    assert scores.inferred_type == "categorical"
+
+    # With more rows, ages repeat but still take many values: numeric.
+    ages_df = pl.DataFrame({"age": [20 + (i % 15) for i in range(40)]})
+    ages_profile = await explorer.profile(ages_df)
+    assert ages_profile.columns[0].unique_count == 15
+    assert ages_profile.columns[0].inferred_type == "numeric"
 
     dept_col = next(cp for cp in profile.columns if cp.name == "department")
     assert dept_col.inferred_type == "categorical"
@@ -276,6 +293,23 @@ async def main() -> None:
         assert False, "Should raise ValueError for negative count"
     except ValueError:
         pass  # Expected: count must be non-negative
+
+    # ── 16. visualize() — plotly figures ────────────────────────────────
+    # One chart per numeric or string column, plus a correlation heatmap
+    # when there are at least two numeric columns.
+
+    report = await explorer.visualize(df)
+    assert isinstance(report, VisualizationReport)
+    assert "age" in report.figures
+    assert "department" in report.figures
+    assert "correlation" in report.figures
+
+    # ── 17. to_html() — one report you can open in a browser ────────────
+    # The HTML comes back as a string.  Write it to a file to share it.
+
+    html = await explorer.to_html(df, title="Staff Data Profile")
+    assert isinstance(html, str)
+    assert "Staff Data Profile" in html
 
     print("PASS: 05-ml/01_data_explorer")
 

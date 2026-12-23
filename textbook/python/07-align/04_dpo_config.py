@@ -7,11 +7,13 @@
 # OBJECTIVE: Configure Direct Preference Optimization
 # LEVEL: Intermediate
 # PARITY: Full — Rust has equivalent DpoConfig struct
-# VALIDATES: DPOConfig (beta, learning_rate, max_length, max_prompt_length)
+# VALIDATES: DPOConfig (beta, learning_rate, max_length),
+#            AlignmentConfig(method="dpo"), METHOD_REGISTRY["dpo"]
 #
 # Run: uv run python textbook/python/07-align/04_dpo_config.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import os
@@ -20,8 +22,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from kailash_align import AlignmentConfig, DPOConfig
-from kailash_align.method_registry import METHOD_REGISTRY
+from kailash_align import METHOD_REGISTRY, AlignmentConfig, DPOConfig, SFTConfig
 
 # ── 1. Default DPOConfig ───────────────────────────────────────────
 
@@ -121,21 +122,24 @@ try:
 except AttributeError:
     pass  # Expected: frozen dataclass
 
-# ── 8. max_length and max_prompt_length relationship ────────────────
-# max_prompt_length should be less than max_length to leave room for
-# chosen/rejected completions.
+# ── 8. max_length limits prompt plus completion ─────────────────────
+# max_length is the limit, in tokens, for the prompt and the completion
+# together. Longer examples are cut.
+#
+# DPOConfig also has a max_prompt_length field, but the trainer does not
+# receive it. Check your prompt lengths when you prepare the data.
 
-cfg = DPOConfig(max_length=2048, max_prompt_length=512)
-assert (
-    cfg.max_prompt_length < cfg.max_length
-), "Prompt length should be less than total max length"
-completion_budget = cfg.max_length - cfg.max_prompt_length
-assert completion_budget == 1536, "Completion budget = max_length - max_prompt_length"
+cfg = DPOConfig(max_length=2048)
+longest_prompt = 512  # Tokens in the longest prompt of your dataset
+completion_budget = cfg.max_length - longest_prompt
+assert completion_budget == 1536, "Tokens left for each completion"
 
-# ── 9. DPO in AlignmentConfig with loss_type variants ──────────────
-# kailash-align supports DPO loss variants via loss_type on AlignmentConfig.
+# ── 9. DPO in AlignmentConfig ───────────────────────────────────────
+# Pass the DPOConfig to AlignmentConfig together with method="dpo".
 
-model_id = os.environ.get("DEFAULT_LLM_MODEL", "meta-llama/Llama-3.1-8B")
+# Fine-tuning needs a Hugging Face model id. Set SFT_BASE_MODEL in .env.
+# This tutorial does not load the model, so a placeholder name is enough.
+model_id = os.environ.get("SFT_BASE_MODEL") or "your-org/your-base-model"
 
 # Standard DPO
 standard_dpo = AlignmentConfig(
@@ -143,9 +147,13 @@ standard_dpo = AlignmentConfig(
     base_model_id=model_id,
     dpo=DPOConfig(beta=0.1),
 )
+assert standard_dpo.get_method_config("dpo").beta == 0.1
 assert standard_dpo.loss_type is None, "Default: standard DPO loss"
 
-# IPO variant (Identity Preference Optimization)
+# AlignmentConfig also has a loss_type field for DPO variants such as IPO
+# (Identity Preference Optimization). The config stores the name. It does
+# not check it. In this version, training with loss_type set stops with an
+# "Unknown loss type" error, so leave it unset for real runs.
 ipo_config = AlignmentConfig(
     method="dpo",
     base_model_id=model_id,
@@ -153,14 +161,6 @@ ipo_config = AlignmentConfig(
     loss_type="ipo",
 )
 assert ipo_config.loss_type == "ipo"
-
-# SimPO variant
-simpo_config = AlignmentConfig(
-    method="dpo",
-    base_model_id=model_id,
-    loss_type="simpo",
-)
-assert simpo_config.loss_type == "simpo"
 
 # ── 10. DPO method registry metadata ───────────────────────────────
 
@@ -174,8 +174,6 @@ assert "chosen" in dpo_method.dataset_required_columns
 assert "rejected" in dpo_method.dataset_required_columns
 
 # ── 11. sft_then_dpo combo uses both SFT and DPO configs ───────────
-
-from kailash_align import SFTConfig
 
 combo = AlignmentConfig(
     method="sft_then_dpo",

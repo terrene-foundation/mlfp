@@ -38,13 +38,13 @@ From least to most sensitive:
 
 From most restricted to most autonomous:
 
-| Posture            | Ceiling      | Meaning                        |
-| ------------------ | ------------ | ------------------------------ |
-| PSEUDO_AGENT       | PUBLIC       | Agent can only see public data |
-| SUPERVISED         | RESTRICTED   | Human watching every action    |
-| SHARED_PLANNING    | CONFIDENTIAL | Human and agent plan together  |
-| CONTINUOUS_INSIGHT | SECRET       | Agent reports, human reviews   |
-| DELEGATED          | TOP_SECRET   | Full autonomy within envelope  |
+| Posture    | Ceiling      | Meaning                                                  |
+| ---------- | ------------ | -------------------------------------------------------- |
+| PSEUDO     | PUBLIC       | A human does all the thinking; the agent is an interface |
+| TOOL       | RESTRICTED   | Human and agent plan together; the agent runs the plan   |
+| SUPERVISED | CONFIDENTIAL | The agent proposes actions; a human approves each one    |
+| DELEGATING | SECRET       | The agent acts; a human watches in real time             |
+| AUTONOMOUS | TOP_SECRET   | The agent acts on its own, with remote monitoring        |
 
 ### The Clearance Formula
 
@@ -56,14 +56,14 @@ This single formula is the core of PACT clearance. Even a TOP_SECRET-cleared rol
 
 ## Key API
 
-| Class / Function                          | Purpose                                                                        |
-| ----------------------------------------- | ------------------------------------------------------------------------------ |
-| `ConfidentialityLevel`                    | Enum: PUBLIC, RESTRICTED, CONFIDENTIAL, SECRET, TOP_SECRET                     |
-| `TrustPosture`                            | Enum: PSEUDO_AGENT, SUPERVISED, SHARED_PLANNING, CONTINUOUS_INSIGHT, DELEGATED |
-| `POSTURE_CEILING`                         | Dict mapping each posture to its maximum classification level                  |
-| `VettingStatus`                           | Enum: PENDING, ACTIVE, EXPIRED, REVOKED                                        |
-| `RoleClearance`                           | Frozen dataclass: role_address, max_clearance, compartments, vetting_status    |
-| `effective_clearance(clearance, posture)` | Compute the effective clearance level                                          |
+| Class / Function                          | Purpose                                                                                 |
+| ----------------------------------------- | --------------------------------------------------------------------------------------- |
+| `ConfidentialityLevel`                    | Enum: PUBLIC, RESTRICTED, CONFIDENTIAL, SECRET, TOP_SECRET                              |
+| `TrustPosture`                            | Enum: PSEUDO, TOOL, SUPERVISED, DELEGATING, AUTONOMOUS                                  |
+| `POSTURE_CEILING`                         | Dict mapping each posture to its maximum classification level                           |
+| `VettingStatus`                           | Enum: PENDING, ACTIVE, SUSPENDED, EXPIRED, REVOKED                                      |
+| `RoleClearance`                           | Frozen dataclass: role_address, max_clearance, compartments, vetting_status, nda_signed |
+| `effective_clearance(clearance, posture)` | Compute the effective clearance level                                                   |
 
 ## Code Walkthrough
 
@@ -82,8 +82,15 @@ assert ConfidentialityLevel.TOP_SECRET.value == "top_secret"
 ```python
 from kailash.trust import TrustPosture
 
-assert TrustPosture.PSEUDO_AGENT.value == "pseudo_agent"
-assert TrustPosture.DELEGATED.value == "delegated"
+assert TrustPosture.PSEUDO.value == "pseudo"
+assert TrustPosture.TOOL.value == "tool"
+assert TrustPosture.SUPERVISED.value == "supervised"
+assert TrustPosture.DELEGATING.value == "delegating"
+assert TrustPosture.AUTONOMOUS.value == "autonomous"
+
+# autonomy_level gives the order as a number, from 1 to 5
+assert TrustPosture.PSEUDO.autonomy_level == 1
+assert TrustPosture.AUTONOMOUS.autonomy_level == 5
 ```
 
 ### Step 3: The Posture Ceiling Map
@@ -91,9 +98,11 @@ assert TrustPosture.DELEGATED.value == "delegated"
 ```python
 from kailash.trust.pact import POSTURE_CEILING
 
-assert POSTURE_CEILING[TrustPosture.PSEUDO_AGENT] == ConfidentialityLevel.PUBLIC
-assert POSTURE_CEILING[TrustPosture.SUPERVISED] == ConfidentialityLevel.RESTRICTED
-assert POSTURE_CEILING[TrustPosture.DELEGATED] == ConfidentialityLevel.TOP_SECRET
+assert POSTURE_CEILING[TrustPosture.PSEUDO] == ConfidentialityLevel.PUBLIC
+assert POSTURE_CEILING[TrustPosture.TOOL] == ConfidentialityLevel.RESTRICTED
+assert POSTURE_CEILING[TrustPosture.SUPERVISED] == ConfidentialityLevel.CONFIDENTIAL
+assert POSTURE_CEILING[TrustPosture.DELEGATING] == ConfidentialityLevel.SECRET
+assert POSTURE_CEILING[TrustPosture.AUTONOMOUS] == ConfidentialityLevel.TOP_SECRET
 ```
 
 ### Step 4: Create a Role Clearance
@@ -116,21 +125,23 @@ assert "aml-investigations" in clearance.compartments
 
 RoleClearance is frozen -- once created, it cannot be modified.
 
+`nda_signed` says whether the person signed a non-disclosure agreement. It is `False` by default. Access to SECRET and TOP_SECRET data needs `True`.
+
 ### Step 5: Compute Effective Clearance
 
 ```python
 from kailash.trust.pact import effective_clearance
 
-# SECRET clearance at DELEGATED posture (ceiling=TOP_SECRET): uncapped
-eff = effective_clearance(clearance, TrustPosture.DELEGATED)
+# SECRET clearance at AUTONOMOUS posture (ceiling=TOP_SECRET): uncapped
+eff = effective_clearance(clearance, TrustPosture.AUTONOMOUS)
 assert eff == ConfidentialityLevel.SECRET  # min(SECRET, TOP_SECRET)
 
-# SECRET clearance at SHARED_PLANNING posture (ceiling=CONFIDENTIAL): capped
-eff = effective_clearance(clearance, TrustPosture.SHARED_PLANNING)
+# SECRET clearance at SUPERVISED posture (ceiling=CONFIDENTIAL): capped
+eff = effective_clearance(clearance, TrustPosture.SUPERVISED)
 assert eff == ConfidentialityLevel.CONFIDENTIAL  # min(SECRET, CONFIDENTIAL)
 
-# SECRET clearance at PSEUDO_AGENT posture (ceiling=PUBLIC): severely capped
-eff = effective_clearance(clearance, TrustPosture.PSEUDO_AGENT)
+# SECRET clearance at PSEUDO posture (ceiling=PUBLIC): severely capped
+eff = effective_clearance(clearance, TrustPosture.PSEUDO)
 assert eff == ConfidentialityLevel.PUBLIC  # min(SECRET, PUBLIC)
 ```
 
@@ -141,6 +152,7 @@ Only ACTIVE clearances are valid for access. The vetting status tracks the clear
 ```python
 assert VettingStatus.PENDING.value == "pending"
 assert VettingStatus.ACTIVE.value == "active"
+assert VettingStatus.SUSPENDED.value == "suspended"
 assert VettingStatus.EXPIRED.value == "expired"
 assert VettingStatus.REVOKED.value == "revoked"
 ```

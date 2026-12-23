@@ -9,22 +9,34 @@
 # LEVEL: Basic
 # PARITY: Equivalent — Python uses connect()/add_connection();
 #         Rust uses connect() only (DIV-020: different method names)
-# VALIDATES: connect(), add_connection(), mapping, port defaults
+# VALIDATES: connect(), add_connection(), mapping, port defaults,
+#            running a fan-out workflow
 #
 # Run: uv run python textbook/python/00-core/04_connections.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
-from kailash import WorkflowBuilder
-from kailash.sdk_exceptions import ConnectionError, WorkflowValidationError
+from kailash import LocalRuntime, WorkflowBuilder
+from kailash.sdk_exceptions import ConnectionError
+from kailash.security import SecurityConfig, set_security_config
+
+# ── Setup: memory limit ─────────────────────────────────────────────
+# PythonCodeNode limits memory to 512 MB by default. On Linux the limit
+# covers the whole Python program, and the data libraries the SDK loads
+# already reserve more than that. Without a higher limit, a small workflow
+# can stop with a MemoryError. Set it once, before you run a workflow.
+
+set_security_config(SecurityConfig(memory_limit=64 * 1024**3))  # 64 GB
 
 # ── 1. Default connection: "data" → "data" ─────────────────────────
 # When no mapping is specified, connect() uses "data" as both the
-# output port and input port.
+# output port and input port. The names must match the code: node "a" sets a
+# variable called data, and node "b" reads an input called data.
 
 builder = WorkflowBuilder()
-builder.add_node("PythonCodeNode", "a", {"code": "output = 42", "output_type": "int"})
+builder.add_node("PythonCodeNode", "a", {"code": "data = 42", "output_type": "int"})
 builder.add_node(
     "PythonCodeNode",
     "b",
@@ -103,7 +115,7 @@ assert builder4.connections[0]["to_node"] == "y"
 
 builder5 = WorkflowBuilder()
 builder5.add_node(
-    "PythonCodeNode", "source", {"code": "output = 10", "output_type": "int"}
+    "PythonCodeNode", "source", {"code": "data = 10", "output_type": "int"}
 )
 builder5.add_node(
     "PythonCodeNode",
@@ -121,7 +133,16 @@ builder5.connect("source", "triple")
 assert len(builder5.connections) == 2, "Fan-out: one source, two targets"
 
 wf5 = builder5.build(name="fan-out")
-assert len(wf5.node_instances) == 3
+assert len(wf5.nodes) == 3
+
+# Run it: both targets receive the same value
+with LocalRuntime() as runtime:
+    results5, _ = runtime.execute(wf5)
+
+assert results5["double"]["output"] == 20
+assert results5["triple"]["output"] == 30
+print(f"Fan-out: double={results5['double']['output']}")
+print(f"Fan-out: triple={results5['triple']['output']}")
 
 # ── 6. Edge case: self-connection ───────────────────────────────────
 
@@ -134,7 +155,7 @@ except ConnectionError:
 # ── 7. Edge case: duplicate connection ──────────────────────────────
 
 builder6 = WorkflowBuilder()
-builder6.add_node("PythonCodeNode", "p", {"code": "output = 1", "output_type": "int"})
+builder6.add_node("PythonCodeNode", "p", {"code": "data = 1", "output_type": "int"})
 builder6.add_node(
     "PythonCodeNode",
     "q",

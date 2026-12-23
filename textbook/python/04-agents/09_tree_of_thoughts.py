@@ -13,6 +13,7 @@
 # Run: uv run python textbook/python/04-agents/09_tree_of_thoughts.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import os
@@ -30,15 +31,16 @@ from kaizen_agents.agents.specialized.tree_of_thoughts import (
 )
 from kaizen.core.base_agent import BaseAgent
 
-model = os.environ.get("DEFAULT_LLM_MODEL", "claude-sonnet-4-20250514")
+# "offline-demo" is only a label for when no model is configured.
+model = os.environ.get("DEFAULT_LLM_MODEL", "offline-demo")
 
 # ── 1. Tree-of-Thoughts pattern ───────────────────────────────────────
-# ToT explores multiple reasoning paths in parallel, then evaluates
+# ToT explores several separate reasoning paths, then evaluates them
 # and selects the best one. This is fundamentally different from:
 #
 #   CoT:   Single linear reasoning path (one shot)
 #   ReAct: Single iterative path with tool observations
-#   ToT:   N parallel paths, evaluated, best selected
+#   ToT:   N separate paths, evaluated, best selected
 #
 # The four phases:
 #   1. GENERATE: Create N diverse reasoning paths
@@ -84,11 +86,10 @@ assert config.evaluation_criteria == "quality", "Default: quality-based evaluati
 assert config.parallel_execution is True, "Parallel generation by default"
 assert config.temperature == 0.9, "High temperature for diverse paths"
 
-# num_paths cannot exceed max_paths
-try:
-    ToTAgentConfig(num_paths=25, max_paths=20)
-except ValueError:
-    pass  # Config itself does not validate, but ToTAgent does
+# The config does not check that num_paths fits within max_paths.
+# ToTAgent checks it (see section 6).
+unchecked = ToTAgentConfig(num_paths=25, max_paths=20)
+assert unchecked.num_paths > unchecked.max_paths
 
 # Custom configuration
 custom_config = ToTAgentConfig(
@@ -136,6 +137,10 @@ except ValueError as e:
 #   - No errors: no "error" key in path (0.3)
 #   - Structured steps: has non-empty steps list (0.2)
 #   - Reasoning quality: reasoning > 100 chars (0.2)
+#
+# These are simple rules about length and structure. They do not judge
+# whether the reasoning is right. The evaluation_criteria setting is only
+# mentioned in the evaluation text; it does not change the score.
 
 # Good path: meets all criteria
 good_path = {
@@ -156,15 +161,21 @@ error_path = {
 error_eval = agent._evaluate_path(error_path, "test task")
 assert error_eval["score"] == 0.7, "Error costs 0.3"
 
-# Empty path: scores 0.0
+# Empty path: still gets 0.3, because it has no "error" key
 empty_path = {"path_id": 3, "reasoning": ""}
 empty_eval = agent._evaluate_path(empty_path, "test task")
-assert empty_eval["score"] == 0.0, "Empty path scores 0.0"
+assert empty_eval["score"] == 0.3, "Only the no-errors points"
+
+# Failed path: this is what the agent records when a path cannot be
+# generated. It meets none of the four criteria.
+failed_path = {"path_id": 5, "reasoning": "", "error": "model call failed"}
+failed_eval = agent._evaluate_path(failed_path, "test task")
+assert failed_eval["score"] == 0.0, "Failed path scores 0.0"
 
 # Short path: partial score
 short_path = {"path_id": 4, "reasoning": "Brief reasoning about the problem"}
 short_eval = agent._evaluate_path(short_path, "test task")
-assert 0.0 < short_eval["score"] < 1.0, "Short path gets partial score"
+assert short_eval["score"] == 0.6, "More than 20 chars and no errors"
 
 # ── 8. Best path selection ────────────────────────────────────────────
 # _select_best_path picks the evaluation with the highest score.

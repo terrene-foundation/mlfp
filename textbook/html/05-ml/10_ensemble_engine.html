@@ -31,7 +31,7 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 
 <nav class="nav">
 <span><a href="09_automl_engine.html">&larr; Prev: AutoMLEngine</a></span>
-<span><a href="11_model_registry.html">Next: ModelRegistry &rarr;</a></span>
+<span><a href="../../python/05-ml/11_model_registry.py">Next: ModelRegistry (script) &rarr;</a></span>
 </nav>
 
 <h1>Chapter 10: EnsembleEngine</h1>
@@ -54,27 +54,50 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <strong>Soft vs Hard voting:</strong> Soft voting averages probabilities (requires probabilistic models). Hard voting takes majority class vote (works with any classifier).
 </div>
 
+<h3>Task Auto-Detection</h3>
+<p>EnsembleEngine counts the different values in the target column. With 20 or fewer, the task is classification. With more than 20, it is regression. A numeric target with only a few different values, such as a 1-to-5 rating, is therefore treated as classification.</p>
+
+<h3>Fitted Models Are Fitted Again</h3>
+<p><code>blend()</code> and <code>stack()</code> need models that are already fitted, because they score each one. They then fit fresh copies on their own training split to build the ensemble.</p>
+<div class="warning">
+Read <code>component_contributions</code> with care. It scores the models exactly as you passed them in. If you fitted them on every row, they have already seen the test rows, so their scores look too good. The scores in <code>metrics</code> are fair, because each engine method fits the ensemble on its own training split.
+</div>
+
 <h2>Key API Reference</h2>
 <table>
 <tr><th>Method</th><th>Purpose</th></tr>
-<tr><td><code>engine.blend(models, data, target, method, weights, ...)</code></td><td>Voting ensemble</td></tr>
-<tr><td><code>engine.stack(models, data, target, meta_model_class, fold, ...)</code></td><td>Stacking ensemble</td></tr>
-<tr><td><code>engine.bag(model, data, target, n_estimators, ...)</code></td><td>Bagging ensemble</td></tr>
-<tr><td><code>engine.boost(model, data, target, n_estimators, learning_rate, ...)</code></td><td>Boosting ensemble</td></tr>
+<tr><td><code>engine.blend(models, data, target, method, weights, test_size, seed)</code></td><td>Voting ensemble</td></tr>
+<tr><td><code>engine.stack(models, data, target, meta_model_class, fold, test_size, seed)</code></td><td>Stacking ensemble</td></tr>
+<tr><td><code>engine.bag(model, data, target, n_estimators, max_samples, max_features, test_size, seed)</code></td><td>Bagging ensemble</td></tr>
+<tr><td><code>engine.boost(model, data, target, n_estimators, learning_rate, test_size, seed)</code></td><td>Boosting ensemble</td></tr>
+</table>
+
+<h3>Result Types</h3>
+<table>
+<tr><th>Type</th><th>Key Fields</th></tr>
+<tr><td><code>BlendResult</code></td><td><code>n_models</code>, <code>method</code>, <code>metrics</code>, <code>weights</code>, <code>component_contributions</code>, <code>ensemble_model</code></td></tr>
+<tr><td><code>StackResult</code></td><td><code>meta_model_class</code>, <code>n_base_models</code>, <code>fold</code>, <code>metrics</code>, <code>component_contributions</code>, <code>ensemble_model</code></td></tr>
+<tr><td><code>BagResult</code></td><td><code>n_estimators</code>, <code>max_samples</code>, <code>max_features</code>, <code>metrics</code>, <code>base_model_class</code>, <code>ensemble_model</code></td></tr>
+<tr><td><code>BoostResult</code></td><td><code>n_estimators</code>, <code>learning_rate</code>, <code>metrics</code>, <code>base_model_class</code>, <code>ensemble_model</code></td></tr>
 </table>
 
 <h2>Code Walkthrough</h2>
 
 <h3>Step 1: Train Base Models</h3>
-<pre><code class="language-python">from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
+<pre><code class="language-python">import polars as pl
+from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
+
+feature_cols = ["feat_a", "feat_b", "feat_c"]
+X = df.select(feature_cols).to_numpy()
+y = df["target"].to_numpy()
 
 rf = RandomForestClassifier(n_estimators=20, random_state=42).fit(X, y)
 gb = GradientBoostingClassifier(n_estimators=20, random_state=42).fit(X, y)
 lr = LogisticRegression(max_iter=200, random_state=42).fit(X, y)</code></pre>
 
 <h3>Step 2: Blend</h3>
-<pre><code class="language-python">from kailash_ml.engines.ensemble import EnsembleEngine
+<pre><code class="language-python">from kailash_ml import EnsembleEngine
 
 engine = EnsembleEngine()
 blend_result = engine.blend(
@@ -97,7 +120,8 @@ dt = DecisionTreeClassifier(random_state=42).fit(X, y)
 
 bag_result = engine.bag(
     model=dt, data=df, target="target",
-    n_estimators=15, max_samples=0.8, test_size=0.2, seed=42,
+    n_estimators=15, max_samples=0.8,
+    max_features=0.9, test_size=0.2, seed=42,
 )
 
 boost_result = engine.boost(
@@ -105,13 +129,28 @@ boost_result = engine.boost(
     n_estimators=30, learning_rate=0.1, test_size=0.2, seed=42,
 )</code></pre>
 
+<h3>Step 5: Regression Auto-Detection</h3>
+<pre><code class="language-python">from sklearn.ensemble import RandomForestRegressor
+
+rfr = RandomForestRegressor(n_estimators=20, random_state=42)
+rfr.fit(X_reg, y_reg)
+
+reg_blend = engine.blend(
+    models=[rfr], data=regression_df,
+    target="price", method="soft",
+    test_size=0.2, seed=42,
+)
+assert set(reg_blend.metrics) == {"mse", "rmse", "mae", "r2"}</code></pre>
+
 <h2>Common Mistakes</h2>
 <table>
 <tr><th>Mistake</th><th>What Happens</th><th>Fix</th></tr>
 <tr><td>Empty model list</td><td><code>ValueError</code></td><td>Provide at least one model</td></tr>
 <tr><td>Invalid blend method</td><td><code>ValueError</code></td><td>Use "soft" or "hard"</td></tr>
 <tr><td>Weight count mismatch</td><td><code>ValueError</code></td><td>Match weights to models count</td></tr>
-<tr><td>Non-allowlisted meta model</td><td><code>ValueError</code></td><td>Use sklearn-prefixed classes</td></tr>
+<tr><td>Non-allowlisted meta model</td><td><code>ValueError</code></td><td>Use a class from an allowed library, such as sklearn</td></tr>
+<tr><td>Unfitted models in blend/stack</td><td><code>NotFittedError</code></td><td>Call <code>.fit()</code> before ensembling</td></tr>
+<tr><td>Soft voting with a model that has no <code>predict_proba</code></td><td><code>ValueError</code></td><td>Use <code>method="hard"</code></td></tr>
 </table>
 
 <h2>Exercises</h2>
@@ -123,12 +162,12 @@ boost_result = engine.boost(
 <ul>
 <li>Four methods (blend, stack, bag, boost) cover major ensemble strategies.</li>
 <li>Bagging reduces variance; boosting reduces bias.</li>
-<li>Task type is auto-detected from the target column.</li>
-<li>Component contributions show per-model performance within the ensemble.</li>
+<li>Task type is auto-detected: more than 20 different target values means regression.</li>
+<li>Component contributions score the models you passed in, not the refitted copies inside the ensemble.</li>
 </ul>
 
 <div class="callout">
-<strong>Next chapter:</strong> <a href="11_model_registry.html">ModelRegistry</a> &mdash; versioned model artifacts with lifecycle promotion.
+<strong>Next chapter:</strong> <a href="../../python/05-ml/11_model_registry.py">ModelRegistry (script)</a> &mdash; versioned model artifacts with lifecycle promotion.
 </div>
 
 <footer>Kailash SDK Textbook &mdash; Terrene Open Academy &mdash; Terrene Foundation</footer>

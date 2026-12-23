@@ -6,7 +6,7 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Optimize hyperparameters using grid, random, and Bayesian
 #            search strategies.  Covers SearchSpace, ParamDistribution,
-#            SearchConfig, and the search() entry point.
+#            SearchConfig, and the async search() entry point.
 # LEVEL: Intermediate
 # PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: HyperparameterSearch, SearchSpace, ParamDistribution,
@@ -16,6 +16,7 @@
 # Run: uv run python textbook/python/05-ml/08_hyperparameter_search.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -24,22 +25,33 @@ import tempfile
 import polars as pl
 
 from kailash.db.connection import ConnectionManager
-from kailash_ml import FeatureField, FeatureSchema
-from kailash_ml import FeatureStore
 from kailash_ml import (
+    FeatureField,
+    FeatureSchema,
     HyperparameterSearch,
+    ModelRegistry,
+    TrainingPipeline,
+)
+
+# The engines live at the top level of kailash_ml.  Their configuration and
+# result types live in the module of the engine they belong to.
+from kailash_ml.engines.hyperparameter_search import (
     ParamDistribution,
     SearchConfig,
     SearchResult,
     SearchSpace,
     TrialResult,
 )
-from kailash_ml import LocalFileArtifactStore, ModelRegistry
-from kailash_ml import EvalSpec, ModelSpec, TrainingPipeline
+from kailash_ml.engines.model_registry import LocalFileArtifactStore
+from kailash_ml.engines.training_pipeline import EvalSpec, ModelSpec
 
 
 async def main() -> None:
     # ── 1. Set up infrastructure ────────────────────────────────────────
+    # HyperparameterSearch does not train models itself.  It asks a
+    # TrainingPipeline to train one model per trial, and the pipeline
+    # saves each model in the ModelRegistry.  We pass our own DataFrame to
+    # every call, so the pipeline needs no feature store here.
 
     conn = ConnectionManager("sqlite:///:memory:")
     await conn.initialize()
@@ -47,10 +59,8 @@ async def main() -> None:
     with tempfile.TemporaryDirectory() as artifact_dir:
         artifact_store = LocalFileArtifactStore(artifact_dir)
         registry = ModelRegistry(conn, artifact_store)
-        fs = FeatureStore(conn)
-        await fs.initialize()
 
-        pipeline = TrainingPipeline(feature_store=fs, registry=registry)
+        pipeline = TrainingPipeline(feature_store=None, registry=registry)
         search = HyperparameterSearch(pipeline)
         assert isinstance(search, HyperparameterSearch)
 
@@ -101,7 +111,7 @@ async def main() -> None:
 
         grid = space.sample_grid()
         assert isinstance(grid, list)
-        assert len(grid) > 0
+        assert len(grid) == 26 * 3  # 26 integers (5..30) x 3 choices
         # Each element is a dict of param_name -> value
         assert "n_estimators" in grid[0]
         assert "max_depth" in grid[0]
@@ -215,7 +225,32 @@ async def main() -> None:
         assert grid_result.strategy == "grid"
         assert len(grid_result.all_trials) == 2  # 2 choices for max_depth
 
-        # ── 10. Minimization direction ───────────────────────────────────
+        # ── 10. Run Bayesian search ──────────────────────────────────────
+        # Bayesian search uses the scores seen so far to choose the next
+        # values to try.  It runs on Optuna (pip install optuna).
+
+        bayes_result = await search.search(
+            data=df,
+            schema=schema,
+            base_model_spec=base_model_spec,
+            search_space=space,
+            config=SearchConfig(
+                strategy="bayesian",
+                n_trials=3,
+                metric_to_optimize="accuracy",
+                direction="maximize",
+            ),
+            eval_spec=eval_spec,
+            experiment_name="bayesian_search_demo",
+        )
+
+        assert bayes_result.strategy == "bayesian"
+        assert len(bayes_result.all_trials) == 3
+        assert bayes_result.best_metrics["accuracy"] == max(
+            t.metrics["accuracy"] for t in bayes_result.all_trials
+        )
+
+        # ── 11. Minimization direction ───────────────────────────────────
 
         min_config = SearchConfig(
             strategy="random",
@@ -239,7 +274,7 @@ async def main() -> None:
         for trial in min_result.all_trials:
             assert best_acc <= trial.metrics.get("accuracy", float("inf"))
 
-        # ── 11. Serialization round-trips ────────────────────────────────
+        # ── 12. Serialization round-trips ────────────────────────────────
 
         # ParamDistribution
         pd_dict = space.params[0].to_dict()
@@ -269,10 +304,11 @@ async def main() -> None:
         assert sr_restored.strategy == result.strategy
         assert len(sr_restored.all_trials) == len(result.all_trials)
 
-        # ── 12. Edge case: invalid strategy ──────────────────────────────
+        # ── 13. Edge case: invalid strategy ──────────────────────────────
+        # SearchConfig accepts any string.  search() is what rejects it.
 
+        bad_config = SearchConfig(strategy="invalid_strategy")
         try:
-            bad_config = SearchConfig(strategy="invalid_strategy")
             await search.search(
                 data=df,
                 schema=schema,
@@ -286,7 +322,7 @@ async def main() -> None:
         except ValueError:
             pass  # Expected
 
-    # ── 13. Clean up ─────────────────────────────────────────────────────
+    # ── 14. Clean up ─────────────────────────────────────────────────────
 
     await conn.close()
 

@@ -2,7 +2,7 @@
 
 Comprehensive tutorials for the Kailash Python SDK and Kailash Rust SDK, from basic to advanced. Each tutorial is runnable code that validates the API works as documented.
 
-**Supplementary to**: [ASCENT — ML Engineering from Foundations to Mastery](../README.md) (ASCENT) at Terrene Open Academy
+**Supplementary to**: [MLFP — ML Foundations for Professionals](../README.md) at Terrene Open Academy
 **Maintained by**: Terrene Foundation
 
 ## Purpose
@@ -24,14 +24,14 @@ Comprehensive tutorials for the Kailash Python SDK and Kailash Rust SDK, from ba
 | 06-pact     | `kailash-pact` / `kailash-governance`     | 9 tutorials  | 5 tutorials | High                   |
 | 07-align    | `kailash-align` / `kailash-align-serving` | 9 tutorials  | 2 tutorials | Low (Py richer)        |
 | 08          | Integration (Py) / RL (Rs)                | 5 tutorials  | 2 tutorials | —                      |
-| **Total**   |                                           | **73**       | **44**      | **117 tutorials**      |
+| **Total**   |                                           | **83**       | **44**      | **127 tutorials**      |
 
 ## Setup
 
 ### Python
 
 ```bash
-cd /path/to/ascent
+cd /path/to/mlfp
 uv sync
 
 # Run a single tutorial

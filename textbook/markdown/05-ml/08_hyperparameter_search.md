@@ -9,19 +9,20 @@ This chapter covers:
 - Defining search spaces with `ParamDistribution` (uniform, log_uniform, int_uniform, categorical)
 - Exhaustive grid search via `SearchSpace.sample_grid()`
 - Random sampling via `SearchSpace.sample_random()`
-- Running searches with `SearchConfig` (strategy, n_trials, direction)
+- Running grid, random, and Bayesian searches with `SearchConfig`
 - Inspecting `SearchResult` and `TrialResult` objects
 - Maximization vs minimization
 - Serialization round-trips
 
 ## Prerequisites
 
-| Requirement   | Details                      |
-| ------------- | ---------------------------- |
-| Python        | 3.10+                        |
-| kailash-ml    | `pip install kailash-ml`     |
-| Prior chapter | Chapter 7 (TrainingPipeline) |
-| Level         | Intermediate                 |
+| Requirement   | Details                                                     |
+| ------------- | ----------------------------------------------------------- |
+| Python        | 3.11+                                                       |
+| kailash-ml    | `pip install kailash-ml`                                    |
+| optuna        | `pip install optuna` (Bayesian and successive halving only) |
+| Prior chapter | Chapter 7 (TrainingPipeline)                                |
+| Level         | Intermediate                                                |
 
 ## Concepts
 
@@ -36,11 +37,14 @@ This chapter covers:
 
 ### Search Strategies
 
-| Strategy   | Behavior                                                            |
-| ---------- | ------------------------------------------------------------------- |
-| `grid`     | Exhaustive enumeration of all combinations. Ignores `n_trials`.     |
-| `random`   | Samples `n_trials` random combinations from the space.              |
-| `bayesian` | Uses past results to guide future sampling (most sample-efficient). |
+| Strategy             | Behavior                                                                                 |
+| -------------------- | ---------------------------------------------------------------------------------------- |
+| `grid`               | Exhaustive enumeration of all combinations. Ignores `n_trials`.                          |
+| `random`             | Samples `n_trials` random combinations from the space.                                   |
+| `bayesian`           | Uses past results to choose the next values to try. This is the default.                 |
+| `successive_halving` | Tries each combination on a small part of the data first, and stops the weak ones early. |
+
+On a grid, `int_uniform` tries every whole number from low to high, and `categorical` tries every choice. `uniform` and `log_uniform` try 5 evenly spaced values.
 
 ### Direction
 
@@ -65,11 +69,32 @@ The best trial is selected based on the `metric_to_optimize` and `direction`.
 
 ## Code Walkthrough
 
-### Step 1: Define a SearchSpace
+The full script is `textbook/python/05-ml/08_hyperparameter_search.py`. It also creates `df`, `schema`, `base_model_spec`, and `eval_spec`, which you met in Chapter 7. Lines with `await` must run inside an `async def` function.
+
+### Step 1: Set Up and Define a SearchSpace
+
+The search asks a TrainingPipeline to train one model per trial. The pipeline saves each model in the registry. You pass your own DataFrame to `search()`, so the pipeline needs no feature store.
+
+```python
+import tempfile
+
+from kailash.db.connection import ConnectionManager
+from kailash_ml import HyperparameterSearch, ModelRegistry, TrainingPipeline
+from kailash_ml.engines.model_registry import LocalFileArtifactStore
+
+conn = ConnectionManager("sqlite:///:memory:")
+await conn.initialize()
+
+registry = ModelRegistry(conn, LocalFileArtifactStore(tempfile.mkdtemp()))
+pipeline = TrainingPipeline(feature_store=None, registry=registry)
+search = HyperparameterSearch(pipeline)
+```
+
+The engines live at the top level of `kailash_ml`. The configuration and result types live in the module of the engine they belong to.
 
 ```python
 from kailash_ml.engines.hyperparameter_search import (
-    HyperparameterSearch, SearchSpace, ParamDistribution, SearchConfig,
+    ParamDistribution, SearchConfig, SearchSpace,
 )
 
 space = SearchSpace(params=[
@@ -83,7 +108,7 @@ space = SearchSpace(params=[
 ```python
 # Exhaustive grid
 grid = space.sample_grid()
-assert len(grid) > 0
+assert len(grid) == 26 * 3  # 26 integers (5..30) x 3 choices
 assert "n_estimators" in grid[0]
 
 # Random samples
@@ -144,7 +169,27 @@ grid_result = await search.search(
 assert len(grid_result.all_trials) == 2  # 2 choices for max_depth
 ```
 
-### Step 5: Minimization
+### Step 5: Bayesian Search
+
+```python
+bayes_result = await search.search(
+    data=df, schema=schema,
+    base_model_spec=base_model_spec,
+    search_space=space,
+    config=SearchConfig(
+        strategy="bayesian",
+        n_trials=3,
+        metric_to_optimize="accuracy",
+        direction="maximize",
+    ),
+    eval_spec=eval_spec,
+    experiment_name="bayesian_search_demo",
+)
+
+assert len(bayes_result.all_trials) == 3
+```
+
+### Step 6: Minimization
 
 ```python
 min_config = SearchConfig(
@@ -153,7 +198,14 @@ min_config = SearchConfig(
     direction="minimize",
 )
 
-min_result = await search.search(...)
+min_result = await search.search(
+    data=df, schema=schema,
+    base_model_spec=base_model_spec,
+    search_space=small_space,
+    config=min_config,
+    eval_spec=eval_spec,
+    experiment_name="min_search_demo",
+)
 
 # Best trial has the lowest accuracy
 best_acc = min_result.best_metrics["accuracy"]
@@ -163,13 +215,13 @@ for trial in min_result.all_trials:
 
 ## Common Mistakes
 
-| Mistake                                | What Happens                  | Fix                                     |
-| -------------------------------------- | ----------------------------- | --------------------------------------- |
-| Using `grid` with continuous params    | Enormous grid, slow search    | Use `categorical` or switch to `random` |
-| Invalid strategy name                  | `ValueError`                  | Use `grid`, `random`, or `bayesian`     |
-| Setting `n_trials=1` for random search | Only one configuration tested | Use at least 3-5 trials                 |
-| Forgetting `metric_to_optimize`        | No best trial selected        | Always specify the target metric        |
-| Mixing up maximize/minimize            | Best trial is actually worst  | Match direction to the metric semantics |
+| Mistake                                                    | What Happens                                          | Fix                                     |
+| ---------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------- |
+| Using `grid` with a wide `int_uniform`                     | Every whole number is tried, so the search is slow    | Use `categorical` or switch to `random` |
+| Invalid strategy name                                      | `ValueError` from `search()`, not from `SearchConfig` | Use a name from the strategy table      |
+| Setting `n_trials=1` for random search                     | Only one configuration tested                         | Use at least 3-5 trials                 |
+| Optimizing a metric that is not in `EvalSpec(metrics=...)` | No error, but the best trial is meaningless           | List the metric in `EvalSpec` too       |
+| Mixing up maximize/minimize                                | Best trial is actually worst                          | Match direction to the metric semantics |
 
 ## Exercises
 
@@ -182,7 +234,7 @@ for trial in min_result.all_trials:
 ## Key Takeaways
 
 - SearchSpace defines the parameter landscape with four distribution types.
-- Grid search is exhaustive but expensive; random search is often more efficient.
+- Grid search is exhaustive but expensive; random and Bayesian search are often more efficient.
 - `sample_grid()` and `sample_random()` let you preview the search space before committing.
 - Direction (maximize vs minimize) determines which trial is selected as best.
 - All result types support serialization for logging and reproducibility.
@@ -190,4 +242,4 @@ for trial in min_result.all_trials:
 
 ## Next Chapter
 
-Chapter 9 covers **AutoMLEngine** -- the engine that automates model selection and hyperparameter optimization with optional agent-based augmentation.
+Chapter 9 covers **AutoMLEngine** -- the engine that searches over model families as well as hyperparameters, with limits on trials, time, and cost.

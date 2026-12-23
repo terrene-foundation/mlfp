@@ -15,11 +15,15 @@
 # Run: uv run python textbook/python/05-ml/02_preprocessing.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import polars as pl
 
-from kailash_ml import PreprocessingPipeline, SetupResult
+# Import SetupResult from the preprocessing module.  The top-level
+# kailash_ml.SetupResult is a different class, used by the ML Engine.
+from kailash_ml import PreprocessingPipeline
+from kailash_ml.engines.preprocessing import SetupResult
 
 # ── 1. Create synthetic data ────────────────────────────────────────
 # A classification dataset with numeric and categorical features,
@@ -79,7 +83,8 @@ result = pipeline.setup(
 
 assert isinstance(result, SetupResult)
 
-# Task type detection: "churned" has few unique values -> classification
+# Task type detection: "churned" has 20 or fewer distinct values,
+# so this is classification
 assert result.task_type == "classification"
 assert result.target_column == "churned"
 
@@ -232,20 +237,14 @@ assert total_after_outlier <= df.height
 
 # ── 14. Regression task detection ───────────────────────────────────
 
+# A numeric target with more than 20 distinct values means regression.
+# With 20 or fewer, setup() treats the target as classification.
+
 regression_df = pl.DataFrame(
     {
-        "sqft": [800.0, 1200.0, 1500.0, 1800.0, 2200.0, 2600.0, 3000.0, 3500.0],
-        "bedrooms": [1.0, 2.0, 2.0, 3.0, 3.0, 4.0, 4.0, 5.0],
-        "price": [
-            200000.0,
-            350000.0,
-            420000.0,
-            510000.0,
-            620000.0,
-            730000.0,
-            850000.0,
-            980000.0,
-        ],
+        "sqft": [800.0 + 100.0 * i for i in range(30)],
+        "bedrooms": [1.0 + (i // 6) for i in range(30)],
+        "price": [200000.0 + 25000.0 * i for i in range(30)],
     }
 )
 
@@ -256,6 +255,11 @@ result_reg = pipeline_reg.setup(
     normalize=True,
 )
 assert result_reg.task_type == "regression", "Many unique values -> regression"
+
+# The first 8 rows alone have only 8 distinct prices.  setup() now reads
+# the target as a set of classes, so check task_type on small datasets.
+small_reg = PreprocessingPipeline().setup(regression_df.head(8), target="price")
+assert small_reg.task_type == "classification"
 
 # ── 15. Edge case: missing target column ─────────────────────────────
 

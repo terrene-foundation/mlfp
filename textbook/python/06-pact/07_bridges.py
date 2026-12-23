@@ -12,6 +12,7 @@
 # Run: uv run python textbook/python/06-pact/07_bridges.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
@@ -19,7 +20,6 @@ from datetime import UTC, datetime, timedelta
 from kailash.trust import ConfidentialityLevel, TrustPosture
 from kailash.trust.pact import (
     KnowledgeItem,
-    KnowledgeSharePolicy,
     PactBridge,
     RoleClearance,
     RoleDefinition,
@@ -28,8 +28,6 @@ from kailash.trust.pact import (
     compile_org,
 )
 from kailash.trust.pact.config import DepartmentConfig, OrgDefinition, TeamConfig
-
-TrustPostureLevel = TrustPosture
 
 # ── Setup: Two-department org ────────────────────────────────────────
 
@@ -104,8 +102,10 @@ clearances: dict[str, RoleClearance] = {
 
 # ── 1. Create a PactBridge ──────────────────────────────────────────
 # Bridges grant role-level access paths across organizational boundaries.
-# Three types: "standing" (permanent), "scoped" (operation-limited),
-# "ad_hoc" (temporary).
+# bridge_type is a label that says what the bridge is for: "standing"
+# (permanent), "scoped" (for named operations), "ad_hoc" (temporary).
+# Limits come from the other fields: max_classification, bilateral,
+# shared_paths, expires_at and active.
 
 standing_bridge = PactBridge(
     id="bridge-eng-sec",
@@ -149,7 +149,7 @@ sec_doc = KnowledgeItem(
 without_bridge = can_access(
     role_address="D2-R1-T1-R1",
     knowledge_item=eng_doc,
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
     compiled_org=compiled,
     clearances=clearances,
     ksps=[],
@@ -163,7 +163,7 @@ assert without_bridge.step_failed == 5
 with_bridge = can_access(
     role_address="D2-R1-T1-R1",
     knowledge_item=eng_doc,
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
     compiled_org=compiled,
     clearances=clearances,
     ksps=[],
@@ -178,7 +178,7 @@ assert with_bridge.audit_details.get("access_path") == "bridge"
 reverse_access = can_access(
     role_address="D1-R1-T1-R1",
     knowledge_item=sec_doc,
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
     compiled_org=compiled,
     clearances=clearances,
     ksps=[],
@@ -205,7 +205,7 @@ unilateral_bridge = PactBridge(
 a_to_b = can_access(
     role_address="D2-R1-T1-R1",  # role_a
     knowledge_item=eng_doc,  # owned by role_b's domain
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
     compiled_org=compiled,
     clearances=clearances,
     ksps=[],
@@ -218,7 +218,7 @@ assert a_to_b.allowed is True
 b_to_a = can_access(
     role_address="D1-R1-T1-R1",  # role_b
     knowledge_item=sec_doc,  # owned by role_a's domain
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
     compiled_org=compiled,
     clearances=clearances,
     ksps=[],
@@ -251,7 +251,7 @@ restricted_bridge = PactBridge(
 capped_access = can_access(
     role_address="D2-R1-T1-R1",
     knowledge_item=confidential_doc,
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
     compiled_org=compiled,
     clearances=clearances,
     ksps=[],
@@ -261,7 +261,14 @@ capped_access = can_access(
 assert capped_access.allowed is False
 assert capped_access.step_failed == 5  # No path (bridge cap exceeded)
 
-# ── 6. Scoped bridge — limited to specific operations ───────────────
+# ── 6. Scoped bridge — for named operations ─────────────────────────
+# operational_scope records which operations the bridge is for. It must
+# stay inside the allowed_actions of both roles' envelopes, and
+# GovernanceEngine.create_bridge() checks that. can_access() does not know
+# the current operation, so it does not check operational_scope.
+#
+# To limit what the bridge opens, use shared_paths. Then only items whose
+# path matches can pass.
 
 scoped_bridge = PactBridge(
     id="bridge-scoped",
@@ -270,6 +277,7 @@ scoped_bridge = PactBridge(
     bridge_type="scoped",
     max_classification=ConfidentialityLevel.CONFIDENTIAL,
     operational_scope=("incident_response", "security_audit"),
+    shared_paths=("/incidents/*",),
     bilateral=False,
     active=True,
 )
@@ -277,6 +285,23 @@ scoped_bridge = PactBridge(
 assert scoped_bridge.bridge_type == "scoped"
 assert "incident_response" in scoped_bridge.operational_scope
 assert "security_audit" in scoped_bridge.operational_scope
+
+for path, expected in (("/incidents/2026-04", True), ("/design/api", False)):
+    scoped_access = can_access(
+        role_address="D2-R1-T1-R1",
+        knowledge_item=KnowledgeItem(
+            item_id=f"doc-at-{path}",
+            classification=ConfidentialityLevel.RESTRICTED,
+            owning_unit_address="D1-R1-T1",
+            path=path,
+        ),
+        posture=TrustPosture.AUTONOMOUS,
+        compiled_org=compiled,
+        clearances=clearances,
+        ksps=[],
+        bridges=[scoped_bridge],
+    )
+    assert scoped_access.allowed is expected
 
 # ── 7. Ad-hoc bridge with expiry ────────────────────────────────────
 
@@ -302,7 +327,7 @@ adhoc_access = can_access(
         classification=ConfidentialityLevel.RESTRICTED,
         owning_unit_address="D2-R1-T1",
     ),
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
     compiled_org=compiled,
     clearances=clearances,
     ksps=[],
@@ -327,7 +352,7 @@ expired_bridge = PactBridge(
 expired_access = can_access(
     role_address="D2-R1-T1-R1",
     knowledge_item=eng_doc,
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
     compiled_org=compiled,
     clearances=clearances,
     ksps=[],
@@ -352,7 +377,7 @@ inactive_bridge = PactBridge(
 inactive_access = can_access(
     role_address="D2-R1-T1-R1",
     knowledge_item=eng_doc,
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
     compiled_org=compiled,
     clearances=clearances,
     ksps=[],
@@ -362,14 +387,10 @@ inactive_access = can_access(
 assert inactive_access.allowed is False
 
 # ── 10. Bridges are role-level, not inherited by descendants ────────
-# A bridge to Backend Lead does NOT give Developer 1 access.
-# Descendant access is governed by KSPs (unit-level), not bridges.
+# A bridge belongs to the two roles it names, and to nobody else. People
+# below or above those roles do not get its access. To share with a whole
+# unit, use a KSP.
 
-# Backend Lead has a bridge, but a hypothetical dev under them does not.
-# (We did not add a dev role here, but the principle is demonstrated
-# by the bridge's _role_matches_bridge_side using exact match.)
-
-# Verify bridge structure
 assert standing_bridge.role_a_address == "D1-R1-T1-R1"
 assert standing_bridge.role_b_address == "D2-R1-T1-R1"
 
@@ -378,17 +399,16 @@ assert standing_bridge.role_b_address == "D2-R1-T1-R1"
 cto_via_bridge = can_access(
     role_address="D1-R1",
     knowledge_item=sec_doc,
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
     compiled_org=compiled,
     clearances=clearances,
     ksps=[],
     bridges=[standing_bridge],
 )
 
-# CTO may get access via downward visibility (4b) to their own domain,
-# but for cross-department security data, the bridge is role-specific.
-# Since CTO is not an endpoint of this bridge, access depends on
-# structural path only.
-assert cto_via_bridge.step_failed == 5 or not cto_via_bridge.allowed
+# The CTO heads Engineering, above the Backend Lead. The bridge names the
+# Backend Lead, so it does not help the CTO. No other path exists either.
+assert cto_via_bridge.allowed is False
+assert cto_via_bridge.step_failed == 5
 
 print("PASS: 06-pact/07_bridges")

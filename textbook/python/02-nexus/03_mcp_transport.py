@@ -12,15 +12,16 @@
 # Run: uv run python textbook/python/02-nexus/03_mcp_transport.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 from nexus.transports import MCPTransport, Transport
 
 # ── 1. MCPTransport overview ──────────────────────────────────────
 # MCPTransport registers Nexus handlers as MCP tools via FastMCP.
-# AI agents (Claude, GPT, etc.) can call these tools over the MCP
-# protocol. The transport runs in a background thread with its own
-# event loop, matching the MCP server's async requirements.
+# AI agents can call these tools over the MCP protocol. The transport
+# runs in a background thread with its own event loop, matching the MCP
+# server's async requirements.
 
 assert issubclass(MCPTransport, Transport)
 
@@ -80,7 +81,11 @@ assert mcp_default._namespace == "nexus"
 assert mcp_default._server_name == "kailash-nexus"
 
 # ── 7. Adding MCPTransport to Nexus ───────────────────────────────
-# Nexus doesn't add MCPTransport by default (it's opt-in).
+# Nexus already runs a built-in MCP server on mcp_port (default 3001).
+# Its tool names are the plain workflow names, with no prefix.
+# MCPTransport is an extra, opt-in MCP server with prefixed tool names.
+# It needs the fastmcp package, and a port that nothing else uses.
+#
 # Use app.add_transport() to register it for lifecycle management.
 # Nexus.start() calls transport.start(registry) on all transports.
 
@@ -92,7 +97,9 @@ app = Nexus(
 )
 
 custom_mcp = MCPTransport(port=5001, namespace="tutorial")
-app.add_transport(custom_mcp)
+result = app.add_transport(custom_mcp)
+
+assert result is app  # add_transport() returns the app, so calls can be chained
 
 # The transport is now managed by Nexus
 assert custom_mcp in app._transports
@@ -135,6 +142,7 @@ assert mcp._thread is None  # No thread until start() is called
 # - Tool names are "{namespace}_{handler_name}" to avoid collisions
 # - Runs in a background daemon thread with its own event loop
 # - Added to Nexus via app.add_transport(MCPTransport(...))
+# - Nexus also has a built-in MCP server on mcp_port (default 3001)
 # - health_check() reports transport status
 # - Hot-registers new tools via on_handler_registered()
 # - NOTE: We don't call start() because it requires FastMCP + blocks

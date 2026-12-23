@@ -13,6 +13,7 @@
 # Run: uv run python textbook/python/02-nexus/09_probes.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 from nexus.probes import ProbeManager, ProbeResponse, ProbeState
@@ -55,7 +56,7 @@ liveness_dict = liveness.to_dict()
 assert liveness_dict["status"] == "ok"
 
 # ── 4. Startup probe (/startup) ───────────────────────────────────
-# check_startup() returns 200 once past STARTING state.
+# check_startup() returns 200 in the READY and DRAINING states.
 # Kubernetes uses this to know when the initial boot is done.
 
 startup = probes.check_startup()
@@ -147,6 +148,21 @@ assert readiness.status == "not_ready"
 assert "failed_checks" in readiness.details
 assert "always_fails" in readiness.details["failed_checks"]
 
+
+# A callback that raises also counts as a failed check. The response
+# then includes the error message.
+def check_feature_store() -> bool:
+    raise ConnectionError("feature store unreachable")
+
+
+probes2.add_readiness_check(check_feature_store)
+
+readiness = probes2.check_readiness()
+assert readiness.http_status == 503
+assert "check_feature_store: feature store unreachable" in (
+    readiness.details["failed_checks"]
+)
+
 # ── 10. State transition: READY -> DRAINING ────────────────────────
 # mark_draining() signals graceful shutdown. Kubernetes stops sending
 # new traffic but lets existing requests complete.
@@ -232,7 +248,7 @@ assert d2["details"]["workflows"] == 3
 # - ProbeManager: thread-safe, atomic state transitions
 # - check_liveness() -> /healthz: 200 unless FAILED
 # - check_readiness() -> /readyz: 200 only in READY + callbacks pass
-# - check_startup() -> /startup: 200 once past STARTING
+# - check_startup() -> /startup: 200 in READY or DRAINING
 # - mark_ready(), mark_draining(), mark_failed(): state transitions
 # - add_readiness_check(callback): custom readiness checks
 # - set_workflow_count(n): track registered workflows

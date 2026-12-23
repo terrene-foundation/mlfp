@@ -8,15 +8,16 @@
 # LEVEL: Basic
 # PARITY: Full — Rust has WorkflowBuilder::new() (DIV-007: Rust does
 #         more pre-computation at build time)
-# VALIDATES: WorkflowBuilder(), add_node(), connect(), build()
+# VALIDATES: WorkflowBuilder(), add_node(), connect(), build(),
+#            Workflow.nodes, Workflow.connections, Workflow.get_node()
 #
 # Run: uv run python textbook/python/00-core/01_workflow_builder.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
-from kailash import WorkflowBuilder
-from kailash.workflow.graph import Workflow
+from kailash import Workflow, WorkflowBuilder
 
 # ── 1. Create an empty builder ──────────────────────────────────────
 
@@ -64,7 +65,7 @@ builder.connect("generate", "transform", mapping={"output": "text"})
 assert len(builder.connections) == 1, "One connection added"
 
 # ── 4. Build the workflow ───────────────────────────────────────────
-# build() validates the graph and returns an immutable Workflow object.
+# build() creates each node, checks the graph and returns a Workflow object.
 # Optional: pass workflow_id, name, description, version.
 
 workflow = builder.build(
@@ -78,11 +79,16 @@ assert workflow.name == "hello-workflow"
 assert workflow.version == "1.0.0"
 
 # ── 5. Inspect the workflow ─────────────────────────────────────────
-# The Workflow object has node_instances and connections.
+# workflow.nodes is a dict: node ID -> description of the node.
+# workflow.connections is a list of the links between nodes.
+# workflow.get_node(id) returns the node object that will do the work.
 
-assert len(workflow.node_instances) == 2
-assert "generate" in workflow.node_instances
-assert "transform" in workflow.node_instances
+assert len(workflow.nodes) == 2
+assert "generate" in workflow.nodes
+assert "transform" in workflow.nodes
+assert workflow.nodes["generate"].node_type == "PythonCodeNode"
+assert workflow.get_node("generate") is not None
+assert workflow.get_node("missing") is None, "Unknown ID returns None"
 assert len(workflow.connections) == 1
 
 # ── 6. Edge case: duplicate node IDs ───────────────────────────────
@@ -108,6 +114,6 @@ except WorkflowValidationError:
 
 empty_builder = WorkflowBuilder()
 empty_wf = empty_builder.build(name="empty")
-assert len(empty_wf.node_instances) == 0, "Empty workflow is valid"
+assert len(empty_wf.nodes) == 0, "Empty workflow is valid"
 
 print("PASS: 00-core/01_workflow_builder")

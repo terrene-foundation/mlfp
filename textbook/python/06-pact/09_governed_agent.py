@@ -12,6 +12,7 @@
 # Run: uv run python textbook/python/06-pact/09_governed_agent.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import pickle
@@ -35,8 +36,6 @@ from kailash.trust.pact.config import (
     OrgDefinition,
     TeamConfig,
 )
-
-TrustPostureLevel = TrustPosture
 
 # ── Setup: Build org and engine ──────────────────────────────────────
 
@@ -121,7 +120,7 @@ assert ctx.org_id == "agent-demo"
 # frozen=True means no attribute can be mutated after creation.
 
 try:
-    ctx.posture = TrustPosture.DELEGATED  # type: ignore[misc]
+    ctx.posture = TrustPosture.AUTONOMOUS  # type: ignore[misc]
     assert False, "Should raise FrozenInstanceError"
 except AttributeError:
     pass  # Expected: frozen=True prevents mutation
@@ -150,7 +149,7 @@ assert ctx.clearance is not None
 assert ctx.clearance.max_clearance == ConfidentialityLevel.RESTRICTED
 
 # Effective clearance is posture-capped: min(RESTRICTED, SUPERVISED ceiling)
-# SUPERVISED ceiling = RESTRICTED, so effective = RESTRICTED
+# SUPERVISED ceiling = CONFIDENTIAL, so effective = RESTRICTED (role max)
 assert ctx.effective_clearance_level == ConfidentialityLevel.RESTRICTED
 
 # Compartments from clearance
@@ -158,20 +157,20 @@ assert "deployment-configs" in ctx.compartments
 
 # ── 5. Context at different posture levels ──────────────────────────
 
-delegated_ctx = engine.get_context(
+autonomous_ctx = engine.get_context(
     role_address="D1-R1-T1-R1-R1",
-    posture=TrustPosture.DELEGATED,
+    posture=TrustPosture.AUTONOMOUS,
 )
 
-# At DELEGATED, ceiling = TOP_SECRET, so effective = RESTRICTED (role max)
-assert delegated_ctx.effective_clearance_level == ConfidentialityLevel.RESTRICTED
+# At AUTONOMOUS, ceiling = TOP_SECRET, so effective = RESTRICTED (role max)
+assert autonomous_ctx.effective_clearance_level == ConfidentialityLevel.RESTRICTED
 
 pseudo_ctx = engine.get_context(
     role_address="D1-R1-T1-R1-R1",
-    posture=TrustPosture.PSEUDO_AGENT,
+    posture=TrustPosture.PSEUDO,
 )
 
-# At PSEUDO_AGENT, ceiling = PUBLIC, so effective = PUBLIC
+# At PSEUDO, ceiling = PUBLIC, so effective = PUBLIC
 assert pseudo_ctx.effective_clearance_level == ConfidentialityLevel.PUBLIC
 
 # ── 6. GovernanceContext CANNOT be pickled — security invariant ─────

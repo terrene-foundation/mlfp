@@ -7,16 +7,23 @@
 # OBJECTIVE: Define structured output schemas for agent responses
 # LEVEL: Advanced
 # PARITY: Python-only — Rust uses response_schema module differently
-# VALIDATES: Signature with typed OutputField, structured response patterns
+# VALIDATES: Signature with typed OutputField, field types, BaseAgent with a
+#            Signature
 #
 # Run: uv run python textbook/python/03-kaizen/06_structured_output.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
-from typing import List
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
 
 from kaizen import Signature, InputField, OutputField
+from kaizen.core.base_agent import BaseAgent, BaseAgentConfig
 
 # ── 1. Typed output fields ──────────────────────────────────────────
 # OutputField types tell the LLM the expected format. The agent's
@@ -90,15 +97,36 @@ class InvoiceExtractionSignature(Signature):
 
 assert len(InvoiceExtractionSignature._signature_outputs) == 5
 
-# ── 5. Pattern: Signature → Agent → Structured response ────────────
-# In practice, a Signature is attached to an agent, and the agent's
-# LLM call is constrained to produce the declared output fields:
+# ── 5. Reading the declared types ───────────────────────────────────
+# Each output field is a dictionary. Its "type" comes from the annotation,
+# and Kaizen uses it to check the model's reply.
+
+assert SentimentSignature._signature_outputs["sentiment"]["type"] is str
+assert SentimentSignature._signature_outputs["confidence"]["type"] is float
+assert ModerationSignature._signature_outputs["is_safe"]["type"] is bool
+
+# ── 6. Pattern: Signature → Agent → Structured response ─────────────
+# Attach a Signature to a BaseAgent. The names of the input fields become
+# the arguments of run(). The result is a dictionary with one key for each
+# output field.
+
+config = BaseAgentConfig(
+    llm_provider="mock",  # Offline provider. Use "openai", "anthropic", ...
+    model=os.environ.get("DEFAULT_LLM_MODEL", "offline-demo"),
+)
+agent = BaseAgent(config=config, signature=SentimentSignature())
+
+assert agent.signature.inputs == ["text"]
+assert agent.signature.outputs == ["sentiment", "confidence", "keywords"]
+
+# With a real provider and its API key:
 #
-#   from kaizen_agents import Agent
-#   agent = Agent(signature=SentimentSignature, model=model)
-#   result = await agent.run(text="Kailash SDK is amazing!")
-#   print(result.sentiment)    # "positive"
-#   print(result.confidence)   # 0.95
-#   print(result.keywords)     # "Kailash SDK, amazing"
+#   result = agent.run(text="Kailash SDK is amazing!")
+#   print(result["sentiment"])    # for example "positive"
+#   print(result["confidence"])   # for example 0.95
+#   print(result["keywords"])     # for example "Kailash SDK, amazing"
+#
+# We do not call run() here. The mock provider returns fixed text that does
+# not match our output fields, so it would show nothing useful.
 
 print("PASS: 03-kaizen/06_structured_output")

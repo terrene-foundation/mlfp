@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
 </head>
 <body>
-  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="index.html">Nexus</a></p></header>
+  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="../index.html">Nexus</a></p></header>
 
   <h1>Chapter 4: SSE Transport</h1>
 
@@ -117,7 +117,7 @@ assert bus.subscriber_count == 2</code></pre>
     <li>Events are published via <code>bus.publish()</code> (sync, thread-safe).</li>
     <li>SSE format: <code>data: {json}\n\n</code> with 15s keepalive.</li>
     <li>Optional <code>?event_type=</code> query parameter for server-side filtering.</li>
-    <li>EventBus stores bounded history with LRU eviction.</li>
+    <li>EventBus stores bounded history and drops the oldest events first.</li>
   </ul>
 
   <div class="nav">

@@ -13,6 +13,7 @@
 # Run: uv run python textbook/python/02-nexus/04_sse_transport.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 from nexus import Nexus, register_sse_endpoint
@@ -108,7 +109,7 @@ assert isinstance(history, list)
 history_filtered = bus.get_history(event_type="handler.called", limit=10)
 assert isinstance(history_filtered, list)
 
-# ── 8. SSE streaming format ───────────────────────────────────────
+# ── 9. SSE streaming format ───────────────────────────────────────
 # When a client connects to GET /events/stream, the SSE generator
 # yields events in the standard SSE format:
 #
@@ -124,7 +125,7 @@ assert isinstance(history_filtered, list)
 #   Connection: keep-alive
 #   X-Accel-Buffering: no  (for nginx proxies)
 
-# ── 9. Filtered SSE subscriptions ─────────────────────────────────
+# ── 10. Filtered SSE subscriptions ────────────────────────────────
 # Clients can filter by event type using the query parameter:
 #   GET /events/stream?event_type=handler.called
 #
@@ -147,7 +148,7 @@ assert isinstance(q_filtered, asyncio.Queue)
 # Track subscriber count
 assert bus.subscriber_count == 2  # one unfiltered + one filtered
 
-# ── 10. Key concepts ──────────────────────────────────────────────
+# ── 11. Key concepts ──────────────────────────────────────────────
 # - register_sse_endpoint(app) adds GET /events/stream
 # - EventBus.sse_url() returns the canonical path "/events/stream"
 # - Events are published via bus.publish(NexusEvent(...))

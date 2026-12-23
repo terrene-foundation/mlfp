@@ -36,6 +36,9 @@ Handlers create a single endpoint: `POST /workflows/{name}/execute`. Workflows c
 | `dict`        | `object`                  |
 | `bytes`       | `string` (format: binary) |
 | `Optional[X]` | unwraps to inner type     |
+| `X \| None`   | `string` (fallback)       |
+
+Write `Optional[int]`, not `int | None`, in handler signatures. The generator does not unwrap the second spelling.
 
 ## Key API
 

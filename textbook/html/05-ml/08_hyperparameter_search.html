@@ -37,7 +37,7 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <h1>Chapter 8: HyperparameterSearch</h1>
 
 <h2>Overview</h2>
-<p>HyperparameterSearch wraps TrainingPipeline to systematically explore hyperparameter combinations. Define a <code>SearchSpace</code>, choose a strategy (grid, random, Bayesian), and call <code>search()</code>. The engine runs multiple trials and identifies the best configuration.</p>
+<p>HyperparameterSearch wraps TrainingPipeline to systematically explore hyperparameter combinations. Define a <code>SearchSpace</code>, choose a strategy (grid, random, Bayesian, successive halving), and call <code>search()</code>. The engine runs multiple trials and identifies the best configuration.</p>
 
 <h2>Concepts</h2>
 
@@ -55,8 +55,10 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <tr><th>Strategy</th><th>Behavior</th></tr>
 <tr><td><code>grid</code></td><td>Exhaustive enumeration (ignores n_trials)</td></tr>
 <tr><td><code>random</code></td><td>Samples n_trials random combinations</td></tr>
-<tr><td><code>bayesian</code></td><td>Past results guide future sampling</td></tr>
+<tr><td><code>bayesian</code></td><td>Past results guide the next values to try (the default; needs <code>pip install optuna</code>)</td></tr>
+<tr><td><code>successive_halving</code></td><td>Tries each combination on a small part of the data first, and stops the weak ones early (needs optuna)</td></tr>
 </table>
+<p>On a grid, <code>int_uniform</code> tries every whole number from low to high, and <code>categorical</code> tries every choice. <code>uniform</code> and <code>log_uniform</code> try 5 evenly spaced values.</p>
 
 <div class="callout">
 <strong>Grid vs random:</strong> Grid search is exhaustive but expensive. Research shows random search often finds equally good results with fewer trials, especially when only a few parameters matter.
@@ -66,19 +68,38 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <table>
 <tr><th>Class / Method</th><th>Purpose</th></tr>
 <tr><td><code>HyperparameterSearch(pipeline)</code></td><td>Create with a TrainingPipeline</td></tr>
-<tr><td><code>search.search(...)</code></td><td>Run the search (async)</td></tr>
+<tr><td><code>search.search(data, schema, base_model_spec, search_space, config, eval_spec, experiment_name)</code></td><td>Run the search (async)</td></tr>
 <tr><td><code>SearchSpace(params)</code></td><td>Define parameter space</td></tr>
-<tr><td><code>ParamDistribution(name, type, ...)</code></td><td>Single parameter definition</td></tr>
-<tr><td><code>SearchConfig(strategy, n_trials, ...)</code></td><td>Search configuration</td></tr>
+<tr><td><code>SearchSpace.sample_grid()</code></td><td>Generate all grid combinations</td></tr>
+<tr><td><code>SearchSpace.sample_random(n)</code></td><td>Generate n random samples</td></tr>
+<tr><td><code>ParamDistribution(name, type, low, high, choices)</code></td><td>Single parameter definition</td></tr>
+<tr><td><code>SearchConfig(strategy, n_trials, metric_to_optimize, direction)</code></td><td>Search configuration</td></tr>
 <tr><td><code>SearchResult</code></td><td>All trials, best params/metrics</td></tr>
 <tr><td><code>TrialResult</code></td><td>Per-trial params, metrics, time</td></tr>
 </table>
 
 <h2>Code Walkthrough</h2>
 
-<h3>Step 1: Define SearchSpace</h3>
+<p>The full script is <code>textbook/python/05-ml/08_hyperparameter_search.py</code>. It also creates <code>df</code>, <code>schema</code>, <code>base_model_spec</code>, and <code>eval_spec</code>, which you met in Chapter 7. Lines with <code>await</code> must run inside an <code>async def</code> function.</p>
+
+<h3>Step 1: Set Up and Define a SearchSpace</h3>
+<p>The search asks a TrainingPipeline to train one model per trial. The pipeline saves each model in the registry. You pass your own DataFrame to <code>search()</code>, so the pipeline needs no feature store.</p>
+<pre><code class="language-python">import tempfile
+
+from kailash.db.connection import ConnectionManager
+from kailash_ml import HyperparameterSearch, ModelRegistry, TrainingPipeline
+from kailash_ml.engines.model_registry import LocalFileArtifactStore
+
+conn = ConnectionManager("sqlite:///:memory:")
+await conn.initialize()
+
+registry = ModelRegistry(conn, LocalFileArtifactStore(tempfile.mkdtemp()))
+pipeline = TrainingPipeline(feature_store=None, registry=registry)
+search = HyperparameterSearch(pipeline)</code></pre>
+
+<p>The engines live at the top level of <code>kailash_ml</code>. The configuration and result types live in the module of the engine they belong to.</p>
 <pre><code class="language-python">from kailash_ml.engines.hyperparameter_search import (
-    SearchSpace, ParamDistribution, SearchConfig,
+    ParamDistribution, SearchConfig, SearchSpace,
 )
 
 space = SearchSpace(params=[
@@ -89,6 +110,7 @@ space = SearchSpace(params=[
 <h3>Step 2: Preview Samples</h3>
 <pre><code class="language-python"># Exhaustive grid
 grid = space.sample_grid()
+assert len(grid) == 26 * 3  # 26 integers (5..30) x 3 choices
 
 # Random samples
 random_samples = space.sample_random(n=10)
@@ -108,14 +130,18 @@ result = await search.search(
     base_model_spec=base_model_spec,
     search_space=space, config=config,
     eval_spec=eval_spec,
-    experiment_name="random_search",
+    experiment_name="random_search_demo",
 )
 
 assert len(result.all_trials) == 3
 assert "accuracy" in result.best_metrics</code></pre>
 
 <h3>Step 4: Grid Search</h3>
-<pre><code class="language-python">grid_config = SearchConfig(
+<pre><code class="language-python">small_space = SearchSpace(params=[
+    ParamDistribution(name="max_depth", type="categorical", choices=[3, 5]),
+])
+
+grid_config = SearchConfig(
     strategy="grid", n_trials=10,  # Ignored for grid
     metric_to_optimize="accuracy", direction="maximize",
 )
@@ -125,14 +151,55 @@ grid_result = await search.search(
     base_model_spec=base_model_spec,
     search_space=small_space,
     config=grid_config, eval_spec=eval_spec,
-    experiment_name="grid_search",
-)</code></pre>
+    experiment_name="grid_search_demo",
+)
+
+assert len(grid_result.all_trials) == 2  # 2 choices for max_depth</code></pre>
+
+<h3>Step 5: Bayesian Search</h3>
+<pre><code class="language-python">bayes_result = await search.search(
+    data=df, schema=schema,
+    base_model_spec=base_model_spec,
+    search_space=space,
+    config=SearchConfig(
+        strategy="bayesian",
+        n_trials=3,
+        metric_to_optimize="accuracy",
+        direction="maximize",
+    ),
+    eval_spec=eval_spec,
+    experiment_name="bayesian_search_demo",
+)
+
+assert len(bayes_result.all_trials) == 3</code></pre>
+
+<h3>Step 6: Minimization</h3>
+<pre><code class="language-python">min_config = SearchConfig(
+    strategy="random", n_trials=2,
+    metric_to_optimize="accuracy",
+    direction="minimize",
+)
+
+min_result = await search.search(
+    data=df, schema=schema,
+    base_model_spec=base_model_spec,
+    search_space=small_space,
+    config=min_config,
+    eval_spec=eval_spec,
+    experiment_name="min_search_demo",
+)
+
+# Best trial has the lowest accuracy
+best_acc = min_result.best_metrics["accuracy"]
+for trial in min_result.all_trials:
+    assert best_acc &lt;= trial.metrics["accuracy"]</code></pre>
 
 <h2>Common Mistakes</h2>
 <table>
 <tr><th>Mistake</th><th>What Happens</th><th>Fix</th></tr>
-<tr><td>Grid with continuous params</td><td>Enormous grid</td><td>Use categorical or switch to random</td></tr>
-<tr><td>Invalid strategy name</td><td><code>ValueError</code></td><td>Use grid, random, or bayesian</td></tr>
+<tr><td>Using <code>grid</code> with a wide <code>int_uniform</code></td><td>Every whole number is tried, so the search is slow</td><td>Use <code>categorical</code> or switch to <code>random</code></td></tr>
+<tr><td>Invalid strategy name</td><td><code>ValueError</code> from <code>search()</code>, not from <code>SearchConfig</code></td><td>Use a name from the strategy table</td></tr>
+<tr><td>Optimizing a metric that is not in <code>EvalSpec(metrics=...)</code></td><td>No error, but the best trial is meaningless</td><td>List the metric in <code>EvalSpec</code> too</td></tr>
 <tr><td>Mixing up maximize/minimize</td><td>Worst trial selected as best</td><td>Match direction to metric semantics</td></tr>
 </table>
 
@@ -144,14 +211,14 @@ grid_result = await search.search(
 <h2>Key Takeaways</h2>
 <ul>
 <li>Four distribution types cover numeric and categorical parameters.</li>
-<li>Grid search is exhaustive; random search is often more efficient.</li>
+<li>Grid search is exhaustive; random and Bayesian search are often more efficient.</li>
 <li><code>sample_grid()</code> and <code>sample_random()</code> let you preview before committing.</li>
 <li>Direction (maximize/minimize) determines best trial selection.</li>
 <li>Grid search ignores <code>n_trials</code> &mdash; it always evaluates the full grid.</li>
 </ul>
 
 <div class="callout">
-<strong>Next chapter:</strong> <a href="09_automl_engine.html">AutoMLEngine</a> &mdash; automated model selection with optional agent augmentation.
+<strong>Next chapter:</strong> <a href="09_automl_engine.html">AutoMLEngine</a> &mdash; search over model families as well as hyperparameters, with limits on trials, time, and cost.
 </div>
 
 <footer>Kailash SDK Textbook &mdash; Terrene Open Academy &mdash; Terrene Foundation</footer>

@@ -22,53 +22,169 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
 </head>
 <body>
-  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="index.html">Kaizen</a></p></header>
+  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="../index.html">Kaizen</a></p></header>
 
   <h1>Chapter 3: Agent Configuration</h1>
 
   <h2>Overview</h2>
-  <p>Kaizen provides framework-wide configuration through <code>KaizenConfig</code> and <code>kaizen.configure()</code>, lifecycle management via <code>AgentManager</code>, and environment-based configuration loading.</p>
+  <p>A <code>Kaizen</code> instance holds framework-wide settings and creates agents. This chapter covers its settings object (<code>KaizenConfig</code>), global defaults (<code>kaizen.configure()</code>), settings from environment variables, and <code>AgentManager</code>, which creates and tracks agents.</p>
+  <p>No model is called in this chapter, so you do not need an API key.</p>
+
+  <h2>Prerequisites</h2>
+  <ul>
+    <li>Completed Chapters 1-2 (Signatures, Delegate)</li>
+    <li>Understanding of Python dictionaries and keyword arguments</li>
+  </ul>
+
+  <h2>Concepts</h2>
+
+  <h3>Where Settings Come From</h3>
+  <p>You can store settings in four places. If two of them set the same field, the stronger one wins. From weakest to strongest:</p>
+  <ol>
+    <li>A configuration file, loaded with <code>kaizen.load_config_from_file()</code></li>
+    <li>Environment variables, loaded with <code>kaizen.load_config_from_env()</code></li>
+    <li>Global defaults, set with <code>kaizen.configure()</code></li>
+    <li>A dictionary passed to <code>kaizen.get_resolved_config()</code></li>
+  </ol>
+  <p><code>kaizen.get_resolved_config()</code> merges them and returns one dictionary. Pass that dictionary to <code>Kaizen(config=...)</code>.</p>
+  <div class="warning">
+    <strong>Important:</strong> <code>Kaizen()</code> on its own uses the <code>KaizenConfig</code> defaults. It does not read what you gave to <code>kaizen.configure()</code>.
+  </div>
+
+  <h3>AgentManager</h3>
+  <p>An <code>AgentManager</code> belongs to one <code>Kaizen</code> instance. It creates agents, keeps them by ID, and stores templates: named sets of settings that you can reuse.</p>
+
+  <h3>The Kaizen Class</h3>
+  <p><code>Kaizen</code> is the entry point of the framework. <code>Framework</code> is another name for the same class. Every instance already has its own manager, in <code>framework.agent_manager</code>.</p>
+
+  <h2>Key API</h2>
+  <table>
+    <tr><th>Method / Property</th><th>Parameters</th><th>Returns</th><th>Description</th></tr>
+    <tr><td><code>KaizenConfig()</code></td><td>fields, all optional</td><td><code>KaizenConfig</code></td><td>Settings of one Kaizen instance</td></tr>
+    <tr><td><code>kaizen.configure(**kwargs)</code></td><td><code>KaizenConfig</code> field names</td><td><code>None</code></td><td>Store global defaults</td></tr>
+    <tr><td><code>kaizen.get_resolved_config(explicit_config)</code></td><td><code>dict</code> (optional)</td><td><code>dict</code></td><td>Merge all stored settings</td></tr>
+    <tr><td><code>kaizen.load_config_from_env(prefix)</code></td><td><code>prefix: str = "KAIZEN_"</code></td><td><code>dict</code></td><td>Load settings from environment variables</td></tr>
+    <tr><td><code>kaizen.clear_global_config()</code></td><td>&mdash;</td><td><code>None</code></td><td>Forget all stored settings</td></tr>
+    <tr><td><code>Kaizen(config)</code> / <code>Framework(config)</code></td><td><code>dict</code> or <code>KaizenConfig</code></td><td><code>Kaizen</code></td><td>Framework entry point</td></tr>
+    <tr><td><code>framework.create_agent(agent_id, config)</code></td><td><code>str</code>, <code>dict</code></td><td>agent</td><td>Create an agent in the built-in manager</td></tr>
+    <tr><td><code>framework.agent_manager</code></td><td>&mdash;</td><td><code>AgentManager</code></td><td>The built-in manager</td></tr>
+    <tr><td><code>AgentManager(kaizen_instance)</code></td><td>a <code>Kaizen</code> instance (required)</td><td><code>AgentManager</code></td><td>A separate manager</td></tr>
+    <tr><td><code>manager.create_agent(agent_id, config, template=...)</code></td><td><code>str</code>, <code>dict</code>, <code>str</code> (optional)</td><td>agent</td><td>Create an agent; the ID must be unique</td></tr>
+    <tr><td><code>manager.get_agent(agent_id)</code></td><td><code>agent_id: str</code></td><td>agent or <code>None</code></td><td>Look up an agent</td></tr>
+    <tr><td><code>manager.list_agents()</code></td><td>&mdash;</td><td><code>list[str]</code></td><td>IDs of all agents</td></tr>
+    <tr><td><code>manager.remove_agent(agent_id)</code></td><td><code>agent_id: str</code></td><td><code>bool</code></td><td>Remove an agent; <code>False</code> if the ID is unknown</td></tr>
+    <tr><td><code>manager.register_template(name, config)</code></td><td><code>str</code>, <code>dict</code></td><td><code>None</code></td><td>Store a named set of settings</td></tr>
+  </table>
 
   <h2>Code Walkthrough</h2>
 
-  <h3>Step 1: Global Configuration</h3>
-  <pre><code class="language-python">import kaizen
-from kaizen import KaizenConfig, AgentManager
+  <h3>Step 1: KaizenConfig</h3>
+  <pre><code class="language-python">import os
+from dotenv import load_dotenv
+load_dotenv()
 
-kaizen.configure(
+import kaizen
+from kaizen import AgentManager, Framework, Kaizen, KaizenConfig
+
+model = os.environ.get("DEFAULT_LLM_MODEL", "offline-demo")
+
+config = KaizenConfig()
+assert config.cache_enabled is True
+assert config.transparency_enabled is False</code></pre>
+  <p>Every field has a default, and most features start switched off. <code>"offline-demo"</code> is only a label for when no model is configured.</p>
+
+  <h3>Step 2: Global Defaults</h3>
+  <pre><code class="language-python">kaizen.configure(
     signature_programming_enabled=True,
-    mcp_integration_enabled=False,
-    multi_agent_coordination=True,
+    mcp_enabled=False,
+    multi_agent_enabled=True,
     transparency_enabled=True,
-)</code></pre>
+)
 
-  <h3>Step 2: AgentManager</h3>
-  <pre><code class="language-python">manager = AgentManager()
-assert isinstance(manager, AgentManager)</code></pre>
+resolved = kaizen.get_resolved_config()
+assert resolved["multi_agent_enabled"] is True
+assert resolved["transparency_enabled"] is True</code></pre>
+  <p>Use the <code>KaizenConfig</code> field names.</p>
 
-  <h3>Step 3: Environment Loading</h3>
-  <pre><code class="language-python">env_config = kaizen.load_config_from_env(prefix="KAIZEN_")
-assert isinstance(env_config, dict)</code></pre>
+  <h3>Step 3: The Framework Instance</h3>
+  <pre><code class="language-python">assert Kaizen is Framework  # Two names for one class
 
-  <div class="callout">
-    <strong>Note:</strong> Environment variables use the <code>KAIZEN_</code> prefix, e.g., <code>KAIZEN_SIGNATURE_PROGRAMMING_ENABLED=true</code>.
-  </div>
+framework = Kaizen(config=resolved)
+assert framework.config["transparency_enabled"] is True
 
-  <h3>Step 4: Framework Entry Point</h3>
-  <pre><code class="language-python">from kaizen import Kaizen, Framework
+plain = Kaizen()
+assert plain.config["transparency_enabled"] is False  # Only the defaults</code></pre>
 
-assert Kaizen is Framework  # Alias
+  <h3>Step 4: AgentManager</h3>
+  <pre><code class="language-python">manager = AgentManager(kaizen_instance=framework)
 
-framework = Kaizen()
-assert isinstance(framework, Kaizen)</code></pre>
+reviewer = manager.create_agent("reviewer", {"model": model, "temperature": 0.2})
+assert manager.get_agent("reviewer") is reviewer
+assert manager.list_agents() == ["reviewer"]
+assert manager.get_agent("unknown") is None</code></pre>
+  <p>IDs must be unique within one manager:</p>
+  <pre><code class="language-python">try:
+    manager.create_agent("reviewer", {"model": model})
+except ValueError as e:
+    assert "already exists" in str(e)</code></pre>
+
+  <h3>Step 5: Templates</h3>
+  <pre><code class="language-python">manager.register_template("careful", {"model": model, "temperature": 0.0})
+auditor = manager.create_agent("auditor", {"max_tokens": 500}, template="careful")
+
+assert auditor.config["temperature"] == 0.0  # From the template
+assert auditor.config["max_tokens"] == 500   # From create_agent()
+
+assert manager.remove_agent("reviewer") is True
+assert manager.list_agents() == ["auditor"]</code></pre>
+  <p>Settings passed to <code>create_agent()</code> win over the template.</p>
+
+  <h3>Step 6: The Built-In Manager</h3>
+  <pre><code class="language-python">framework.create_agent("helper", {"model": model})
+assert framework.agent_manager.list_agents() == ["helper"]</code></pre>
+  <p>Most programs use <code>framework.create_agent()</code> and never build an <code>AgentManager</code> themselves.</p>
+
+  <h3>Step 7: Environment Variables</h3>
+  <pre><code class="language-python">os.environ["KAIZEN_CACHE_TTL"] = "60"
+os.environ["KAIZEN_TRANSPARENCY_ENABLED"] = "false"
+
+env_config = kaizen.load_config_from_env(prefix="KAIZEN_")
+assert env_config["cache_ttl"] == 60                 # An integer
+assert env_config["transparency_enabled"] is False   # A boolean
+
+resolved = kaizen.get_resolved_config()
+assert resolved["cache_ttl"] == 60              # Only the environment sets this
+assert resolved["transparency_enabled"] is True  # configure() wins</code></pre>
+  <p><code>load_config_from_env()</code> reads a fixed list of <code>KAIZEN_*</code> variables and converts each value to the right type. A value that cannot be converted raises <code>ValueError</code>.</p>
+
+  <h3>Step 8: Reset</h3>
+  <pre><code class="language-python">kaizen.clear_global_config()
+assert kaizen.get_resolved_config() == {}</code></pre>
+  <p>This is useful in tests.</p>
+
+  <h2>Common Mistakes</h2>
+  <table>
+    <tr><th>Mistake</th><th>Problem</th><th>Fix</th></tr>
+    <tr><td>Calling <code>AgentManager()</code> with no argument</td><td><code>TypeError</code>: it needs a Kaizen instance</td><td>Use <code>framework.agent_manager</code>, or pass the instance</td></tr>
+    <tr><td>Expecting <code>Kaizen()</code> to use <code>configure()</code></td><td>You get only the defaults</td><td>Pass <code>config=kaizen.get_resolved_config()</code></td></tr>
+    <tr><td>Misspelling a field in <code>configure()</code></td><td>No error, and the setting has no effect</td><td>Use the <code>KaizenConfig</code> field names</td></tr>
+    <tr><td>Missing <code>KAIZEN_</code> prefix in env vars</td><td>Variables not detected</td><td>Use the <code>KAIZEN_</code> prefix consistently</td></tr>
+  </table>
+
+  <h2>Exercises</h2>
+  <ol>
+    <li><strong>Feature Flags</strong>: Call <code>kaizen.configure()</code> with different settings. Create a <code>Kaizen</code> instance from the resolved settings, and check them in <code>framework.config</code>.</li>
+    <li><strong>Environment Loading</strong>: Set <code>KAIZEN_SIGNATURE_PROGRAMMING_ENABLED=true</code> in your <code>.env</code> file. Load the settings and verify that the value is a boolean.</li>
+    <li><strong>Templates</strong>: Register two templates, <code>"fast"</code> and <code>"careful"</code>, with different temperatures. Create one agent from each, and compare their settings.</li>
+  </ol>
 
   <h2>Key Takeaways</h2>
   <ul>
-    <li><code>kaizen.configure()</code> sets framework-wide defaults.</li>
-    <li><code>AgentManager</code> provides lifecycle management and agent discovery.</li>
-    <li><code>load_config_from_env("KAIZEN_")</code> reads from environment variables.</li>
-    <li><code>Kaizen</code> and <code>Framework</code> are the same class.</li>
-    <li>Configure before creating agents &mdash; settings do not apply retroactively.</li>
+    <li><code>KaizenConfig</code> lists the framework settings and their defaults.</li>
+    <li><code>kaizen.configure()</code> stores global defaults. <code>kaizen.get_resolved_config()</code> merges all sources.</li>
+    <li>Pass the resolved settings to <code>Kaizen(config=...)</code> yourself.</li>
+    <li><code>AgentManager</code> belongs to one <code>Kaizen</code> instance. It creates agents, finds them by ID, and stores templates.</li>
+    <li><code>Kaizen</code> and <code>Framework</code> are two names for the same class.</li>
   </ul>
 
   <div class="nav">

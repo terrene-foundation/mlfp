@@ -14,6 +14,7 @@
 # Run: uv run python textbook/python/04-agents/08_pipeline.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import os
@@ -24,9 +25,10 @@ load_dotenv()
 
 from kaizen_agents.patterns.pipeline import Pipeline, SequentialPipeline
 from kaizen.core.base_agent import BaseAgent, BaseAgentConfig
-from kaizen.signatures import InputField, OutputField, Signature
+from kaizen import InputField, OutputField, Signature
 
-model = os.environ.get("DEFAULT_LLM_MODEL", "claude-sonnet-4-20250514")
+# "offline-demo" is only a label for when no model is configured.
+model = os.environ.get("DEFAULT_LLM_MODEL", "offline-demo")
 
 # ── 1. Pipeline — abstract base class ─────────────────────────────────
 # Pipeline is the composable abstraction for multi-agent workflows.
@@ -104,7 +106,7 @@ class StepAgent(BaseAgent):
     """Minimal agent that adds a step marker to input."""
 
     def __init__(self, step_name: str):
-        config = BaseAgentConfig(llm_provider="mock", model="mock")
+        config = BaseAgentConfig(llm_provider="mock", model=model)
 
         class StepSig(Signature):
             """Process a pipeline step."""
@@ -154,35 +156,39 @@ seq_agent = seq_pipeline.to_agent(name="etl_pipeline")
 assert isinstance(seq_agent, BaseAgent)
 
 # ── 6. Pipeline.router() — intelligent routing ────────────────────────
-# Routes requests to the best agent based on A2A capability matching.
-# Falls back to round-robin when A2A is unavailable.
-#
-# Pipeline.router(
-#     agents=[code_agent, data_agent, writing_agent],
-#     routing_strategy="semantic",  # A2A-based
-# )
-#
-# Routing strategies:
-#   "semantic"    -> A2A capability matching (recommended)
-#   "round-robin" -> alternating between agents
+# Sends each request to one of the agents. Routing strategies:
+#   "semantic"    -> compares the task with what each agent says it can do
+#                    (the default; it asks a model, so it needs an API key)
+#   "round-robin" -> takes the agents in turn
 #   "random"      -> random selection
 #
-# NOTE: We do not instantiate the router here because it requires
-# MetaControllerPipeline internal imports. The factory method is the
-# intended entry point.
+# Round-robin needs no model, so we can run it here.
+
+router = Pipeline.router(
+    agents=[agent_a, agent_b, agent_c],
+    routing_strategy="round-robin",
+)
+routed = [router.run(task="Process", data="x")["result"] for _ in range(4)]
+assert routed == ["x -> extract", "x -> transform", "x -> load", "x -> extract"]
 
 # ── 7. Pipeline.parallel() — concurrent execution ─────────────────────
-# Executes all agents concurrently, then aggregates results.
-# Achieves significant speedup over sequential execution.
-#
-# pipeline = Pipeline.parallel(
-#     agents=[agent1, agent2, agent3],
-#     aggregator=combine_results,  # Optional custom aggregator
-#     max_workers=5,
-#     timeout=30.0,
-# )
-#
-# result = pipeline.run(input="test_data")
+# Gives the same input to all agents at the same time, then combines the
+# results. The aggregator is optional. Without it you get {"results": [...]}.
+
+
+def combine_results(results: list[dict]) -> dict:
+    """Join the separate results into one."""
+    return {"combined": sorted(r["result"] for r in results)}
+
+
+parallel_pipeline = Pipeline.parallel(
+    agents=[agent_a, agent_b, agent_c],
+    aggregator=combine_results,
+    max_workers=3,
+    timeout=30.0,
+)
+parallel_result = parallel_pipeline.run(data="x")
+assert parallel_result["combined"] == ["x -> extract", "x -> load", "x -> transform"]
 
 # ── 8. Pipeline.ensemble() — multi-perspective ────────────────────────
 # Selects top-k agents with best capability matches (via A2A),
@@ -197,6 +203,8 @@ assert isinstance(seq_agent, BaseAgent)
 
 # ── 9. Pipeline.supervisor_worker() — delegated execution ─────────────
 # Supervisor delegates tasks to workers with A2A semantic matching.
+# The supervisor must be a SupervisorAgent and the workers WorkerAgents
+# (see 10_orchestration_patterns.py).
 #
 # pattern = Pipeline.supervisor_worker(
 #     supervisor=supervisor_agent,
@@ -219,7 +227,11 @@ assert isinstance(seq_agent, BaseAgent)
 # )
 
 # ── 11. Pipeline pattern summary ──────────────────────────────────────
-# Each pattern serves a different coordination need:
+# Each pattern serves a different coordination need.
+#
+# consensus, debate and handoff build their own agents. In this version of
+# the SDK they use your agents list only to count how many to create.
+# To configure those patterns, see 10_orchestration_patterns.py.
 #
 # | Pattern           | Use Case                          | Agents  |
 # |-------------------|-----------------------------------|---------|

@@ -13,6 +13,7 @@
 # Run: uv run python textbook/python/06-pact/04_envelopes.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
@@ -88,7 +89,7 @@ lead_envelope = ConstraintEnvelopeConfig(
 # intersect_envelopes() computes the most restrictive combination.
 # Financial: min() of numeric limits
 # Operational: intersection of allowed, union of blocked
-# Data access: intersection of paths
+# Data access: paths that appear in both lists, compared as exact text
 
 intersection = intersect_envelopes(cto_envelope, lead_envelope)
 
@@ -258,6 +259,12 @@ effective_with_task = compute_effective_envelope(
 assert effective_with_task is not None
 assert effective_with_task.financial is not None
 assert effective_with_task.financial.max_spend_usd == 500.0  # min(5000, 500)
+
+# Watch out: paths are compared as exact text. The task asks for
+# "/engineering/backend/**" and the role has "/engineering/**". The two
+# strings differ, so the result has no read path at all. To keep access,
+# write the same path string in every layer.
+assert effective_with_task.data_access.read_paths == []
 
 # ── 9. Expired task envelopes are ignored ────────────────────────────
 

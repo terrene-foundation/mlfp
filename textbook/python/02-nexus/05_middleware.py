@@ -14,6 +14,7 @@
 # Run: uv run python textbook/python/02-nexus/05_middleware.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 from nexus import MiddlewareInfo, Nexus
@@ -54,7 +55,7 @@ from nexus.middleware.security_headers import (
     SecurityHeadersMiddleware,
 )
 
-app.add_middleware(
+result = app.add_middleware(
     SecurityHeadersMiddleware,
     config=SecurityHeadersConfig(
         frame_options="SAMEORIGIN",
@@ -64,11 +65,7 @@ app.add_middleware(
 )
 
 # add_middleware returns self for chaining
-result = app.add_middleware(
-    SecurityHeadersMiddleware,
-    config=SecurityHeadersConfig(),
-)
-assert result is app  # Chaining works
+assert result is app
 
 # ── 4. SecurityHeadersMiddleware ───────────────────────────────────
 # Adds standard security response headers:
@@ -101,7 +98,7 @@ app2 = Nexus(api_port=8001, enable_durability=False)
 app2.add_middleware(
     CSRFMiddleware,
     allowed_origins=["https://app.example.com"],
-    exempt_paths=["/webhooks/stripe", "/healthz"],
+    exempt_paths=["/webhooks/payments", "/healthz"],
 )
 
 # Verify it was added to the middleware stack
@@ -148,9 +145,9 @@ assert "ResponseCacheMiddleware" in names
 app3 = Nexus(api_port=8002, enable_durability=False)
 
 (
-    app3.add_middleware(SecurityHeadersMiddleware, config=SecurityHeadersConfig())
+    app3.add_middleware(ResponseCacheMiddleware, config=CacheConfig())
     .add_middleware(CSRFMiddleware, allowed_origins=["https://example.com"])
-    .add_middleware(ResponseCacheMiddleware, config=CacheConfig())
+    .add_middleware(SecurityHeadersMiddleware, config=SecurityHeadersConfig())
 )
 
 assert len(app3.middleware) >= 3
@@ -163,9 +160,22 @@ assert len(app3.middleware) >= 3
 #   app.add_middleware(B)  # Middle
 #   app.add_middleware(C)  # Outermost (sees request first)
 #
-# For security, add SecurityHeaders BEFORE CSRF so that security
-# headers are always present even on CSRF-rejected requests.
-# Response caching should be the outermost to cache final responses.
+# When CSRF rejects a request, it answers 403 itself. Middleware closer
+# to the handler never sees that request. So add SecurityHeaders LAST:
+# as the outermost layer, it puts its headers on every response,
+# including the 403s.
+#
+# Add the cache FIRST. Next to the handler, it stores only the handler's
+# answer, and every request still passes the outer checks.
+#
+# The FastAPI app lists its middleware from outermost to innermost.
+
+stack = [m.cls.__name__ for m in app3.fastapi_app.user_middleware]
+assert stack[:3] == [
+    "SecurityHeadersMiddleware",  # Outermost: added last
+    "CSRFMiddleware",
+    "ResponseCacheMiddleware",  # Closest to the handler: added first
+]
 
 # ── 10. Key concepts ──────────────────────────────────────────────
 # - CORS: configured via Nexus constructor (recommended) or add_middleware

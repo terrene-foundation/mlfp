@@ -14,15 +14,19 @@ Presets provide one-line middleware configuration for common deployment scenario
 
 ### What Are Presets?
 
-A preset is a named collection of middleware and plugin factories. Each factory receives a `NexusConfig` and returns a middleware or plugin tuple. Presets are progressive -- each level includes everything from the previous level plus more:
+A preset is a named collection of middleware and plugin factories. Each factory receives a `NexusConfig` and returns a middleware or plugin tuple. Presets are progressive -- each level lists everything from the previous level plus more:
 
-| Preset        | Middleware Count | Plugin Count | Includes                            |
-| ------------- | ---------------- | ------------ | ----------------------------------- |
-| `none`        | 0                | 0            | Nothing                             |
-| `lightweight` | 2                | 0            | CORS + Security Headers             |
-| `standard`    | 5                | 0            | + CSRF + Rate Limit + Error Handler |
-| `saas`        | 5                | 4            | + JWT + RBAC + Tenant + Audit       |
-| `enterprise`  | 5                | 6            | + SSO + Feature Flags               |
+| Preset        | Middleware Factories | Plugin Factories | Lists                         |
+| ------------- | -------------------- | ---------------- | ----------------------------- |
+| `none`        | 0                    | 0                | Nothing                       |
+| `lightweight` | 2                    | 0                | CORS + Security Headers       |
+| `standard`    | 5                    | 0                | + CSRF + Rate Limit + Metrics |
+| `saas`        | 5                    | 4                | + JWT + RBAC + Tenant + Audit |
+| `enterprise`  | 5                    | 6                | + SSO + Feature Flags         |
+
+A factory can also return nothing. The metrics middleware, for example, is added only when `metrics_enabled=True`.
+
+> **Security warning:** in this version the plugin factories are placeholders. They log "not yet implemented" and install nothing. The `saas` and `enterprise` presets do **not** check logins, even when you set `jwt_secret`. Step 4 shows how to add the login check with `NexusAuthPlugin`.
 
 ### NexusConfig
 
@@ -41,6 +45,9 @@ A preset is a named collection of middleware and plugin factories. Each factory 
 | `PresetConfig`                    | `.name`, `.description`, `.middleware_factories`, `.plugin_factories` | dataclass                 | Preset definition                                     |
 | `NexusConfig()`                   | `cors_origins`, `jwt_secret`, `rate_limit`, `environment`, etc.       | config object             | Centralized settings                                  |
 | `apply_preset(app, name, config)` | `app: Nexus`, `name: str`, `config: NexusConfig`                      | `None`                    | Apply preset manually                                 |
+| `NexusAuthPlugin.basic_auth(jwt)` | `jwt: JWTConfig`                                                      | `NexusAuthPlugin`         | Login check with JWT tokens                           |
+| `app.add_plugin(plugin)`          | `plugin`                                                              | `Nexus`                   | Install a plugin                                      |
+| `app.plugins`                     | --                                                                    | `dict`                    | Installed plugins by name                             |
 | `NexusEngine.builder()`           | --                                                                    | `NexusEngineBuilder`      | Start building a NexusEngine                          |
 | `.preset(p)`                      | `p: Preset`                                                           | builder                   | Set preset on builder                                 |
 | `.bind(addr)`                     | `addr: str`                                                           | builder                   | Set bind address                                      |
@@ -101,7 +108,31 @@ assert app._active_preset == "lightweight"
 
 This is the simplest way to apply a preset -- pass `preset=` to the constructor.
 
-### Step 4: NexusEngine Builder
+### Step 4: Add the Login Check
+
+```python
+import secrets
+
+from nexus.auth import JWTConfig, NexusAuthPlugin
+from nexus.presets import apply_preset
+
+saas_app = Nexus(api_port=8002, enable_durability=False)
+apply_preset(saas_app, "saas", NexusConfig(jwt_secret=secrets.token_urlsafe(32)))
+
+assert saas_app.plugins == {}  # The preset installed no login check
+
+saas_app.add_plugin(
+    NexusAuthPlugin.basic_auth(jwt=JWTConfig(secret=secrets.token_urlsafe(32)))
+)
+
+assert "nexus_auth" in saas_app.plugins
+stack = [m.cls.__name__ for m in saas_app.fastapi_app.user_middleware]
+assert "JWTMiddleware" in stack
+```
+
+A request without a valid token now gets a 401 answer. In a real app, read the secret from `.env`.
+
+### Step 5: NexusEngine Builder
 
 ```python
 from nexus import NexusEngine, Preset
@@ -120,7 +151,7 @@ assert engine.bind_addr == "0.0.0.0:8080"
 
 The builder pattern provides fluent configuration for production deployments.
 
-### Step 5: EnterpriseMiddlewareConfig
+### Step 6: EnterpriseMiddlewareConfig
 
 ```python
 from nexus.engine import EnterpriseMiddlewareConfig
@@ -146,7 +177,9 @@ engine2 = (
 assert engine2.enterprise_config.rate_limit_rpm == 500
 ```
 
-### Step 6: Register Workflows on NexusEngine
+The engine passes the rate limit, the CORS origins and the metrics switch on to Nexus. The other switches, such as `enable_audit`, are stored but do not add middleware.
+
+### Step 7: Register Workflows on NexusEngine
 
 ```python
 from kailash import WorkflowBuilder
@@ -166,12 +199,12 @@ assert "double" in engine.nexus._workflows
 
 ## Common Mistakes
 
-| Mistake                                                  | Problem                         | Fix                                    |
-| -------------------------------------------------------- | ------------------------------- | -------------------------------------- |
-| Using `saas` preset without JWT secret                   | JWT middleware fails at runtime | Set `jwt_secret` in NexusConfig        |
-| Misspelling preset name                                  | `ValueError: Unknown preset`    | Check `PRESETS.keys()` for valid names |
-| Overriding preset with `add_middleware()` after applying | Duplicate middleware            | Choose one approach: preset OR manual  |
-| Logging NexusConfig with secrets                         | Security leak                   | Use `repr()` which redacts secrets     |
+| Mistake                                                  | Problem                        | Fix                                    |
+| -------------------------------------------------------- | ------------------------------ | -------------------------------------- |
+| Expecting the `saas` preset to check logins              | Anyone can call your workflows | Install `NexusAuthPlugin`              |
+| Misspelling preset name                                  | `ValueError: Unknown preset`   | Check `PRESETS.keys()` for valid names |
+| Overriding preset with `add_middleware()` after applying | Duplicate middleware           | Choose one approach: preset OR manual  |
+| Logging NexusConfig with secrets                         | Security leak                  | Use `repr()` which redacts secrets     |
 
 ## Exercises
 
@@ -189,7 +222,8 @@ assert "double" in engine.nexus._workflows
 - `Nexus(preset="lightweight")` is the simplest one-line middleware setup.
 - `NexusEngine.builder()` provides a fluent builder for production deployments.
 - The `Preset` enum (`NONE`, `SAAS`, `ENTERPRISE`) maintains cross-SDK parity.
-- `EnterpriseMiddlewareConfig` provides fine-grained control over the middleware stack.
+- `EnterpriseMiddlewareConfig` sets the rate limit, CORS origins and metrics for the engine.
+- No preset checks logins. Install `NexusAuthPlugin` for that.
 
 ## Next Chapter
 

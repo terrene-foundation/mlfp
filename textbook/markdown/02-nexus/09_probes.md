@@ -36,7 +36,7 @@ STARTING  -->  READY  -->  DRAINING
 | --------- | ---------- | ---------------------- | ----------------------------------- |
 | Liveness  | `/healthz` | Not FAILED             | Should the container be restarted?  |
 | Readiness | `/readyz`  | READY + callbacks pass | Should traffic be sent to this pod? |
-| Startup   | `/startup` | Past STARTING          | Has the initial boot completed?     |
+| Startup   | `/startup` | READY or DRAINING      | Has the initial boot completed?     |
 
 ### Readiness Callbacks
 
@@ -50,7 +50,7 @@ Additional checks can be registered as callbacks (e.g., database connectivity, m
 | `probes.state`                   | --                                    | `ProbeState`    | Current state                               |
 | `probes.is_alive`                | --                                    | `bool`          | True unless FAILED                          |
 | `probes.is_ready`                | --                                    | `bool`          | True only in READY                          |
-| `probes.is_started`              | --                                    | `bool`          | True once past STARTING                     |
+| `probes.is_started`              | --                                    | `bool`          | True in READY or DRAINING                   |
 | `probes.mark_ready()`            | --                                    | `bool`          | Transition to READY                         |
 | `probes.mark_draining()`         | --                                    | `bool`          | Transition to DRAINING                      |
 | `probes.mark_failed(reason)`     | `reason: str`                         | `bool`          | Transition to FAILED                        |
@@ -201,7 +201,7 @@ assert probes4.mark_ready() is True
 | ----------------------------------------- | ------------------------------- | ---------------------------------------- |
 | Skipping STARTING -> READY                | `mark_draining()` returns False | Must go through READY first              |
 | Expecting recovery from FAILED            | `mark_ready()` returns False    | Use `reset()` first                      |
-| Readiness callback that raises exceptions | Unexpected behavior             | Callbacks must return bool, not raise    |
+| Readiness callback that raises exceptions | Counts as a failed check (503)  | Return `False` when a check fails        |
 | Forgetting to call `mark_ready()`         | Readiness always 503            | Transition to READY after initialization |
 
 ## Exercises
@@ -218,7 +218,7 @@ assert probes4.mark_ready() is True
 - `ProbeManager` is thread-safe with atomic state transitions.
 - Liveness (`/healthz`): 200 unless FAILED.
 - Readiness (`/readyz`): 200 only in READY state AND all callbacks pass.
-- Startup (`/startup`): 200 once past STARTING.
+- Startup (`/startup`): 200 in READY or DRAINING.
 - Custom readiness checks via `add_readiness_check(callback)`.
 - `ProbeResponse.to_dict()` produces JSON-serializable output.
 - Invalid transitions return `False` without changing state.

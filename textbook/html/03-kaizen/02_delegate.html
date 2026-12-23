@@ -22,112 +22,231 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
 </head>
 <body>
-  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="index.html">Kaizen</a></p></header>
+  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="../index.html">Kaizen</a></p></header>
 
   <h1>Chapter 2: Delegate</h1>
 
   <h2>Overview</h2>
-  <p>Delegate is the single entry point for autonomous AI execution in Kaizen. It composes an AgentLoop with optional governance and provides both streaming (<code>run()</code>) and synchronous (<code>run_sync()</code>) interfaces.</p>
+  <p>Delegate is the primary entry point for autonomous AI execution in Kaizen. You give it a prompt. It calls the model, runs any tools the model asks for, and returns the answer. It offers a streaming interface (<code>run()</code>) and a synchronous one (<code>run_sync()</code>). This chapter covers how a Delegate connects to a model, its three layers of configuration, its typed events, and budgets.</p>
+  <p>You can run every example without an API key.</p>
+
+  <h2>Prerequisites</h2>
+  <ul>
+    <li>Completed Chapter 1: Signatures</li>
+    <li>Basic understanding of <code>async</code> and <code>await</code> in Python</li>
+    <li>For the last step only: a <code>.env</code> file with <code>DEFAULT_LLM_MODEL</code> and that provider's API key</li>
+  </ul>
 
   <h2>Concepts</h2>
 
+  <h3>Adapters</h3>
+  <p>A Delegate sends every request through an adapter. There is one adapter per provider, and creating a provider adapter needs that provider's API key. <code>get_adapter_for_model()</code> chooses the right adapter from the model name.</p>
+  <p>An adapter is any object with a <code>stream_chat()</code> method that yields <code>StreamEvent</code> objects. So you can write a small one that replays a fixed reply. That is how this chapter runs without a key.</p>
+  <div class="warning">
+    <strong>Important:</strong> Always pass <code>adapter=</code>. Without it, Delegate uses the OpenAI adapter for every model name, and raises <code>ValueError</code> if <code>OPENAI_API_KEY</code> is not set.
+  </div>
+
   <h3>Progressive Disclosure</h3>
+  <p>Delegate uses three layers of configuration. Start with the first and add more only when you need it:</p>
   <table>
     <tr><th>Layer</th><th>What You Provide</th><th>What You Get</th></tr>
-    <tr><td>Layer 1</td><td><code>model</code></td><td>Basic AI execution</td></tr>
-    <tr><td>Layer 2</td><td>+ <code>tools</code>, <code>system_prompt</code>, <code>max_turns</code></td><td>Customized behavior</td></tr>
-    <tr><td>Layer 3</td><td>+ <code>budget_usd</code></td><td>Cost-controlled execution</td></tr>
+    <tr><td>Layer 1 (minimal)</td><td><code>model</code>, <code>adapter</code></td><td>Basic AI execution</td></tr>
+    <tr><td>Layer 2 (configured)</td><td>+ <code>tools</code>, <code>system_prompt</code>, <code>max_turns</code></td><td>Customized agent behavior</td></tr>
+    <tr><td>Layer 3 (governed)</td><td>+ <code>budget_usd</code></td><td>Cost tracking and a budget</td></tr>
   </table>
 
-  <h3>Event Stream</h3>
+  <h3>The Event Stream</h3>
+  <p><code>Delegate.run()</code> is an async generator that yields typed events, not raw strings:</p>
   <table>
     <tr><th>Event Type</th><th>When Yielded</th><th>Key Fields</th></tr>
-    <tr><td><code>TextDelta</code></td><td>Incremental text</td><td><code>text</code></td></tr>
-    <tr><td><code>TurnComplete</code></td><td>Model finished</td><td><code>prompt_tokens</code>, <code>completion_tokens</code></td></tr>
-    <tr><td><code>BudgetExhausted</code></td><td>Budget exceeded</td><td><code>budget_usd</code>, <code>consumed_usd</code></td></tr>
-    <tr><td><code>ErrorEvent</code></td><td>Error occurred</td><td><code>error</code>, <code>details</code></td></tr>
+    <tr><td><code>TextDelta</code></td><td>The next piece of text arrived</td><td><code>text</code></td></tr>
+    <tr><td><code>ToolCallStart</code></td><td>A tool was called</td><td><code>call_id</code>, <code>name</code></td></tr>
+    <tr><td><code>ToolCallEnd</code></td><td>A tool finished</td><td><code>call_id</code>, <code>name</code>, <code>result</code></td></tr>
+    <tr><td><code>TurnComplete</code></td><td>The model finished responding</td><td><code>text</code>, <code>usage</code></td></tr>
+    <tr><td><code>BudgetExhausted</code></td><td>The budget is used up</td><td><code>budget_usd</code>, <code>consumed_usd</code></td></tr>
+    <tr><td><code>ErrorEvent</code></td><td>An error occurred</td><td><code>error</code>, <code>details</code></td></tr>
   </table>
+  <p><code>usage</code> is a dictionary with the keys <code>prompt_tokens</code>, <code>completion_tokens</code> and <code>total_tokens</code>.</p>
 
   <h3>Cost Estimation</h3>
+  <p>With a budget, Delegate estimates cost from the start of the model name. Some of the prices it uses, in US dollars per 1 million tokens:</p>
   <table>
-    <tr><th>Model Prefix</th><th>Input (per 1M)</th><th>Output (per 1M)</th></tr>
+    <tr><th>Model Prefix</th><th>Input Cost (per 1M)</th><th>Output Cost (per 1M)</th></tr>
     <tr><td><code>claude-</code></td><td>$3.00</td><td>$15.00</td></tr>
     <tr><td><code>gpt-4o</code></td><td>$2.50</td><td>$10.00</td></tr>
     <tr><td><code>gemini-</code></td><td>$1.25</td><td>$5.00</td></tr>
   </table>
+  <p>These are rough figures for budgets, not billing data. Chapter 4 has the full table.</p>
+
+  <h2>Key API</h2>
+  <table>
+    <tr><th>Method / Property</th><th>Parameters</th><th>Returns</th><th>Description</th></tr>
+    <tr><td><code>Delegate(model, adapter, tools, system_prompt, max_turns, budget_usd)</code></td><td>all optional</td><td><code>Delegate</code></td><td>Create a delegate</td></tr>
+    <tr><td><code>get_adapter_for_model(model)</code></td><td><code>model: str</code></td><td><code>StreamingChatAdapter</code></td><td>Create the adapter for a model's provider</td></tr>
+    <tr><td><code>delegate.run(prompt)</code></td><td><code>prompt: str</code></td><td><code>AsyncGenerator[DelegateEvent]</code></td><td>Streaming async execution</td></tr>
+    <tr><td><code>delegate.run_sync(prompt)</code></td><td><code>prompt: str</code></td><td><code>str</code></td><td>Full text; raises <code>RuntimeError</code> on failure</td></tr>
+    <tr><td><code>delegate.model</code></td><td>&mdash;</td><td><code>str</code></td><td>The model name in use</td></tr>
+    <tr><td><code>delegate.tool_registry</code></td><td>&mdash;</td><td><code>ToolRegistry</code></td><td>The tools the model can call</td></tr>
+    <tr><td><code>delegate.budget_usd</code></td><td>&mdash;</td><td><code>float</code> or <code>None</code></td><td>The budget (<code>None</code> = unlimited)</td></tr>
+    <tr><td><code>delegate.consumed_usd</code></td><td>&mdash;</td><td><code>float</code></td><td>Estimated cost so far</td></tr>
+    <tr><td><code>delegate.budget_remaining</code></td><td>&mdash;</td><td><code>float</code> or <code>None</code></td><td>Budget left, never below zero</td></tr>
+  </table>
 
   <h2>Code Walkthrough</h2>
 
-  <h3>Step 1: Minimal Delegate</h3>
+  <h3>Step 1: A Scripted Adapter</h3>
+  <p>This adapter stands in for a real model. It uses no network, no key and no money.</p>
+  <pre><code class="language-python">from kaizen_agents.delegate.adapters import (
+    StreamEvent,
+    StreamingChatAdapter,
+    get_adapter_for_model,
+)
+
+class ScriptedAdapter:
+    """Replays one fixed reply. It stands in for a real model."""
+
+    def __init__(self, words: list[str]) -&gt; None:
+        self.words = words
+
+    async def stream_chat(self, messages, tools=None, **options):
+        text = ""
+        for word in self.words:
+            text += word
+            yield StreamEvent(event_type="text_delta", content=text, delta_text=word)
+        usage = {"prompt_tokens": 1000, "completion_tokens": 500, "total_tokens": 1500}
+        yield StreamEvent(event_type="done", content=text, usage=usage)
+
+scripted = ScriptedAdapter(["Kailash ", "runs ", "workflows."])
+assert isinstance(scripted, StreamingChatAdapter)</code></pre>
+
+  <h3>Step 2: Layer 1 &mdash; Minimal Delegate</h3>
   <pre><code class="language-python">import os
 from dotenv import load_dotenv
 load_dotenv()
 
 from kaizen_agents import Delegate
 
-model = os.environ.get("DEFAULT_LLM_MODEL", "claude-sonnet-4-20250514")
-delegate = Delegate(model=model)
+model = os.environ.get("DEFAULT_LLM_MODEL", "offline-demo")
 
-assert delegate._budget_usd is None  # No budget cap</code></pre>
+delegate = Delegate(model=model, adapter=scripted)
 
-  <div class="warning">
-    <strong>Important:</strong> Model names must come from environment variables, never hardcoded. Call <code>load_dotenv()</code> before any <code>os.environ</code> access.
-  </div>
+assert delegate.model == model
+assert delegate.budget_usd is None  # No budget cap</code></pre>
+  <p>Model names always come from the environment. <code>"offline-demo"</code> is only a label for when no model is configured.</p>
 
-  <h3>Step 2: Configured Delegate</h3>
+  <h3>Step 3: Layer 2 &mdash; Configured Delegate</h3>
   <pre><code class="language-python">configured = Delegate(
     model=model,
+    adapter=scripted,
     tools=[],
     system_prompt="You are a helpful code reviewer.",
     max_turns=20,
 )
-assert configured._config.max_turns == 20</code></pre>
 
-  <h3>Step 3: Governed Delegate</h3>
-  <pre><code class="language-python">governed = Delegate(model=model, budget_usd=5.0)
+assert configured._config.max_turns == 20
+assert configured.tool_registry.tool_names == []</code></pre>
+  <p>To give the model real tools, pass a <code>ToolRegistry</code>. A list of tool names does not add any tools.</p>
 
-assert governed._budget_usd == 5.0
-assert governed._consumed_usd == 0.0</code></pre>
+  <h3>Step 4: Layer 3 &mdash; Governed Delegate</h3>
+  <pre><code class="language-python">governed = Delegate(model=model, adapter=scripted, budget_usd=5.0)
 
-  <h3>Step 4: Event Consumption Pattern</h3>
-  <pre><code class="language-python"># Production pattern (requires LLM API key):
-# async for event in delegate.run("What is Kailash?"):
-#     if isinstance(event, TextDelta):
-#         print(event.text, end="")
-#     elif isinstance(event, TurnComplete):
-#         print(f"\nTokens: {event.prompt_tokens}")
-#     elif isinstance(event, BudgetExhausted):
-#         print("Budget exceeded")
-#     elif isinstance(event, ErrorEvent):
-#         print(f"Error: {event.error}")</code></pre>
+assert governed.budget_usd == 5.0
+assert governed.consumed_usd == 0.0
+assert governed.budget_remaining == 5.0</code></pre>
 
-  <h3>Step 5: Budget Validation</h3>
+  <h3>Step 5: Read the Event Stream</h3>
+  <pre><code class="language-python">import asyncio
+
+from kaizen_agents.delegate import (
+    BudgetExhausted,
+    DelegateEvent,
+    ErrorEvent,
+    TextDelta,
+    TurnComplete,
+)
+
+async def ask(agent: Delegate, prompt: str) -&gt; list[DelegateEvent]:
+    """Print the reply as it arrives and return all the events."""
+    events = []
+    async for event in agent.run(prompt):
+        events.append(event)
+        if isinstance(event, TextDelta):
+            print(event.text, end="")
+        elif isinstance(event, TurnComplete):
+            used = event.usage
+            print(f"\nTokens: {used['prompt_tokens']} + {used['completion_tokens']}")
+        elif isinstance(event, BudgetExhausted):
+            print("Budget used up")
+        elif isinstance(event, ErrorEvent):
+            print(f"Error: {event.error}")
+    return events
+
+events = asyncio.run(ask(delegate, "What is Kailash?"))
+
+assert [e.event_type for e in events] == ["text_delta"] * 3 + ["turn_complete"]
+assert events[-1].text == "Kailash runs workflows."</code></pre>
+  <p>If something goes wrong, <code>run()</code> yields an <code>ErrorEvent</code>. It does not raise an exception.</p>
+
+  <h3>Step 6: The Synchronous Shortcut</h3>
+  <pre><code class="language-python">answer = governed.run_sync("What is Kailash?")
+assert answer == "Kailash runs workflows."
+assert governed.consumed_usd &gt; 0.0</code></pre>
+  <p><code>run_sync()</code> does not work inside a notebook, where an event loop is already running. There, use <code>async for event in delegate.run(...)</code>.</p>
+
+  <h3>Step 7: Budget Validation</h3>
   <pre><code class="language-python">try:
-    Delegate(model=model, budget_usd=-1.0)
+    Delegate(model=model, adapter=scripted, budget_usd=-1.0)
 except ValueError as e:
     assert "non-negative" in str(e).lower()
 
 try:
-    Delegate(model=model, budget_usd=float("inf"))
+    Delegate(model=model, adapter=scripted, budget_usd=float("inf"))
 except ValueError as e:
     assert "finite" in str(e).lower()</code></pre>
+  <p>A budget must be finite and non-negative.</p>
+
+  <h3>Step 8: Model from Environment</h3>
+  <pre><code class="language-python">env_delegate = Delegate(adapter=scripted)
+assert env_delegate.model == os.environ.get("DEFAULT_LLM_MODEL", "")</code></pre>
+  <p>If you leave the model out, Delegate reads <code>DEFAULT_LLM_MODEL</code> itself.</p>
+
+  <h3>Step 9: Use a Real Model</h3>
+  <p>This step needs <code>DEFAULT_LLM_MODEL</code> and its API key in your <code>.env</code> file. The call costs a small amount of money.</p>
+  <pre><code class="language-python">live_model = os.environ["DEFAULT_LLM_MODEL"]
+
+live = Delegate(
+    model=live_model,
+    adapter=get_adapter_for_model(live_model),
+    budget_usd=0.10,
+)
+print(live.run_sync("In one short sentence, what is a workflow?"))</code></pre>
 
   <h2>Common Mistakes</h2>
   <table>
     <tr><th>Mistake</th><th>Problem</th><th>Fix</th></tr>
-    <tr><td>Hardcoding model names</td><td>Breaks on provider changes</td><td>Use <code>os.environ.get()</code></td></tr>
-    <tr><td>Forgetting <code>load_dotenv()</code></td><td>Env vars not loaded</td><td>Call before <code>os.environ</code></td></tr>
-    <tr><td>Ignoring <code>BudgetExhausted</code></td><td>Agent exceeds budget</td><td>Handle in event loop</td></tr>
-    <tr><td>Using <code>run()</code> without async</td><td>Async generator error</td><td>Use <code>async for</code> or <code>run_sync()</code></td></tr>
+    <tr><td>Leaving out <code>adapter=</code></td><td>The OpenAI adapter is used for every model</td><td>Pass <code>adapter=get_adapter_for_model(model)</code></td></tr>
+    <tr><td>Hardcoding model names</td><td>Breaks when the provider retires a model</td><td>Use <code>os.environ.get("DEFAULT_LLM_MODEL")</code></td></tr>
+    <tr><td>Forgetting <code>load_dotenv()</code></td><td>Environment variables not loaded</td><td>Call <code>load_dotenv()</code> before any <code>os.environ</code> access</td></tr>
+    <tr><td>Ignoring <code>BudgetExhausted</code> events</td><td>An empty answer with no explanation</td><td>Always handle budget events in the event loop</td></tr>
+    <tr><td>Reading <code>event.prompt_tokens</code></td><td><code>TurnComplete</code> has no such field</td><td>Read <code>event.usage["prompt_tokens"]</code></td></tr>
+    <tr><td>Using <code>run()</code> without <code>async for</code></td><td><code>run()</code> is an async generator</td><td>Use <code>async for</code>, or <code>run_sync()</code> in scripts</td></tr>
   </table>
+
+  <h2>Exercises</h2>
+  <ol>
+    <li><strong>Three Layers</strong>: Create a Delegate at each of the three layers, using the scripted adapter. Verify the defaults at Layer 1, the configuration at Layer 2, and the budget properties at Layer 3.</li>
+    <li><strong>Budget Validation</strong>: Test all invalid budget values: negative, infinity, NaN. Verify that each raises <code>ValueError</code> with an appropriate message.</li>
+    <li><strong>Cost Estimation</strong>: Given a model prefix, calculate the estimated cost for 5000 prompt tokens and 2000 completion tokens. Change the scripted adapter to report these numbers, and compare your answer with <code>consumed_usd</code>.</li>
+  </ol>
 
   <h2>Key Takeaways</h2>
   <ul>
-    <li>Delegate is the single entry point with three layers of progressive disclosure.</li>
-    <li><code>run()</code> yields typed <code>DelegateEvent</code> instances for pattern matching.</li>
-    <li><code>run_sync()</code> provides synchronous convenience for scripts.</li>
-    <li><code>budget_usd</code> enables automatic cost tracking.</li>
-    <li>Model names always come from environment variables.</li>
+    <li>Delegate is the primary entry point for AI execution, with three layers of configuration.</li>
+    <li>An adapter connects the Delegate to a provider. Choose it with <code>get_adapter_for_model()</code>.</li>
+    <li><code>run()</code> yields typed events. <code>run_sync()</code> returns the full text.</li>
+    <li><code>budget_usd</code> turns on cost tracking and <code>BudgetExhausted</code> events.</li>
+    <li>Model names always come from environment variables, never hardcoded.</li>
+    <li>A budget must be finite and non-negative. Zero is valid: the first run is refused.</li>
   </ul>
 
   <div class="nav">

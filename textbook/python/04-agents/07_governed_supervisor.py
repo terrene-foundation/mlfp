@@ -13,6 +13,7 @@
 # Run: uv run python textbook/python/04-agents/07_governed_supervisor.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -27,7 +28,8 @@ from kaizen_agents import GovernedSupervisor, SupervisorResult
 from kaizen_agents.supervisor import HoldRecord
 from kailash.trust import ConfidentialityLevel
 
-model = os.environ.get("DEFAULT_LLM_MODEL", "claude-sonnet-4-20250514")
+# "offline-demo" is only a label for when no model is configured.
+model = os.environ.get("DEFAULT_LLM_MODEL", "offline-demo")
 
 # ── 1. GovernedSupervisor — progressive disclosure ────────────────────
 # GovernedSupervisor hides the 20-concept L3 surface area behind
@@ -64,7 +66,7 @@ configured = GovernedSupervisor(
     timeout_seconds=600.0,
     max_children=15,
     max_depth=3,
-    policy_source="jack.hong@example.com",
+    policy_source="governance@example.com",
 )
 
 assert configured.tools == ["read_file", "grep", "write_report"]
@@ -256,9 +258,10 @@ supervisor.record_cost(1.50, source="llm_tokens")
 budget_snap = supervisor.budget.get_snapshot("root")
 assert budget_snap.consumed >= 1.50
 
-# Invalid costs are silently ignored (safety guard)
+# Invalid costs are ignored, with a logged warning (safety guard)
 supervisor.record_cost(-1.0, source="invalid")
 supervisor.record_cost(float("inf"), source="invalid")
 supervisor.record_cost(float("nan"), source="invalid")
+assert supervisor.budget.get_snapshot("root").consumed == budget_snap.consumed
 
 print("PASS: 04-agents/07_governed_supervisor")

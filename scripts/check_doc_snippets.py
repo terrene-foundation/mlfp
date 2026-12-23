@@ -21,10 +21,11 @@ demonstrate a failure on purpose (e.g. loading a file that does not exist).
 It does not execute snippets, so it cannot judge semantics or printed outputs.
 
 Usage:
-    .venv/bin/python scripts/check_doc_snippets.py                 # all modules
+    .venv/bin/python scripts/check_doc_snippets.py                 # all modules + textbook/
     .venv/bin/python scripts/check_doc_snippets.py modules/mlfp03  # one module / file
     .venv/bin/python scripts/check_doc_snippets.py --json out.json
 """
+
 from __future__ import annotations
 
 import argparse
@@ -41,14 +42,37 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
-CHECKED_ROOTS = ("kailash", "kaizen", "kaizen_agents", "dataflow", "nexus", "pact",
-                 "kailash_ml", "kailash_align", "kailash_mcp", "shared")
-DOC_GLOBS = ("deck.html", "lessons/*/slides.html", "lessons/*/textbook.html",
-             "lessons/*/notes.html", "textbook.md", "speaker-notes.md", "README.md")
-HTML_BLOCK = re.compile(r'<code[^>]*class="[^"]*language-python[^"]*"[^>]*>(.*?)</code>', re.S)
+CHECKED_ROOTS = (
+    "kailash",
+    "kaizen",
+    "kaizen_agents",
+    "dataflow",
+    "nexus",
+    "pact",
+    "kailash_ml",
+    "kailash_align",
+    "kailash_mcp",
+    "shared",
+)
+DOC_GLOBS = (
+    "deck.html",
+    "lessons/*/slides.html",
+    "lessons/*/textbook.html",
+    "lessons/*/notes.html",
+    "textbook.md",
+    "speaker-notes.md",
+    "README.md",
+)
+HTML_BLOCK = re.compile(
+    r'<code[^>]*class="[^"]*language-python[^"]*"[^>]*>(.*?)</code>', re.S
+)
 MD_BLOCK = re.compile(r"^```(?:python|py)\s*\n(.*?)^```", re.S | re.M)
-DATA_REF = re.compile(r"""["'](?:data/)?(mlfp0\d|mlfp_assessment)/([\w./-]+\.(?:csv|parquet|json|jsonl|txt))["']""")
-LOAD_CALL = re.compile(r"""\.load\(\s*["'](mlfp0\d|mlfp_assessment)["']\s*,\s*["']([\w./-]+)["']""")
+DATA_REF = re.compile(
+    r"""["'](?:data/)?(mlfp0\d|mlfp_assessment)/([\w./-]+\.(?:csv|parquet|json|jsonl|txt))["']"""
+)
+LOAD_CALL = re.compile(
+    r"""\.load\(\s*["'](mlfp0\d|mlfp_assessment)["']\s*,\s*["']([\w./-]+)["']"""
+)
 
 
 @dataclass
@@ -64,11 +88,15 @@ class Ctx:
     file: str
     base_line: int
     findings: list[Finding] = field(default_factory=list)
-    names: dict[str, object] = field(default_factory=dict)      # imported name -> object
-    instances: dict[str, type] = field(default_factory=dict)    # var -> class it was built from
+    names: dict[str, object] = field(default_factory=dict)  # imported name -> object
+    instances: dict[str, type] = field(
+        default_factory=dict
+    )  # var -> class it was built from
 
     def add(self, node_line: int, kind: str, detail: str) -> None:
-        self.findings.append(Finding(self.file, self.base_line + node_line - 1, kind, detail))
+        self.findings.append(
+            Finding(self.file, self.base_line + node_line - 1, kind, detail)
+        )
 
 
 _mod_cache: dict[str, object] = {}
@@ -92,7 +120,11 @@ def _resolve(mod: str, name: str):
     if hasattr(m, name):
         return getattr(m, name)
     sub = _import(f"{mod}.{name}")
-    return sub if not isinstance(sub, Exception) else AttributeError(f"{mod} has no {name}")
+    return (
+        sub
+        if not isinstance(sub, Exception)
+        else AttributeError(f"{mod} has no {name}")
+    )
 
 
 def _kwargs_problem(fn, kw: list[str]) -> str | None:
@@ -103,9 +135,17 @@ def _kwargs_problem(fn, kw: list[str]) -> str | None:
     params = sig.parameters
     if any(p.kind is p.VAR_KEYWORD for p in params.values()):
         return None
-    allowed = {n for n, p in params.items() if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)}
+    allowed = {
+        n
+        for n, p in params.items()
+        if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)
+    }
     bad = [k for k in kw if k not in allowed]
-    return f"unexpected kwargs {bad}; accepts {sorted(allowed - {'self', 'cls'})}" if bad else None
+    return (
+        f"unexpected kwargs {bad}; accepts {sorted(allowed - {'self', 'cls'})}"
+        if bad
+        else None
+    )
 
 
 def _strip_scaffold(src: str) -> str:
@@ -118,8 +158,9 @@ def check_block(ctx: Ctx, src: str) -> None:
     exempt = {i for i, l in enumerate(src.splitlines(), 1) if "expect-error" in l}
     before = len(ctx.findings)
     _check_block(ctx, src)
-    ctx.findings[before:] = [f for f in ctx.findings[before:]
-                             if f.line - ctx.base_line + 1 not in exempt]
+    ctx.findings[before:] = [
+        f for f in ctx.findings[before:] if f.line - ctx.base_line + 1 not in exempt
+    ]
 
 
 def _check_block(ctx: Ctx, src: str) -> None:
@@ -129,20 +170,31 @@ def _check_block(ctx: Ctx, src: str) -> None:
     except SyntaxError as e:
         # Top-level await is legal in notebooks/Colab, so retry inside an async fn.
         try:
-            tree = ast.parse("async def __snippet__():\n" + "\n".join("    " + l for l in src.splitlines()))
+            tree = ast.parse(
+                "async def __snippet__():\n"
+                + "\n".join("    " + l for l in src.splitlines())
+            )
             ctx.base_line -= 1
         except SyntaxError:
             ctx.add(e.lineno or 1, "syntax", f"{e.msg}")
             return
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module and node.level == 0 \
-                and node.module.split(".")[0] in CHECKED_ROOTS:
+        if (
+            isinstance(node, ast.ImportFrom)
+            and node.module
+            and node.level == 0
+            and node.module.split(".")[0] in CHECKED_ROOTS
+        ):
             for a in node.names:
                 if a.name == "*":
                     continue
                 obj = _resolve(node.module, a.name)
                 if isinstance(obj, Exception):
-                    ctx.add(node.lineno, "import", f"from {node.module} import {a.name}: {obj}")
+                    ctx.add(
+                        node.lineno,
+                        "import",
+                        f"from {node.module} import {a.name}: {obj}",
+                    )
                 else:
                     ctx.names[a.asname or a.name] = obj
         elif isinstance(node, ast.Import):
@@ -152,13 +204,19 @@ def _check_block(ctx: Ctx, src: str) -> None:
                     if isinstance(m, Exception):
                         ctx.add(node.lineno, "import", f"import {a.name}: {m}")
                     elif a.asname:
-                        ctx.names[a.asname] = m  # import kailash_ml as km -> km is kailash_ml
+                        ctx.names[a.asname] = (
+                            m  # import kailash_ml as km -> km is kailash_ml
+                        )
                     else:
                         ctx.names[a.name.split(".")[0]] = _import(a.name.split(".")[0])
     # Constructor + instance tracking in source order.
     for node in ast.walk(tree):
-        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) \
-                and isinstance(node.value.func, ast.Name) and node.value.func.id in ctx.names:
+        if (
+            isinstance(node, ast.Assign)
+            and isinstance(node.value, ast.Call)
+            and isinstance(node.value.func, ast.Name)
+            and node.value.func.id in ctx.names
+        ):
             cls = ctx.names[node.value.func.id]
             if inspect.isclass(cls):
                 for t in node.targets:
@@ -178,8 +236,11 @@ def _check_block(ctx: Ctx, src: str) -> None:
                 owner = None
                 if isinstance(f.value, ast.Name):
                     owner = ctx.instances.get(f.value.id) or (
-                        ctx.names.get(f.value.id) if inspect.isclass(ctx.names.get(f.value.id))
-                        or inspect.ismodule(ctx.names.get(f.value.id)) else None)
+                        ctx.names.get(f.value.id)
+                        if inspect.isclass(ctx.names.get(f.value.id))
+                        or inspect.ismodule(ctx.names.get(f.value.id))
+                        else None
+                    )
                 if owner is not None:
                     label = f"{getattr(owner, '__name__', owner)}.{f.attr}"
                     if not hasattr(owner, f.attr):
@@ -207,10 +268,12 @@ def blocks(path: Path):
 
 def doc_files(targets: list[str]) -> list[Path]:
     out: list[Path] = []
-    for t in targets or [str(REPO / "modules")]:
+    for t in targets or [str(REPO / "modules"), str(REPO / "textbook")]:
         p = Path(t) if Path(t).is_absolute() else REPO / t
         if p.is_file():
             out.append(p)
+        elif p.is_relative_to(REPO / "textbook"):
+            out.extend(sorted(f for f in p.rglob("*") if f.suffix in (".md", ".html")))
         else:
             mods = [p] if p.name.startswith("mlfp0") else sorted(p.glob("mlfp0*"))
             for m in mods:
@@ -220,7 +283,9 @@ def doc_files(targets: list[str]) -> list[Path]:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("targets", nargs="*")
     ap.add_argument("--json")
     args = ap.parse_args()

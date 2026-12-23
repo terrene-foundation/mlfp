@@ -7,13 +7,20 @@
 # OBJECTIVE: Use Delegate with tool registration and event handling patterns
 # LEVEL: Basic
 # PARITY: Equivalent — Rust has DelegateEngine with same tool/event model
-# VALIDATES: ToolRegistry, ToolDef, Delegate tool integration, event stream
+# VALIDATES: ToolRegistry, ToolDef, Delegate tool integration, event stream,
+#            tool errors, budget properties
+#
+# No API key is needed. With a key and DEFAULT_LLM_MODEL set, section 10
+# also makes one short live run.
 #
 # Run: uv run python textbook/python/04-agents/01_delegate.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 
 from dotenv import load_dotenv
@@ -21,18 +28,20 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from kaizen_agents import Delegate
-from kaizen_agents.delegate.loop import ToolRegistry, ToolDef
-from kaizen_agents.delegate.events import (
-    DelegateEvent,
-    TextDelta,
-    ToolCallStart,
-    ToolCallEnd,
-    TurnComplete,
+from kaizen_agents.delegate import (
     BudgetExhausted,
+    DelegateEvent,
     ErrorEvent,
+    TextDelta,
+    ToolCallEnd,
+    ToolCallStart,
+    TurnComplete,
 )
+from kaizen_agents.delegate.adapters import StreamEvent, get_adapter_for_model
+from kaizen_agents.delegate.loop import ToolDef, ToolRegistry
 
-model = os.environ.get("DEFAULT_LLM_MODEL", "claude-sonnet-4-20250514")
+# "offline-demo" is only a label for when no model is configured.
+model = os.environ.get("DEFAULT_LLM_MODEL", "offline-demo")
 
 # ── 1. ToolRegistry — create and register tools ───────────────────────
 # ToolRegistry holds tools the Delegate can call. Each tool has:
@@ -47,10 +56,16 @@ assert isinstance(registry, ToolRegistry)
 assert len(registry.tool_names) == 0, "Fresh registry is empty"
 
 
-# Define an async executor function (tools are always async)
+# Define an async executor function (tools are always async).
+# To keep this tutorial self-contained, our "files" live in a dictionary.
+FILES = {"app.py": "print('hello')"}
+
+
 async def read_file_executor(path: str) -> str:
-    """Read a file and return its contents."""
-    return f"Contents of {path}"
+    """Return the contents of a file."""
+    if path not in FILES:
+        raise FileNotFoundError(path)
+    return FILES[path]
 
 
 # Register the tool with name, description, schema, and executor
@@ -76,8 +91,9 @@ assert registry.tool_names == ["read_file"]
 
 
 async def search_executor(query: str, max_results: int = 5) -> str:
-    """Search for information."""
-    return f"Results for '{query}' (max {max_results})"
+    """Return the names of files that contain the query."""
+    hits = [name for name, text in FILES.items() if query in text]
+    return ", ".join(hits[:max_results]) or "no matches"
 
 
 registry.register(
@@ -136,12 +152,53 @@ assert openai_format["type"] == "function"
 assert openai_format["function"]["name"] == "write_file"
 
 # ── 5. Delegate with tool registry ────────────────────────────────────
-# Pass a pre-built ToolRegistry to the Delegate. The Delegate's
-# AgentLoop uses these tools during the TAOD (Think-Act-Observe-Decide)
-# loop: the model decides which tool to call, the loop executes it.
+# Pass the ToolRegistry to the Delegate. During a run the model decides
+# which tool to call. The Delegate executes it, gives the result back to the
+# model, and repeats until the model answers with text only.
+#
+# Pass a ToolRegistry, not a list of tool names. A list of names does not
+# add any tools.
+#
+# A Delegate reaches its model through an adapter. Here we write one that
+# replays fixed replies, so the tutorial needs no network and no API key.
+
+
+class ScriptedAdapter:
+    """Replays fixed replies in order. It stands in for a real model."""
+
+    def __init__(self, replies: list) -> None:
+        self.replies = list(replies)
+        self.messages: list[dict] = []  # What the model was last sent
+
+    async def stream_chat(self, messages, tools=None, **options):
+        self.messages = list(messages)
+        reply = self.replies.pop(0)
+        usage = {"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120}
+        if isinstance(reply, str):  # A text answer
+            yield StreamEvent(event_type="text_delta", content=reply, delta_text=reply)
+            yield StreamEvent(event_type="done", content=reply, usage=usage)
+        else:  # A tool call: (call_id, tool name, arguments)
+            call_id, name, arguments = reply
+            call = {
+                "id": call_id,
+                "type": "function",
+                "function": {"name": name, "arguments": json.dumps(arguments)},
+            }
+            yield StreamEvent(event_type="tool_call_start", tool_calls=[call])
+            yield StreamEvent(event_type="done", tool_calls=[call], usage=usage)
+
+
+adapter = ScriptedAdapter(
+    [
+        ("call_001", "read_file", {"path": "app.py"}),
+        ("call_002", "read_file", {"path": "missing.py"}),
+        "app.py prints hello. missing.py does not exist.",
+    ]
+)
 
 delegate_with_tools = Delegate(
     model=model,
+    adapter=adapter,
     tools=registry,
     system_prompt="You are a code reviewer. Use the available tools.",
     budget_usd=5.0,
@@ -150,6 +207,7 @@ delegate_with_tools = Delegate(
 assert delegate_with_tools.tool_registry is registry
 assert delegate_with_tools.tool_registry.has_tool("read_file")
 assert delegate_with_tools.tool_registry.has_tool("search")
+assert delegate_with_tools.budget_remaining == 5.0
 
 # ── 6. Event type system (pattern matching) ────────────────────────────
 # Delegate.run() yields typed events. Consumers match on type rather
@@ -194,44 +252,97 @@ assert err.event_type == "error"
 assert err.details["exception_type"] == "TimeoutError"
 
 # ── 7. Event stream pattern (how to consume) ──────────────────────────
-# The standard pattern for consuming Delegate events:
-#
-#   async for event in delegate.run("prompt"):
-#       match event:
-#           case TextDelta(text=t):
-#               print(t, end="")
-#           case ToolCallStart(name=n):
-#               show_spinner(n)
-#           case ToolCallEnd(name=n, result=r):
-#               hide_spinner(n)
-#           case TurnComplete(text=t, usage=u):
-#               print(f"\nTokens: {u}")
-#           case BudgetExhausted():
-#               print("Budget exceeded")
-#           case ErrorEvent(error=e):
-#               print(f"Error: {e}")
-#
-# NOTE: We do not call run() here as it requires an LLM API key.
-# The above shows the intended consumption pattern.
+# Match on the event type. This is the same code you use with a real model.
+
+
+async def review(agent: Delegate, prompt: str) -> list[DelegateEvent]:
+    """Show each event of a run and return them all."""
+    events = []
+    async for event in agent.run(prompt):
+        events.append(event)
+        match event:
+            case TextDelta(text=text):
+                print(text, end="")
+            case ToolCallStart(name=name):
+                print(f"[tool {name}]")
+            case ToolCallEnd(result=result):
+                print(f"[result {result}]")
+            case TurnComplete(usage=usage):
+                print(f"\nTokens: {usage['total_tokens']}")
+            case BudgetExhausted():
+                print("Budget exceeded")
+            case ErrorEvent(error=error):
+                print(f"Error: {error}")
+    return events
+
+
+print("The next run asks for a missing file on purpose, so an error is logged.")
+events = asyncio.run(review(delegate_with_tools, "Review app.py and missing.py"))
+
+assert [e.event_type for e in events] == [
+    "tool_call_start",
+    "tool_call_end",
+    "tool_call_start",
+    "tool_call_end",
+    "text_delta",
+    "turn_complete",
+]
+
+first_end = events[1]
+assert first_end.call_id == "call_001"
+assert first_end.result == "print('hello')", "The tool's return value"
 
 # ── 8. Tool execution error handling ───────────────────────────────────
-# When a tool call fails, ToolCallEnd carries the error message.
+# An exception inside a tool does not stop the run. The Delegate turns it
+# into a small JSON error, and the model sees it like any other result. The
+# model can then recover, as in the scripted answer above.
+#
+# So look for an "error" key in the result. The separate `error` field is
+# filled only when the execution itself was interrupted.
 
-tce_err = ToolCallEnd(
-    call_id="call_002",
-    name="read_file",
-    result="",
-    error="FileNotFoundError: /nonexistent.py",
-)
-assert tce_err.error != "", "Error field populated on failure"
-assert tce_err.result == "", "No result on failure"
+failed_end = events[3]
+assert failed_end.error == ""
+assert json.loads(failed_end.result) == {
+    "error": "Tool 'read_file' failed with FileNotFoundError"
+}
+
+# The model received that same text as a "tool" message
+assert adapter.messages[-1]["role"] == "tool"
+assert adapter.messages[-1]["content"] == failed_end.result
 
 # ── 9. Budget tracking with tool-using Delegate ───────────────────────
-# Budget tracking applies to the full session including tool calls.
-# Each LLM turn (not each tool call) incurs token cost.
+# This run called the model 3 times: two tool requests and one answer.
+# Each model call uses tokens (120 here). Running a tool does not.
+# The cost is added when the whole run has finished.
 
+assert events[-1].usage["total_tokens"] == 3 * 120
 assert delegate_with_tools.budget_usd == 5.0
-assert delegate_with_tools.consumed_usd == 0.0
-assert delegate_with_tools.budget_remaining == 5.0
+assert 0.0 < delegate_with_tools.consumed_usd < 5.0
+assert delegate_with_tools.budget_remaining < 5.0
+
+# ── 10. The same Delegate with a real model ───────────────────────────
+# get_adapter_for_model() picks the provider from the model name and reads
+# its API key from the environment. Always pass the adapter: without one,
+# Delegate uses the OpenAI adapter for every model name.
+
+live_model = os.environ.get("DEFAULT_LLM_MODEL", "")
+key_names = ["OPENAI_API_KEY"]
+if live_model.startswith("claude-"):
+    key_names = ["ANTHROPIC_API_KEY"]
+elif live_model.startswith("gemini-"):
+    key_names = ["GOOGLE_API_KEY", "GEMINI_API_KEY"]
+
+if live_model and any(os.environ.get(name) for name in key_names):
+    live = Delegate(
+        model=live_model,
+        adapter=get_adapter_for_model(live_model),
+        tools=registry,
+        system_prompt="You are a code reviewer. Use the available tools.",
+        max_turns=5,
+        budget_usd=0.10,
+    )
+    asyncio.run(review(live, "In one sentence, what does app.py do?"))
+else:
+    print("Live call skipped: set DEFAULT_LLM_MODEL and its API key in .env to try it.")
 
 print("PASS: 04-agents/01_delegate")

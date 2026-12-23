@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
 </head>
 <body>
-  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="index.html">Nexus</a></p></header>
+  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="../index.html">Nexus</a></p></header>
 
   <h1>Chapter 6: Presets</h1>
 
@@ -33,13 +33,18 @@
 
   <h3>Progressive Presets</h3>
   <table>
-    <tr><th>Preset</th><th>Middleware</th><th>Plugins</th><th>Includes</th></tr>
+    <tr><th>Preset</th><th>Middleware Factories</th><th>Plugin Factories</th><th>Lists</th></tr>
     <tr><td><code>none</code></td><td>0</td><td>0</td><td>Nothing</td></tr>
     <tr><td><code>lightweight</code></td><td>2</td><td>0</td><td>CORS + Security Headers</td></tr>
-    <tr><td><code>standard</code></td><td>5</td><td>0</td><td>+ CSRF + Rate Limit + Error Handler</td></tr>
+    <tr><td><code>standard</code></td><td>5</td><td>0</td><td>+ CSRF + Rate Limit + Metrics</td></tr>
     <tr><td><code>saas</code></td><td>5</td><td>4</td><td>+ JWT + RBAC + Tenant + Audit</td></tr>
     <tr><td><code>enterprise</code></td><td>5</td><td>6</td><td>+ SSO + Feature Flags</td></tr>
   </table>
+  <p>A factory can also return nothing. The metrics middleware, for example, is added only when <code>metrics_enabled=True</code>.</p>
+
+  <div class="warning">
+    <strong>Security warning:</strong> in this version the plugin factories are placeholders. They log "not yet implemented" and install nothing. The <code>saas</code> and <code>enterprise</code> presets do <strong>not</strong> check logins, even when you set <code>jwt_secret</code>. Step 4 shows how to add the login check with <code>NexusAuthPlugin</code>.
+  </div>
 
   <h3>NexusConfig</h3>
   <p><code>NexusConfig</code> centralizes all settings that preset factories need. Secrets are redacted in <code>__repr__()</code> for safety.</p>
@@ -88,7 +93,27 @@ app = Nexus(
 )
 assert app._active_preset == "lightweight"</code></pre>
 
-  <h3>Step 4: NexusEngine Builder</h3>
+  <h3>Step 4: Add the Login Check</h3>
+  <pre><code class="language-python">import secrets
+
+from nexus.auth import JWTConfig, NexusAuthPlugin
+from nexus.presets import apply_preset
+
+saas_app = Nexus(api_port=8002, enable_durability=False)
+apply_preset(saas_app, "saas", NexusConfig(jwt_secret=secrets.token_urlsafe(32)))
+
+assert saas_app.plugins == {}  # The preset installed no login check
+
+saas_app.add_plugin(
+    NexusAuthPlugin.basic_auth(jwt=JWTConfig(secret=secrets.token_urlsafe(32)))
+)
+
+assert "nexus_auth" in saas_app.plugins
+stack = [m.cls.__name__ for m in saas_app.fastapi_app.user_middleware]
+assert "JWTMiddleware" in stack</code></pre>
+  <p>A request without a valid token now gets a 401 answer. In a real app, read the secret from <code>.env</code>.</p>
+
+  <h3>Step 5: NexusEngine Builder</h3>
   <pre><code class="language-python">from nexus import NexusEngine, Preset
 
 engine = (
@@ -102,7 +127,7 @@ engine = (
 assert isinstance(engine.nexus, Nexus)
 assert engine.bind_addr == "0.0.0.0:8080"</code></pre>
 
-  <h3>Step 5: EnterpriseMiddlewareConfig</h3>
+  <h3>Step 6: EnterpriseMiddlewareConfig</h3>
   <pre><code class="language-python">from nexus.engine import EnterpriseMiddlewareConfig
 
 enterprise_config = EnterpriseMiddlewareConfig(
@@ -123,7 +148,9 @@ engine2 = (
     .build()
 )</code></pre>
 
-  <h3>Step 6: Register on Engine</h3>
+  <p>The engine passes the rate limit, the CORS origins and the metrics switch on to Nexus. The other switches, such as <code>enable_audit</code>, are stored but do not add middleware.</p>
+
+  <h3>Step 7: Register on Engine</h3>
   <pre><code class="language-python">from kailash import WorkflowBuilder
 
 wb = WorkflowBuilder()
@@ -138,7 +165,7 @@ assert "double" in engine.nexus._workflows</code></pre>
   <h2>Common Mistakes</h2>
   <table>
     <tr><th>Mistake</th><th>Problem</th><th>Fix</th></tr>
-    <tr><td>Using <code>saas</code> without JWT secret</td><td>JWT middleware fails at runtime</td><td>Set <code>jwt_secret</code> in NexusConfig</td></tr>
+    <tr><td>Expecting the <code>saas</code> preset to check logins</td><td>Anyone can call your workflows</td><td>Install <code>NexusAuthPlugin</code></td></tr>
     <tr><td>Misspelling preset name</td><td><code>ValueError</code></td><td>Check <code>PRESETS.keys()</code></td></tr>
     <tr><td>Logging NexusConfig with secrets</td><td>Security leak</td><td>Use <code>repr()</code> which redacts</td></tr>
   </table>
@@ -150,6 +177,7 @@ assert "double" in engine.nexus._workflows</code></pre>
     <li><code>Nexus(preset="lightweight")</code> is the simplest setup.</li>
     <li><code>NexusEngine.builder()</code> provides a fluent builder for production.</li>
     <li>The <code>Preset</code> enum maintains cross-SDK parity with Rust.</li>
+    <li>No preset checks logins. Install <code>NexusAuthPlugin</code> for that.</li>
   </ul>
 
   <div class="nav">

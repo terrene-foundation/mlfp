@@ -9,79 +9,99 @@
 # PARITY: Equivalent — Python uses class + @register_node decorator;
 #         Rust uses impl Node for T trait (DIV-014: from_function/from_class
 #         not applicable to Rust)
-# VALIDATES: Node subclass, @register_node, process() method
+# VALIDATES: Node subclass, get_parameters(), get_output_schema(), run(),
+#            execute(), @register_node(), AsyncNode, async_run()
 #
 # Run: uv run python textbook/python/00-core/03_custom_nodes.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
-from kailash import WorkflowBuilder, LocalRuntime
-from kailash.nodes.base import Node, NodeMetadata, NodeParameter, NodeRegistry
+from kailash import LocalRuntime, Node, NodeParameter, WorkflowBuilder
+from kailash.nodes import NodeRegistry
+from kailash.nodes.base import register_node
+from kailash.nodes.base_async import AsyncNode
+from kailash.sdk_exceptions import NodeValidationError
+from kailash.security import SecurityConfig, set_security_config
+
+# ── Setup: memory limit ─────────────────────────────────────────────
+# PythonCodeNode limits memory to 512 MB by default. On Linux the limit
+# covers the whole Python program, and the data libraries the SDK loads
+# already reserve more than that. Without a higher limit, a small workflow
+# can stop with a MemoryError. Set it once, before you run a workflow.
+
+set_security_config(SecurityConfig(memory_limit=64 * 1024**3))  # 64 GB
 
 # ── 1. Define a custom Node by subclassing ──────────────────────────
 # Every custom node must:
 #   - Inherit from Node
-#   - Define input_parameters and output_parameters as class attributes
-#   - Implement the process() method (sync) or process_async() (async)
+#   - Implement get_parameters(): the inputs the node accepts
+#   - Implement run(): the work, returning a dict of outputs
+# It can also implement get_output_schema() to describe its outputs.
+#
+# @register_node() adds the class to the NodeRegistry, so workflows can
+# refer to it by name. Note the brackets: register_node() is a call.
 
 
+@register_node()
 class UpperCaseNode(Node):
-    """Converts input text to uppercase."""
+    """Converts text to uppercase."""
 
-    metadata = NodeMetadata(
-        name="UpperCaseNode",
-        description="Converts text to uppercase",
-        version="1.0.0",
-        tags={"text", "transform"},
-    )
+    def get_parameters(self) -> dict[str, NodeParameter]:
+        return {
+            "text": NodeParameter(
+                name="text",
+                type=str,
+                description="Input text to transform",
+                required=True,
+            )
+        }
 
-    input_parameters = {
-        "text": NodeParameter(
-            name="text",
-            type="str",
-            description="Input text to transform",
-            required=True,
-        )
-    }
+    def get_output_schema(self) -> dict[str, NodeParameter]:
+        return {
+            "result": NodeParameter(
+                name="result",
+                type=str,
+                description="Uppercased text",
+            )
+        }
 
-    output_parameters = {
-        "result": NodeParameter(
-            name="result",
-            type="str",
-            description="Uppercased text",
-        )
-    }
-
-    def process(self, **kwargs: Any) -> dict[str, Any]:
-        """Process the input and return uppercased text."""
-        text = kwargs.get("text", "")
-        return {"result": text.upper()}
+    def run(self, **kwargs: Any) -> dict[str, Any]:
+        """Return the input text in uppercase."""
+        return {"result": kwargs["text"].upper()}
 
 
-# Validate the custom node's structure
-assert issubclass(UpperCaseNode, Node)
-assert "text" in UpperCaseNode.input_parameters
-assert "result" in UpperCaseNode.output_parameters
-
-# Instantiate and test directly
+# Create the node and look at what it declares
 node = UpperCaseNode()
-output = node.process(text="hello kailash")
-assert output["result"] == "HELLO KAILASH", "Direct process() call works"
+assert isinstance(node, Node)
+assert "text" in node.get_parameters()
+assert "result" in node.get_output_schema()
 
-# ── 2. Register the node with @register_node ────────────────────────
-# Once registered, the node can be referenced by string name in workflows.
-# NodeRegistry.register() is the programmatic equivalent of @register_node.
+# The SDK fills in the metadata: class name and docstring
+assert node.metadata.name == "UpperCaseNode"
+assert node.metadata.description == "Converts text to uppercase."
 
-NodeRegistry.register("UpperCaseNode", UpperCaseNode)
+# Test the node on its own. You write run(), but you call execute():
+# execute() checks the inputs, calls run(), then checks the outputs.
+output = node.execute(text="hello kailash")
+assert output == {"result": "HELLO KAILASH"}, "Direct execute() call works"
 
-# Verify registration
-retrieved = NodeRegistry.get("UpperCaseNode")
-assert retrieved is UpperCaseNode, "Registered class is retrievable by name"
+# ── 2. Registration ─────────────────────────────────────────────────
+# The decorator already registered the class under its own name.
+
+assert NodeRegistry.get("UpperCaseNode") is UpperCaseNode
+
+# NodeRegistry.register() does the same job as a function call.
+# Use alias to register the class under a second name.
+NodeRegistry.register(UpperCaseNode, alias="ShoutNode")
+assert NodeRegistry.get("ShoutNode") is UpperCaseNode
 
 # ── 3. Use custom node in a workflow ────────────────────────────────
+# A registered custom node is used exactly like a built-in node.
 
 builder = WorkflowBuilder()
 
@@ -93,52 +113,64 @@ builder.add_node(
         "output_type": "str",
     },
 )
-
-# Reference by class (alternative pattern for custom nodes)
-builder.add_node(UpperCaseNode, "upper")
-
+builder.add_node("UpperCaseNode", "upper", {})
 builder.connect("source", "upper", mapping={"output": "text"})
 
 workflow = builder.build(name="custom-node-demo")
-assert len(workflow.node_instances) == 2
+assert len(workflow.nodes) == 2
 
 # Execute
-runtime = LocalRuntime()
-results, run_id = runtime.execute(workflow)
-runtime.close()
+with LocalRuntime() as runtime:
+    results, run_id = runtime.execute(workflow)
 
-upper_result = results.get("upper", {}).get("result", "")
+upper_result = results["upper"]["result"]
+assert upper_result == "THE KAILASH SDK IS POWERFUL"
 print(f"Custom node result: {upper_result}")
 
 # ── 4. Edge case: Node without required input ───────────────────────
-# Calling process() without a required parameter should still work
-# (the node handles missing input gracefully via kwargs.get)
+# "text" is declared with required=True. If it is missing, execute()
+# raises NodeValidationError and run() is never called.
 
-output_missing = node.process()  # No text provided
-assert output_missing["result"] == "", "Missing input defaults to empty string"
+try:
+    node.execute()  # No text provided
+    assert False, "Should have raised NodeValidationError"
+except NodeValidationError as e:
+    assert "Required parameter 'text' not provided" in str(e)
+    print("Missing input caught before run()")
 
 # ── 5. Async node pattern ───────────────────────────────────────────
-# Nodes can also implement process_async() for async operations.
+# For work that waits (network calls, databases), inherit from AsyncNode
+# and implement async_run() instead of run().
 # The runtime handles both sync and async nodes transparently.
 # DIV-013: In Rust, ALL nodes are async (no sync variant).
 
 
-class AsyncGreetNode(Node):
-    """An async node that greets by name."""
+@register_node()
+class AsyncGreetNode(AsyncNode):
+    """Greets by name."""
 
-    metadata = NodeMetadata(name="AsyncGreetNode", description="Async greeting")
+    def get_parameters(self) -> dict[str, NodeParameter]:
+        return {"name": NodeParameter(name="name", type=str, required=True)}
 
-    input_parameters = {"name": NodeParameter(name="name", type="str", required=True)}
+    def get_output_schema(self) -> dict[str, NodeParameter]:
+        return {"greeting": NodeParameter(name="greeting", type=str)}
 
-    output_parameters = {"greeting": NodeParameter(name="greeting", type="str")}
-
-    async def process_async(self, **kwargs: Any) -> dict[str, Any]:
-        """Async process — the runtime awaits this automatically."""
-        name = kwargs.get("name", "World")
-        return {"greeting": f"Hello, {name}!"}
+    async def async_run(self, **kwargs: Any) -> dict[str, Any]:
+        """The runtime awaits this for you."""
+        await asyncio.sleep(0.01)  # stands in for a slow network call
+        return {"greeting": f"Hello, {kwargs['name']}!"}
 
 
 # Async nodes work in workflows just like sync nodes
-NodeRegistry.register("AsyncGreetNode", AsyncGreetNode)
+async_builder = WorkflowBuilder()
+async_builder.add_node("UpperCaseNode", "upper", {"text": "kailash"})
+async_builder.add_node("AsyncGreetNode", "greet", {})
+async_builder.connect("upper", "greet", mapping={"result": "name"})
+
+with LocalRuntime() as runtime:
+    async_results, _ = runtime.execute(async_builder.build(name="async-node-demo"))
+
+assert async_results["greet"]["greeting"] == "Hello, KAILASH!"
+print(f"Async node result: {async_results['greet']['greeting']}")
 
 print("PASS: 00-core/03_custom_nodes")

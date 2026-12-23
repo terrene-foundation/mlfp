@@ -1,18 +1,20 @@
 # Copyright 2026 Terrene Foundation
 # SPDX-License-Identifier: Apache-2.0
 """
-# ═══���════════════════════════════════════════════════════════════════════
+# ════════════════════════════════════════════════════════════════════════
 # Kailash SDK Textbook — Nexus / Hello Nexus
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Create a Nexus instance, register a workflow, and inspect
 #            the registration without starting the server
 # LEVEL: Basic
 # PARITY: Full — Rust has Nexus::new() with same constructor pattern
-# VALIDATES: Nexus(), register(), @handler, handler_count
+# VALIDATES: Nexus(), register(), @handler, list_workflows(),
+#            list_handlers(), PRESETS
 #
 # Run: uv run python textbook/python/02-nexus/01_hello_nexus.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 from kailash import WorkflowBuilder
@@ -34,7 +36,8 @@ assert isinstance(app, Nexus)
 # ── 2. Register a workflow ──────────────────────────────────────────
 # register(name, workflow) makes the workflow available on all channels:
 #   - POST /workflows/{name}/execute (HTTP API)
-#   - MCP tool: workflow_{name}
+#   - CLI: python -m nexus.cli run {name} --param key=value
+#   - MCP tool: {name}
 
 builder = WorkflowBuilder()
 builder.add_node(
@@ -61,23 +64,33 @@ async def add(a: int, b: int = 0) -> dict:
 
 
 # ── 4. Inspect registered handlers ─────────────────────────────────
-# The handler registry tracks all registered workflows and handlers.
+# The registry tracks everything you registered. A handler is wrapped in a
+# workflow, so list_workflows() shows both names. list_handlers() shows
+# only the functions registered with @handler.
 
 registry = app._registry
-assert registry is not None
 
-# Both the workflow and handler are registered
-print(f"Registered entries: {registry}")
+assert set(registry.list_workflows()) == {"greet", "add"}
+assert [h.name for h in registry.list_handlers()] == ["add"]
+
+add_def = registry.get_handler("add")
+assert [p.name for p in add_def.params] == ["a", "b"]
+assert add_def.params[0].required is True  # a has no default
+assert add_def.params[1].required is False  # b defaults to 0
+
+print(f"Registered workflows: {sorted(registry.list_workflows())}")
 
 # ── 5. Preset system ───────────────────────────────────────────────
 # Nexus supports presets for one-line middleware configuration:
-#   "lightweight" — minimal overhead
-#   "production" — logging, rate limiting, security headers
-#   "saas" — full enterprise stack
+#   "none"        — no middleware
+#   "lightweight" — CORS and security headers
+#   "standard"    — adds CSRF protection and rate limiting
+#   "saas" and "enterprise" — see 06_presets.py before you use these
 
 from nexus import get_preset, PRESETS
 
-assert "lightweight" in PRESETS or len(PRESETS) > 0, "Presets are available"
+assert set(PRESETS) == {"none", "lightweight", "standard", "saas", "enterprise"}
+assert get_preset("lightweight") is PRESETS["lightweight"]
 
 # ── 6. Nexus with preset ───────────────────────────────────────────
 

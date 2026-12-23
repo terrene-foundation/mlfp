@@ -7,28 +7,37 @@
 # OBJECTIVE: Train reinforcement learning agents using RLTrainer with
 #            EnvironmentRegistry and PolicyRegistry.  Covers environment
 #            registration, policy configuration, training, evaluation,
-#            and custom Gymnasium environments.
+#            and Gymnasium environments.
 # LEVEL: Advanced
 # PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: RLTrainer, RLTrainingConfig, RLTrainingResult,
 #            EnvironmentRegistry, EnvironmentSpec,
 #            PolicyRegistry, PolicySpec, PolicyVersion
 #
-# NOTE: Running this tutorial requires `pip install kailash-ml[rl]`
-#       (stable-baselines3, gymnasium).  Types and registries are
-#       validated WITHOUT training when SB3 is not installed.
+# NOTE: The training steps need `pip install kailash-ml[rl]`
+#       (stable-baselines3).  Without it, everything except training and
+#       evaluation still runs, and the script says what it skipped.
 #
 # Run: uv run python textbook/python/05-ml/16_rl_trainer.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
+import importlib.util
 import tempfile
-from pathlib import Path
 
-from kailash_ml.rl.env_registry import EnvironmentRegistry, EnvironmentSpec
-from kailash_ml.rl.policy_registry import PolicyRegistry, PolicySpec, PolicyVersion
-from kailash_ml.rl.trainer import RLTrainer, RLTrainingConfig, RLTrainingResult
+from kailash_ml import RLError
+from kailash_ml.rl import (
+    EnvironmentRegistry,
+    EnvironmentSpec,
+    PolicyRegistry,
+    PolicySpec,
+    PolicyVersion,
+    RLTrainer,
+    RLTrainingConfig,
+    RLTrainingResult,
+)
 
 # ════════════════════════════════════════════════════════════════════════
 # Part A: RLTrainingConfig
@@ -74,14 +83,11 @@ assert cfg_dict["seed"] == 123
 policy_reg = PolicyRegistry(root_dir=tempfile.mkdtemp())
 assert isinstance(policy_reg, PolicyRegistry)
 
-# Supported algorithms
+# Supported algorithms are listed in lower case.  "PPO" and "ppo" both work
+# when you name one.
 supported = PolicyRegistry.supported_algorithms()
-assert "PPO" in supported
-assert "SAC" in supported
-assert "DQN" in supported
-assert "A2C" in supported
-assert "TD3" in supported
-assert "DDPG" in supported
+for name in ("ppo", "sac", "dqn", "a2c", "td3", "ddpg"):
+    assert name in supported
 
 # ── 3. Register a policy spec ────────────────────────────────────────
 
@@ -114,6 +120,8 @@ assert spec_dict["name"] == "cartpole_ppo"
 assert spec_dict["algorithm"] == "PPO"
 
 # ── 4. Register policy versions (trained artifacts) ──────────────────
+# RLTrainer does this for you after training.  Here we add two entries by
+# hand, with example numbers, to see how versions are stored.
 
 v1 = PolicyVersion(
     name="cartpole_ppo",
@@ -172,60 +180,65 @@ assert pv_dict["mean_reward"] == 450.0
 try:
     policy_reg.register_spec(PolicySpec(name="bad", algorithm="INVALID"))
     assert False, "Should reject unknown algorithm"
-except ValueError as e:
-    assert "unknown algorithm" in str(e).lower()
+except RLError as e:
+    assert e.reason == "unknown_algorithm"
 
 # ════════════════════════════════════════════════════════════════════════
 # Part C: EnvironmentRegistry
 # ════════════════════════════════════════════════════════════════════════
 
 # ── 6. EnvironmentSpec — environment configuration ───────────────────
+# An environment is the world the agent acts in.  This one is the classic
+# CartPole game (balance a pole on a cart), cut off after 100 steps.
 
 env_spec = EnvironmentSpec(
-    name="CustomGrid-v0",
+    name="ShortCartPole-v0",
     entry_point="gymnasium.envs.classic_control:CartPoleEnv",
     kwargs={},
-    max_episode_steps=500,
-    reward_threshold=475.0,
-    description="Custom grid environment for testing",
+    max_episode_steps=100,
+    reward_threshold=95.0,
+    description="CartPole with a 100-step limit",
 )
 
-assert env_spec.name == "CustomGrid-v0"
-assert env_spec.max_episode_steps == 500
+assert env_spec.name == "ShortCartPole-v0"
+assert env_spec.max_episode_steps == 100
 
 spec_dict = env_spec.to_dict()
-assert spec_dict["name"] == "CustomGrid-v0"
-assert spec_dict["max_episode_steps"] == 500
+assert spec_dict["name"] == "ShortCartPole-v0"
+assert spec_dict["max_episode_steps"] == 100
 
 # ── 7. EnvironmentRegistry — manages environments ────────────────────
-# Registration requires gymnasium.  We test the registry structure
-# without requiring the full dependency.
+# register() also registers the environment with Gymnasium.  To use your
+# own environment class, put its import path in entry_point.
+
+env_reg = EnvironmentRegistry()
+assert len(env_reg) == 0
+
+env_reg.register(env_spec)
+assert "ShortCartPole-v0" in env_reg
+assert len(env_reg) == 1
+
+envs = env_reg.list_environments()
+assert len(envs) == 1
+assert envs[0].name == "ShortCartPole-v0"
+
+retrieved_env = env_reg.get_spec("ShortCartPole-v0")
+assert retrieved_env is not None
+assert retrieved_env.description == "CartPole with a 100-step limit"
+
+# make() creates the environment.  Here we play one step by hand.
+env = env_reg.make("ShortCartPole-v0")
+observation, _ = env.reset(seed=42)
+assert observation.shape == (4,)  # Cart position and speed, pole angle and speed
+_, reward, _, _, _ = env.step(0)  # Action 0 pushes the cart to the left
+assert reward == 1.0  # One point for every step the pole stays up
+env.close()
 
 try:
-    import gymnasium  # noqa: F401
-
-    env_reg = EnvironmentRegistry()
-    assert isinstance(env_reg, EnvironmentRegistry)
-    assert len(env_reg) == 0
-
-    # Register a spec (uses Gymnasium registration)
-    env_reg.register(env_spec)
-    assert "CustomGrid-v0" in env_reg
-    assert len(env_reg) == 1
-
-    # List environments
-    envs = env_reg.list_environments()
-    assert len(envs) == 1
-    assert envs[0].name == "CustomGrid-v0"
-
-    # Get spec
-    retrieved_env = env_reg.get_spec("CustomGrid-v0")
-    assert retrieved_env is not None
-    assert retrieved_env.description == "Custom grid environment for testing"
-
-    gymnasium_available = True
-except ImportError:
-    gymnasium_available = False
+    env_reg.make("NoSuchEnvironment-v0")
+    assert False, "Should reject an unknown environment"
+except RLError as e:
+    assert e.reason == "env_not_resolvable"
 
 # ════════════════════════════════════════════════════════════════════════
 # Part D: RLTrainer
@@ -235,7 +248,7 @@ except ImportError:
 
 with tempfile.TemporaryDirectory() as rl_dir:
     trainer = RLTrainer(
-        env_registry=env_reg if gymnasium_available else None,
+        env_registry=env_reg,
         policy_registry=policy_reg,
         root_dir=rl_dir,
     )
@@ -243,93 +256,90 @@ with tempfile.TemporaryDirectory() as rl_dir:
 
     # Supported algorithms (static method)
     algos = RLTrainer.supported_algorithms()
-    assert "PPO" in algos
-    assert "DQN" in algos
+    assert "ppo" in algos
+    assert "dqn" in algos
 
-    # ── 9. RLTrainer.train() — requires SB3 ─────────────────────────
-    # Full training requires stable-baselines3 and gymnasium.
-    # We demonstrate the API pattern and test with minimal timesteps
-    # if available.
+    # ── 9. RLTrainer.train() — requires Stable-Baselines3 ────────────
+    # Training needs the optional [rl] extra.  With it, this section trains
+    # a very small policy.  Without it, train() raises an ImportError that
+    # tells you what to install.
 
-    try:
-        import stable_baselines3  # noqa: F401
+    train_config = RLTrainingConfig(
+        algorithm="ppo",
+        policy_type="MlpPolicy",
+        total_timesteps=256,  # Far too few to learn; enough to see the API
+        hyperparameters={"n_steps": 128, "batch_size": 64},
+        n_eval_episodes=2,
+        seed=42,
+    )
 
-        sb3_available = True
-    except ImportError:
-        sb3_available = False
-
-    if sb3_available and gymnasium_available:
-        # Train with minimal timesteps for speed
-        train_config = RLTrainingConfig(
-            algorithm="PPO",
-            policy_type="MlpPolicy",
-            total_timesteps=256,  # Minimal for tutorial
-            n_eval_episodes=2,
-            seed=42,
-            verbose=0,
-            save_path=Path(rl_dir) / "test_policy",
-        )
-
+    if importlib.util.find_spec("stable_baselines3") is not None:
         result = trainer.train(
-            env_name="CartPole-v1",
+            env_name="ShortCartPole-v0",
             policy_name="tutorial_cartpole",
             config=train_config,
         )
 
         assert isinstance(result, RLTrainingResult)
         assert result.policy_name == "tutorial_cartpole"
-        assert result.algorithm == "PPO"
+        assert result.algorithm == "ppo"
+        assert result.env_spec == "ShortCartPole-v0"
         assert result.total_timesteps == 256
-        assert isinstance(result.mean_reward, float)
-        assert isinstance(result.std_reward, float)
-        assert result.training_time_seconds > 0
+        assert isinstance(result.episode_reward_mean, float)
+        assert isinstance(result.episode_reward_std, float)
+        assert result.elapsed_seconds > 0
         assert result.artifact_path is not None
 
-        # Serialization
-        result_dict = result.to_dict()
-        assert result_dict["policy_name"] == "tutorial_cartpole"
-        assert result_dict["algorithm"] == "PPO"
+        # Every algorithm reports the same metric names.  A metric that
+        # does not apply is None, never a made-up zero.
+        assert "reward_mean" in result.metrics
+        assert "ep_len_mean" in result.metrics
 
         # The trained policy was registered in policy_reg
         trained_versions = policy_reg.list_versions("tutorial_cartpole")
-        assert len(trained_versions) >= 1
+        assert len(trained_versions) == 1
 
-        # ── 10. Evaluate a trained model ──────────────────────────────
+        # ── 10. Evaluate a trained policy ─────────────────────────────
 
-        # Load from policy registry and evaluate
         mean_r, std_r = trainer.load_and_evaluate(
             "tutorial_cartpole",
-            env_name="CartPole-v1",
+            env_name="ShortCartPole-v0",
             n_episodes=2,
         )
         assert isinstance(mean_r, float)
         assert isinstance(std_r, float)
 
     else:
-        # Verify that missing SB3 gives a clear ImportError
         try:
-            from kailash_ml.rl.trainer import _import_algo
-
-            _import_algo("PPO")
-            if not sb3_available:
-                assert False, "Should raise ImportError without SB3"
+            trainer.train(
+                env_name="ShortCartPole-v0",
+                policy_name="tutorial_cartpole",
+                config=train_config,
+            )
+            assert False, "Should raise ImportError without Stable-Baselines3"
         except ImportError as e:
-            assert "stable-baselines3" in str(e)
+            assert "kailash-ml[rl]" in str(e)
+        print(
+            "  Training skipped: Stable-Baselines3 is not installed "
+            "(pip install kailash-ml[rl])"
+        )
 
 # ── 11. RLTrainingResult — standalone creation ────────────────────────
 
 manual_result = RLTrainingResult(
     policy_name="demo_policy",
-    algorithm="SAC",
+    algorithm="sac",
+    env_spec="Pendulum-v1",
     total_timesteps=10_000,
-    mean_reward=300.0,
-    std_reward=20.0,
-    training_time_seconds=45.2,
+    episode_reward_mean=300.0,
+    episode_reward_std=20.0,
+    elapsed_seconds=45.2,
     artifact_path="/tmp/demo_policy/model",
 )
 
-assert manual_result.mean_reward == 300.0
+assert manual_result.episode_reward_mean == 300.0
 result_dict = manual_result.to_dict()
-assert result_dict["algorithm"] == "SAC"
+assert result_dict["algorithm"] == "sac"
+assert result_dict["env_spec"] == "Pendulum-v1"
 
 print("PASS: 05-ml/16_rl_trainer")

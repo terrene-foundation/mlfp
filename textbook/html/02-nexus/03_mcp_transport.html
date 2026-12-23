@@ -22,12 +22,12 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
 </head>
 <body>
-  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="index.html">Nexus</a></p></header>
+  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="../index.html">Nexus</a></p></header>
 
   <h1>Chapter 3: MCP Transport</h1>
 
   <h2>Overview</h2>
-  <p>The MCP (Model Context Protocol) transport enables AI agents to interact with Nexus handlers as MCP tools. When registered, each handler becomes a tool that agents like Claude can invoke. This chapter covers <code>MCPTransport</code> configuration, tool naming conventions, the background thread architecture, and integration with Nexus.</p>
+  <p>The MCP (Model Context Protocol) transport enables AI agents to interact with Nexus handlers as MCP tools. When registered, each handler becomes a tool that agents can invoke. This chapter covers <code>MCPTransport</code> configuration, tool naming conventions, the background thread architecture, and integration with Nexus.</p>
 
   <h2>Prerequisites</h2>
   <ul>
@@ -45,7 +45,7 @@
   <p>MCPTransport runs the FastMCP server in a <strong>daemon thread</strong> with its own asyncio event loop, because the main thread is blocked by uvicorn (HTTP). The daemon flag ensures the thread dies with the process.</p>
 
   <div class="callout">
-    <strong>Note:</strong> MCP is opt-in. Unlike HTTP (always present), MCP must be explicitly added via <code>app.add_transport(MCPTransport(...))</code>.
+    <strong>Note:</strong> Nexus always creates a built-in MCP server on <code>mcp_port</code> (default 3001). Its tool names are the plain workflow names. <code>MCPTransport</code> is an extra, opt-in MCP server with prefixed tool names. It needs the <code>fastmcp</code> package. If <code>fastmcp</code> is missing, <code>start()</code> writes a log message and the transport does not run. Both servers use port 3001 by default, so give <code>MCPTransport</code> a different port.
   </div>
 
   <h2>Key API</h2>
@@ -56,7 +56,7 @@
     <tr><td><code>mcp.port</code></td><td>&mdash;</td><td><code>int</code></td><td>WebSocket port</td></tr>
     <tr><td><code>mcp.health_check()</code></td><td>&mdash;</td><td><code>dict</code></td><td>Transport health status</td></tr>
     <tr><td><code>mcp.on_handler_registered()</code></td><td><code>handler_def</code></td><td><code>None</code></td><td>Hot-register a new MCP tool</td></tr>
-    <tr><td><code>app.add_transport()</code></td><td><code>transport</code></td><td><code>None</code></td><td>Add transport to Nexus</td></tr>
+    <tr><td><code>app.add_transport()</code></td><td><code>transport</code></td><td><code>Nexus</code></td><td>Add transport to Nexus</td></tr>
   </table>
 
   <h2>Code Walkthrough</h2>
@@ -101,9 +101,9 @@ assert health["server"] is False</code></pre>
   <h2>Common Mistakes</h2>
   <table>
     <tr><th>Mistake</th><th>Problem</th><th>Fix</th></tr>
-    <tr><td>Expecting MCP by default</td><td>MCP is opt-in</td><td>Call <code>app.add_transport(MCPTransport(...))</code></td></tr>
+    <tr><td>Expecting prefixed tool names by default</td><td>The built-in MCP server uses plain names</td><td>Add <code>app.add_transport(MCPTransport(...))</code></td></tr>
     <tr><td>Same namespace for multiple instances</td><td>Tool name collisions</td><td>Use unique namespaces</td></tr>
-    <tr><td>Same port for HTTP and MCP</td><td>Port conflict</td><td>Use different ports</td></tr>
+    <tr><td>One port for two servers</td><td>Port conflict</td><td>Use different ports: HTTP 8000, built-in MCP 3001, <code>MCPTransport</code> 5001</td></tr>
   </table>
 
   <h2>Exercises</h2>
@@ -118,7 +118,7 @@ assert health["server"] is False</code></pre>
     <li>MCPTransport registers handlers as MCP tools for AI agents.</li>
     <li>Tool names follow <code>"{namespace}_{handler_name}"</code> to avoid collisions.</li>
     <li>Runs in a background daemon thread with its own event loop.</li>
-    <li>Added to Nexus via <code>app.add_transport()</code> &mdash; opt-in.</li>
+    <li>Nexus has a built-in MCP server; <code>app.add_transport()</code> adds a second one with prefixed tool names.</li>
     <li>Hot-registration supports adding tools at runtime.</li>
   </ul>
 

@@ -2,7 +2,7 @@
 
 ## Overview
 
-The MCP (Model Context Protocol) transport enables AI agents to interact with Nexus handlers as MCP tools. When registered, each handler becomes an MCP tool that agents like Claude can invoke directly. This chapter covers `MCPTransport` configuration, the tool naming convention, the background thread architecture, and how to add MCP support to a Nexus application. MCP is the bridge between your workflows and the AI agent ecosystem.
+The MCP (Model Context Protocol) transport enables AI agents to interact with Nexus handlers as MCP tools. When registered, each handler becomes an MCP tool that agents can invoke directly. This chapter covers `MCPTransport` configuration, the tool naming convention, the background thread architecture, and how to add MCP support to a Nexus application. MCP is the bridge between your workflows and the AI agent ecosystem.
 
 ## Prerequisites
 
@@ -14,7 +14,7 @@ The MCP (Model Context Protocol) transport enables AI agents to interact with Ne
 
 ### What Is MCP Transport?
 
-MCPTransport registers Nexus handlers as MCP tools via FastMCP. AI agents (Claude, GPT, etc.) can call these tools over the MCP protocol, enabling them to use your workflows as capabilities.
+MCPTransport registers Nexus handlers as MCP tools via FastMCP. AI agents can call these tools over the MCP protocol, enabling them to use your workflows as capabilities.
 
 ### Tool Naming Convention
 
@@ -29,24 +29,28 @@ MCPTransport runs the FastMCP server in a **daemon thread** with its own asyncio
 
 The daemon flag ensures the thread dies with the process.
 
-### Why Is MCP Opt-In?
+### Built-In MCP Server and MCPTransport
 
-Unlike HTTP (always present), MCP is opt-in via `app.add_transport(MCPTransport(...))`. This is because MCP requires FastMCP as a dependency and adds a background thread -- overhead that not every application needs.
+Nexus always creates a built-in MCP server. It listens on `mcp_port` (default 3001) once you call `app.start()`. Its tool names are the plain workflow names, such as `"greet"`.
+
+`MCPTransport` is an extra MCP server. You add it yourself with `app.add_transport(MCPTransport(...))`. Use it when you want tool names with a namespace prefix. It needs the `fastmcp` package (`pip install fastmcp`). If `fastmcp` is missing, `start()` writes a log message and the transport does not run, so check `mcp.is_running`.
+
+Both use port 3001 by default. Give `MCPTransport` a different port.
 
 ## Key API
 
-| Method / Property                        | Parameters                                                                           | Returns        | Description                                       |
-| ---------------------------------------- | ------------------------------------------------------------------------------------ | -------------- | ------------------------------------------------- | ------------------------------------- |
-| `MCPTransport()`                         | `port: int = 3001`, `namespace: str = "nexus"`, `server_name: str = "kailash-nexus"` | `MCPTransport` | Create an MCP transport                           |
-| `mcp.name`                               | --                                                                                   | `str`          | Always returns `"mcp"`                            |
-| `mcp.port`                               | --                                                                                   | `int`          | WebSocket port for MCP server                     |
-| `mcp.is_running`                         | --                                                                                   | `bool`         | Whether the transport is active                   |
-| `mcp._namespace`                         | --                                                                                   | `str`          | Tool name prefix                                  |
-| `mcp._server`                            | --                                                                                   | `FastMCP       | None`                                             | The underlying FastMCP server         |
-| `mcp._thread`                            | --                                                                                   | `Thread        | None`                                             | The daemon thread (None before start) |
-| `mcp.health_check()`                     | --                                                                                   | `dict`         | Transport health status                           |
-| `mcp.on_handler_registered(handler_def)` | `handler_def: HandlerDef`                                                            | `None`         | Hot-register a new MCP tool at runtime            |
-| `app.add_transport(transport)`           | `transport: Transport`                                                               | `None`         | Add a transport to Nexus for lifecycle management |
+| Method / Property                        | Parameters                                                                           | Returns           | Description                                       |
+| ---------------------------------------- | ------------------------------------------------------------------------------------ | ----------------- | ------------------------------------------------- |
+| `MCPTransport()`                         | `port: int = 3001`, `namespace: str = "nexus"`, `server_name: str = "kailash-nexus"` | `MCPTransport`    | Create an MCP transport                           |
+| `mcp.name`                               | --                                                                                   | `str`             | Always returns `"mcp"`                            |
+| `mcp.port`                               | --                                                                                   | `int`             | WebSocket port for MCP server                     |
+| `mcp.is_running`                         | --                                                                                   | `bool`            | Whether the transport is active                   |
+| `mcp._namespace`                         | --                                                                                   | `str`             | Tool name prefix                                  |
+| `mcp._server`                            | --                                                                                   | `FastMCP \| None` | The underlying FastMCP server                     |
+| `mcp._thread`                            | --                                                                                   | `Thread \| None`  | The daemon thread (None before start)             |
+| `mcp.health_check()`                     | --                                                                                   | `dict`            | Transport health status                           |
+| `mcp.on_handler_registered(handler_def)` | `handler_def: HandlerDef`                                                            | `None`            | Hot-register a new MCP tool at runtime            |
+| `app.add_transport(transport)`           | `transport: Transport`                                                               | `Nexus`           | Add a transport to Nexus for lifecycle management |
 
 ## Code Walkthrough
 
@@ -132,12 +136,12 @@ assert health["server"] is False
 
 ## Common Mistakes
 
-| Mistake                                                 | Problem                   | Fix                                                     |
-| ------------------------------------------------------- | ------------------------- | ------------------------------------------------------- |
-| Expecting Nexus to include MCP by default               | MCP is opt-in             | Explicitly call `app.add_transport(MCPTransport(...))`  |
-| Using the same namespace for multiple instances         | Tool name collisions      | Use unique namespaces per Nexus instance                |
-| Forgetting the daemon thread runs a separate event loop | Shared async state issues | Keep MCP handler logic self-contained                   |
-| Using the same port for HTTP and MCP                    | Port conflict             | Use different ports (e.g., 8000 for HTTP, 3001 for MCP) |
+| Mistake                                                 | Problem                                  | Fix                                                                    |
+| ------------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------- |
+| Expecting prefixed tool names by default                | The built-in MCP server uses plain names | Add `app.add_transport(MCPTransport(...))`                             |
+| Using the same namespace for multiple instances         | Tool name collisions                     | Use unique namespaces per Nexus instance                               |
+| Forgetting the daemon thread runs a separate event loop | Shared async state issues                | Keep MCP handler logic self-contained                                  |
+| Using one port for two servers                          | Port conflict                            | Use different ports: HTTP 8000, built-in MCP 3001, `MCPTransport` 5001 |
 
 ## Exercises
 
@@ -152,7 +156,7 @@ assert health["server"] is False
 - MCPTransport registers handlers as MCP tools for AI agents.
 - Tool names follow the pattern `"{namespace}_{handler_name}"` to avoid collisions.
 - The transport runs in a background daemon thread with its own event loop.
-- MCP is added to Nexus via `app.add_transport(MCPTransport(...))` -- it is opt-in.
+- Nexus has a built-in MCP server; `app.add_transport(MCPTransport(...))` adds a second one with prefixed tool names.
 - `health_check()` reports transport status for monitoring.
 - Hot-registration via `on_handler_registered()` supports adding tools at runtime.
 

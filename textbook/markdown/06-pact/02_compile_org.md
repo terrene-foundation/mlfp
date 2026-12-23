@@ -169,7 +169,7 @@ The compiled structure is wrapped in `MappingProxyType` to prevent mutation:
 
 ```python
 try:
-    compiled.nodes["INJECTED"] = some_node
+    compiled.nodes["INJECTED"] = compiled.get_node("D1")
 except TypeError:
     pass  # Read-only: prevents runtime tampering
 ```

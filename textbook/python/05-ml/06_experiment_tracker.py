@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """
 # ════════════════════════════════════════════════════════════════════════
-# Kailash SDK Textbook — ML / ExperimentTracker (kailash-ml 1.1.1)
+# Kailash SDK Textbook — ML / ExperimentTracker
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Track experiments, runs, parameters, step-based metrics,
 #            tags, and compare runs.  Uses the async factory + context
@@ -18,6 +18,7 @@
 # Run: uv run python textbook/python/05-ml/06_experiment_tracker.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -30,10 +31,10 @@ from kailash_ml import ExperimentTracker
 
 async def main() -> None:
     # ── 1. Set up ExperimentTracker via the async factory ───────────────
-    # The factory replaces the pre-1.0 positional constructor.  ``store_url``
-    # accepts SQLite/Postgres/MySQL URLs; passing ``None`` would resolve via
-    # the ``KAILASH_ML_STORE_URL`` env var or fall back to the default
-    # ``~/.kailash_ml/ml.db``.
+    # ``create()`` opens the database that holds your runs, so it is async.
+    # ``store_url`` says which database to use.  If you leave it out, the
+    # tracker reads the ``KAILASH_ML_STORE_URL`` environment variable, or
+    # uses ``~/.kailash_ml/ml.db``.
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         db_path = Path(tmp_dir) / "experiments.db"
@@ -49,7 +50,7 @@ async def main() -> None:
         ) as run:
             assert isinstance(run.run_id, str)
 
-            # Log parameters (values are strings)
+            # Log parameters.  Here every value is a string; numbers work too.
             await run.log_params(
                 {
                     "model_class": "RandomForestClassifier",
@@ -66,15 +67,14 @@ async def main() -> None:
             # Log multiple metrics at once
             await run.log_metrics({"accuracy": 0.92, "f1": 0.89}, step=0)
 
-            # Tags use add_tag (renamed from set_tag in 1.0)
+            # Tags are labels that help you find a run later
             await run.add_tag("team", "ml-platform")
             await run.add_tag("dataset", "churn_v2")
 
         baseline_run_id = run.run_id
 
         # ── 3. Verify the run was marked FINISHED ────────────────────────
-        # Status vocabulary in 1.0+ is exactly {RUNNING, FINISHED, FAILED, KILLED}
-        # — the legacy SUCCESS / COMPLETED tokens were hard-migrated away.
+        # A run has one of four statuses: RUNNING, FINISHED, FAILED, KILLED.
 
         completed = await tracker.get_run(baseline_run_id)
         assert completed.status == "FINISHED"
@@ -152,7 +152,7 @@ async def main() -> None:
         failed_only = all_runs.filter(all_runs["status"] == "FAILED")
         assert failed_only.height == 1
 
-        # ── 9. search_runs() — MLflow-compatible filter strings ─────────
+        # ── 9. search_runs() — filter strings ───────────────────────────
         # Filter expressions reference ``params.<key>`` or ``metrics.<key>``.
 
         search_df = await tracker.search_runs(
@@ -195,7 +195,7 @@ async def main() -> None:
                 await run4.log_metric("loss", float("nan"))
                 raise AssertionError("Should reject NaN metric")
             except ValueError:
-                pass  # Expected: 1.1.1 raises MetricValueError(ValueError)
+                pass  # Expected: MetricValueError, a kind of ValueError
 
             try:
                 await run4.log_metric("loss", float("inf"))

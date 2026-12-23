@@ -17,26 +17,32 @@
 # Run: uv run python textbook/python/05-ml/11_model_registry.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import asyncio
 import pickle
 import tempfile
 
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import GradientBoostingClassifier
 
 from kailash.db.connection import ConnectionManager
-from kailash_ml import FeatureField, FeatureSchema, MetricSpec, ModelSignature
 from kailash_ml import (
-    LocalFileArtifactStore,
+    FeatureField,
+    FeatureSchema,
+    MetricSpec,
     ModelNotFoundError,
     ModelRegistry,
-    ModelVersion,
+    ModelSignature,
 )
+from kailash_ml.engines.model_registry import LocalFileArtifactStore, ModelVersion
 
 
 async def main() -> None:
     # ── 1. Set up ConnectionManager + ModelRegistry ─────────────────────
+    # The database holds the facts about each version (stage, metrics,
+    # signature).  The artifact store holds the model files.  The registry
+    # creates its own tables the first time you use it.
 
     conn = ConnectionManager("sqlite:///:memory:")
     await conn.initialize()
@@ -49,7 +55,7 @@ async def main() -> None:
         # ── 2. Train and serialize a model ──────────────────────────────
         # register_model() takes artifact=bytes, NOT the model object.
 
-        model = RandomForestClassifier(n_estimators=10, random_state=42)
+        model = GradientBoostingClassifier(n_estimators=10, random_state=42)
         model.fit(
             [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]],
             [0, 1, 0, 1],
@@ -58,6 +64,8 @@ async def main() -> None:
         assert isinstance(artifact_bytes, bytes)
 
         # ── 3. Define metrics and signature ─────────────────────────────
+        # In a real project these numbers come from your evaluation step.
+        # The signature records which columns the model expects, in order.
 
         metrics = [
             MetricSpec(name="accuracy", value=0.92),
@@ -98,9 +106,15 @@ async def main() -> None:
         assert mv1.model_uuid != ""
         assert mv1.created_at != ""
 
+        # Because we gave a signature, the registry also saved an ONNX copy
+        # of the model.  InferenceServer uses that copy by default.
+        assert mv1.onnx_status == "success"
+        onnx_bytes = await registry.load_artifact("churn_model", 1, "model.onnx")
+        assert len(onnx_bytes) > 0
+
         # ── 5. register_model() — version 2 auto-increments ─────────────
 
-        better_model = RandomForestClassifier(n_estimators=50, random_state=42)
+        better_model = GradientBoostingClassifier(n_estimators=50, random_state=42)
         better_model.fit(
             [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]],
             [0, 1, 0, 1],
@@ -203,9 +217,18 @@ async def main() -> None:
         assert "metrics_a" in comparison
         assert "metrics_b" in comparison
         assert "deltas" in comparison
-        assert "better_version" in comparison
+        # The stored accuracy went from 0.92 to 0.95
+        assert abs(comparison["deltas"]["accuracy"] - 0.03) < 1e-9
+
+        # better_version adds up all the deltas.  Version 2 was saved
+        # without an f1 score, and a missing metric counts as 0, so the sum
+        # favours version 1.  Record the same metrics for every version, or
+        # this answer will mislead you.
+        assert comparison["better_version"] == 1
 
         # ── 13. load_artifact() — retrieve model bytes ───────────────────
+        # Unpickling runs code stored in the file.  Only load models that
+        # you or your team registered.
 
         loaded_bytes = await registry.load_artifact("churn_model", 1)
         assert isinstance(loaded_bytes, bytes)

@@ -7,91 +7,131 @@
 # OBJECTIVE: Configure LLM providers via environment variables
 # LEVEL: Intermediate
 # PARITY: Full — Rust has llm module with multi-provider support
-# VALIDATES: Model name resolution, API key handling, cost estimation
+# VALIDATES: get_adapter_for_model(), get_adapter(), API key handling,
+#            cost estimation
+#
+# No API key is needed. Creating an adapter does not contact the provider.
 #
 # Run: uv run python textbook/python/03-kaizen/04_llm_providers.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 
 load_dotenv()
 
-# ── 1. Model configuration via environment ──────────────────────────
-# Kaizen NEVER hardcodes model names. They come from env vars:
-#   DEFAULT_LLM_MODEL — primary model for all agents
-#   OPENAI_PROD_MODEL — OpenAI-specific override
-#   ANTHROPIC_API_KEY — for Claude models
-#   OPENAI_API_KEY — for GPT models
+from kaizen_agents.delegate.adapters import get_adapter, get_adapter_for_model
 
-# Verify the pattern (don't actually require keys in tutorial)
-model = os.environ.get("DEFAULT_LLM_MODEL", "claude-sonnet-4-20250514")
-assert isinstance(model, str)
+# ── 1. Model configuration via environment ──────────────────────────
+# Put model names and keys in the .env file, not in the code:
+#   DEFAULT_LLM_MODEL — the model your agents use
+#   ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY — provider keys
+#
+# "offline-demo" is only a label for when no model is configured.
+
+model = os.environ.get("DEFAULT_LLM_MODEL", "offline-demo")
 assert len(model) > 0, "Model name must be non-empty"
 
 # ── 2. Provider detection from model name ───────────────────────────
-# The SDK detects the provider from model name prefixes:
-#   claude-* → Anthropic
-#   gpt-*    → OpenAI
-#   gemini-* → Google
-#   o1-*, o3-*, o4-* → OpenAI (reasoning models)
+# get_adapter_for_model() picks the provider from the start of the name:
+#   claude-*       → Anthropic
+#   gemini-*       → Google
+#   anything else  → OpenAI
+#
+# The model names below are made up. We pass a placeholder as the key, so
+# the adapter can be created. Nothing is sent to the provider.
 
 
-def detect_provider(model_name: str) -> str:
-    """Detect provider from model name prefix."""
-    if model_name.startswith("claude-"):
-        return "anthropic"
-    elif model_name.startswith(("gpt-", "o1", "o3", "o4")):
-        return "openai"
-    elif model_name.startswith("gemini-"):
-        return "google"
-    return "unknown"
+def provider_class(model_name: str) -> str:
+    """Name of the adapter class chosen for a model name."""
+    adapter = get_adapter_for_model(model_name, api_key="placeholder")
+    return type(adapter).__name__
 
 
-assert detect_provider("claude-sonnet-4-20250514") == "anthropic"
-assert detect_provider("gpt-4o") == "openai"
-assert detect_provider("gemini-pro") == "google"
+assert provider_class("claude-example") == "AnthropicStreamAdapter"
+assert provider_class("gemini-example") == "GoogleStreamAdapter"
+assert provider_class("gpt-example") == "OpenAIStreamAdapter"
+assert provider_class("my-own-model") == "OpenAIStreamAdapter", "The fallback"
 
-# ── 3. Cost estimation by provider ──────────────────────────────────
-# Delegate tracks cost estimates per 1M tokens (from delegate.py):
-#   claude-  : $3 input, $15 output
-#   gpt-4o   : $2.5 input, $10 output
-#   gpt-4    : $30 input, $60 output
-#   gemini-  : $1.25 input, $5 output
+# ── 3. Choosing the provider yourself ───────────────────────────────
+# Some names do not show the provider. Then name the provider directly.
+# Ollama runs models on your own computer, so it needs no key.
+
+local = get_adapter("ollama", model="my-own-model")
+assert type(local).__name__ == "OllamaStreamAdapter"
+
+try:
+    get_adapter("no-such-provider")
+    assert False, "Unknown provider should raise ValueError"
+except ValueError as e:
+    assert "Supported providers: openai, anthropic, google, ollama" in str(e)
+
+# ── 4. Missing keys fail early ──────────────────────────────────────
+# If you do not pass api_key, the adapter reads it from the environment.
+# If there is no key, you get a clear error when you create the adapter,
+# not later in the middle of a request.
+
+saved_key = os.environ.pop("ANTHROPIC_API_KEY", None)  # Hide it for this check
+try:
+    get_adapter_for_model("claude-example")
+    assert False, "A missing key should raise ValueError"
+except ValueError as e:
+    assert "ANTHROPIC_API_KEY" in str(e)
+finally:
+    if saved_key is not None:
+        os.environ["ANTHROPIC_API_KEY"] = saved_key
+
+# To use an adapter, give it to a Delegate:
+#
+#   delegate = Delegate(model=model, adapter=get_adapter_for_model(model))
+
+# ── 5. Cost estimation by provider ──────────────────────────────────
+# With a budget, Delegate estimates cost from a built-in table of US
+# dollars per 1 million tokens. The first matching prefix is used:
 
 cost_table = {
     "claude-": {"input": 3.0, "output": 15.0},
     "gpt-4o": {"input": 2.5, "output": 10.0},
     "gpt-4": {"input": 30.0, "output": 60.0},
+    "gpt-5": {"input": 10.0, "output": 30.0},
+    "o1": {"input": 15.0, "output": 60.0},
+    "o3": {"input": 12.0, "output": 48.0},
+    "o4": {"input": 12.0, "output": 48.0},
     "gemini-": {"input": 1.25, "output": 5.0},
 }
 
-# Verify the most common provider costs
-assert cost_table["claude-"]["input"] == 3.0
-assert cost_table["gpt-4o"]["output"] == 10.0
+# Check our copy against the SDK's own table, so it cannot go out of date.
+from kaizen_agents.delegate import delegate as delegate_module
 
-# ── 4. API key patterns ─────────────────────────────────────────────
-# Keys are always from environment, never hardcoded:
-#   ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY
-# The SDK reads these at runtime, not at import time.
+assert {k: v["input"] for k, v in cost_table.items()} == (
+    delegate_module._COST_PER_1M_INPUT
+)
+assert {k: v["output"] for k, v in cost_table.items()} == (
+    delegate_module._COST_PER_1M_OUTPUT
+)
 
-# Validate that no keys are hardcoded in this file
-import inspect
+# A name that matches no prefix is estimated at $3 input, $15 output.
+# These are rough figures for budgets. Real prices change; check your bill.
 
-source = inspect.getsource(detect_provider)
-assert "sk-" not in source, "No hardcoded API keys"
-assert "key" not in source.lower() or "api_key" not in source, "No key values"
-
-# ── 5. Security: environment-only pattern ───────────────────────────
-# The dotenv pattern is the standard for loading keys:
+# ── 6. Security: keys only in the environment ───────────────────────
+# The standard pattern:
 #
 #   from dotenv import load_dotenv
-#   load_dotenv()  # Reads .env file
-#   api_key = os.environ["ANTHROPIC_API_KEY"]
+#   load_dotenv()                             # Reads the .env file
+#   adapter = get_adapter_for_model(model)    # Finds the key by itself
 #
-# .env files MUST be in .gitignore (security rule)
+# List .env in .gitignore, so that your keys are never committed.
+# As a simple check, make sure no real key from the environment is in this file:
+
+source = Path(__file__).read_text(encoding="utf-8")
+for key_name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY"):
+    key = os.environ.get(key_name)
+    if key and len(key) >= 20:  # Shorter values are not real keys
+        assert key not in source, f"{key_name} is written in the code"
 
 print("PASS: 03-kaizen/04_llm_providers")

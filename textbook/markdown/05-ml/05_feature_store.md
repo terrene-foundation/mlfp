@@ -2,214 +2,269 @@
 
 ## Overview
 
-FeatureStore bridges the gap between feature engineering and model training by providing a centralized, versioned repository for computed features. You register a `FeatureSchema`, compute features from raw data, store them in a database, and retrieve them by entity ID or time window. Point-in-time correctness ensures that training data never leaks future information.
+FeatureStore is a shared, versioned home for computed features. You describe the features in a `FeatureSchema`, write rows with `materialize()`, and read them back with `get_features()`. You can ask for the latest values, or for the values as they were at a past moment. Reading past values correctly keeps future information out of your training data.
 
 This chapter covers:
 
-- Setting up FeatureStore with a `ConnectionManager`
-- Registering feature schemas with `register_features()`
-- Computing and validating features with `compute()`
-- Storing features with `store()`
-- Retrieving features by entity ID with `get_features()`
-- Building training sets with time windows via `get_training_set()`
-- Lazy retrieval with `get_features_lazy()`
-- Schema conflict handling and nullable validation
+- Creating a FeatureStore on a DataFlow database
+- Describing features with `FeatureSchema` and `FeatureField`
+- Writing features with `materialize()`
+- Reading the latest values with `get_features()`
+- Reading values as of a past moment with `get_features(timestamp=...)`
+- Reading a time window lazily with `FeatureGroup.materialize()`
+- Adding computed columns with `@feature`
+- Recording schema versions in a `FeatureRegistry`
 
 ## Prerequisites
 
-| Requirement        | Details                                    |
-| ------------------ | ------------------------------------------ |
-| Python             | 3.10+                                      |
-| kailash-ml         | `pip install kailash-ml`                   |
-| kailash (core SDK) | For `ConnectionManager`                    |
-| polars             | Installed with kailash-ml                  |
-| Prior chapters     | 1-4 (DataExplorer through FeatureEngineer) |
-| Level              | Intermediate                               |
+| Requirement      | Details                                    |
+| ---------------- | ------------------------------------------ |
+| Python           | 3.10+                                      |
+| kailash-ml       | `pip install kailash-ml`                   |
+| kailash-dataflow | `pip install kailash-dataflow`             |
+| polars           | Installed with kailash-ml                  |
+| Prior chapters   | 1-4 (DataExplorer through FeatureEngineer) |
+| Level            | Intermediate                               |
 
 ## Concepts
 
 ### Why a Feature Store?
 
-Without a feature store, features are computed ad-hoc in notebooks, leading to:
+Without a feature store, features are often computed separately in each notebook. This causes three problems:
 
-- **Training/serving skew** -- Different code computes features for training vs inference.
-- **Feature duplication** -- Multiple teams recompute the same features independently.
-- **Point-in-time leakage** -- Training data accidentally includes future feature values.
+- **Training/serving skew** -- Different code computes the features for training and for live predictions.
+- **Feature duplication** -- Several teams compute the same features on their own.
+- **Point-in-time leakage** -- Training data accidentally includes values from the future.
 
-FeatureStore solves these by centralizing feature definitions (schemas), storing computed values with timestamps, and providing retrieval APIs that respect time boundaries.
+FeatureStore helps with all three. The definitions live in one place, the values are stored with the time they were true, and reads can stop at a chosen time.
 
-### Architecture
+### The Main Parts
 
-FeatureStore uses `ConnectionManager` from the Kailash core SDK for database access. It creates internal metadata tables on `initialize()` and one backing table per registered schema. Features are stored with `entity_id`, `created_at` timestamps, and the declared feature columns.
+| Part              | What It Is                                                              |
+| ----------------- | ----------------------------------------------------------------------- |
+| `FeatureSchema`   | The list of feature columns, plus the entity column and the time column |
+| `FeatureGroup`    | A schema connected to a database, with optional computed columns        |
+| `FeatureStore`    | Writes and reads the rows                                               |
+| `FeatureRegistry` | Remembers every version of every schema                                 |
 
-### Point-in-Time Retrieval
+An **entity** is the thing the features describe, such as a user. The store keeps its tables in a DataFlow database, so you do not write any SQL.
 
-`get_training_set(schema, start, end)` returns only rows where `created_at` falls within the window. This prevents lookahead bias when building training datasets from historical features.
+### Point-in-Time Reads
 
-### Lazy Retrieval
+`get_features(schema, timestamp=T)` returns, for each entity, the newest row whose time is at or before `T`. Suppose a user paid 50 in January and 80 in February. A model for mid-January must see 50. If it sees 80, it has learned from the future.
 
-`get_features_lazy()` returns a polars `LazyFrame` instead of a `DataFrame`, enabling streaming operations on large feature sets without loading everything into memory.
+This needs a `timestamp_column` in the schema. Without one, the store cannot tell old rows from new ones.
+
+### Tenants
+
+A **tenant** is the customer or team that the data belongs to. Every call needs one. If you have only one, set `default_tenant_id="_single"` when you create the store.
 
 ## Key API Reference
 
-| Class / Method                                            | Purpose                                                 |
-| --------------------------------------------------------- | ------------------------------------------------------- |
-| `FeatureStore(conn, table_prefix="kml_feat_")`            | Create store with a database connection                 |
-| `fs.initialize()`                                         | Async. Create metadata tables (idempotent)              |
-| `fs.register_features(schema)`                            | Async. Register a schema and create its backing table   |
-| `fs.compute(data, schema)`                                | Validate data against schema, project to schema columns |
-| `fs.store(data, schema)`                                  | Async. Persist computed features to the database        |
-| `fs.get_features(entity_ids, feature_names, schema)`      | Async. Retrieve by entity IDs                           |
-| `fs.get_training_set(schema, start, end)`                 | Async. Retrieve by time window                          |
-| `fs.get_features_lazy(entity_ids, feature_names, schema)` | Async. Returns a polars LazyFrame                       |
-| `fs.list_schemas()`                                       | Async. List all registered schemas                      |
+| Class / Method                                                             | Purpose                                                                               |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `FeatureStore(dataflow, default_tenant_id=None)`                           | Create a store on a DataFlow database                                                 |
+| `fs.materialize(group, data)`                                              | Async. Write rows. Returns a dict with `row_count`, `lineage_hash`, `frame`, and more |
+| `fs.get_features(schema, timestamp=None, entity_ids=None)`                 | Async. Read one row per entity: the latest, or as of `timestamp`                      |
+| `FeatureSchema(name, version, fields, entity_id_column, timestamp_column)` | Describe the features                                                                 |
+| `schema.with_features(fields)`                                             | Return a new schema with these fields and the next version number                     |
+| `FeatureField(name, dtype, nullable=True)`                                 | Describe one feature column                                                           |
+| `FeatureGroup(schema, dataflow=db)`                                        | Connect a schema to a database                                                        |
+| `group.materialize(tenant_id, since, until)`                               | Read a time window. Returns a polars `LazyFrame`                                      |
+| `group.add_feature(definition)`                                            | Return a new group with one more computed column                                      |
+| `@feature(name=..., dtype=...)`                                            | Turn a function that returns a polars expression into a computed column               |
+| `FeatureRegistry(dataflow)`                                                | Create a registry of schema versions                                                  |
+| `registry.register(group)`                                                 | Async. Record a schema version                                                        |
+| `registry.get(name, version)`                                              | Async. Look up one version                                                            |
+| `registry.list()`                                                          | Async. List every version                                                             |
+
+Note that `materialize()` does two different jobs: on a **store** it writes, and on a **group** it reads.
 
 ## Code Walkthrough
 
-### Step 1: Set Up Infrastructure
+### Step 1: Create the Store
 
 ```python
-from kailash.db.connection import ConnectionManager
-from kailash_ml import FeatureField, FeatureSchema
-from kailash_ml.engines.feature_store import FeatureStore
+from pathlib import Path
 
-conn = ConnectionManager("sqlite:///:memory:")
-await conn.initialize()
+from dataflow import DataFlow
+from kailash_ml.features import FeatureField, FeatureGroup, FeatureSchema, FeatureStore
 
-fs = FeatureStore(conn, table_prefix="kml_feat_")
-await fs.initialize()
+db_file = Path("features.db").resolve()  # the full path of the file
+db = DataFlow(f"sqlite:///{db_file}")
+fs = FeatureStore(db, default_tenant_id="_single")
 ```
 
-### Step 2: Define and Register a Schema
+Give DataFlow the full path of a SQLite file, as shown. A relative path such as `sqlite:///features.db` fails here with "unable to open database file".
+
+> **Import from kailash_ml.features:** FeatureStore does not accept the top-level `kailash_ml.FeatureSchema`. That class belongs to FeatureEngineer and TrainingPipeline.
+
+### Step 2: Define a Schema and a Group
 
 ```python
 schema = FeatureSchema(
     name="user_churn",
-    features=[
+    version=1,
+    fields=[
         FeatureField(name="age", dtype="float64"),
         FeatureField(name="tenure_months", dtype="float64"),
         FeatureField(name="monthly_charges", dtype="float64"),
     ],
     entity_id_column="user_id",
+    timestamp_column="event_time",
 )
 
-await fs.register_features(schema)
-
-# Re-registering the same schema is safe (idempotent)
-await fs.register_features(schema)
+group = FeatureGroup(schema, dataflow=db)
 ```
 
-### Step 3: Compute and Store Features
+### Step 3: Write Features
+
+The data holds 20 users, each measured on 1 January and again on 1 February.
 
 ```python
+from datetime import datetime
+
 import polars as pl
 
-raw_data = pl.DataFrame({
+january = pl.DataFrame({
     "user_id": [f"u{i}" for i in range(20)],
+    "event_time": [datetime(2026, 1, 1)] * 20,
     "age": [25.0 + i for i in range(20)],
     "tenure_months": [1.0 + i * 2 for i in range(20)],
     "monthly_charges": [50.0 + i * 5.0 for i in range(20)],
 })
+february = january.with_columns(
+    pl.lit(datetime(2026, 2, 1)).alias("event_time"),
+    pl.col("tenure_months") + 1.0,
+    pl.col("monthly_charges") + 30.0,
+)
 
-computed = fs.compute(raw_data, schema)  # Validates and projects
-stored_count = await fs.store(computed, schema)
-assert stored_count == 20
+result = await fs.materialize(group, pl.concat([january, february]))
+assert result["row_count"] == 40
+assert result["lineage_hash"].startswith("sha256:")
 ```
 
-### Step 4: Retrieve by Entity IDs
+The table is created on the first write. Writing the same rows again is safe: it creates no duplicates.
+
+### Step 4: Read the Latest Values
 
 ```python
-features = await fs.get_features(
-    entity_ids=["u0", "u1", "u2"],
-    feature_names=["age", "tenure_months"],
-    schema=schema,
-)
-assert features.height == 3
+latest = await fs.get_features(schema)
+assert latest.height == 20  # one row per user
 
-# Non-existent entities return empty DataFrame
-missing = await fs.get_features(
-    entity_ids=["nonexistent"],
-    feature_names=["age"],
-    schema=schema,
-)
+some = await fs.get_features(schema, entity_ids=["u0", "u1", "u2"])
+assert some.height == 3
+
+# Unknown entities are left out
+missing = await fs.get_features(schema, entity_ids=["nonexistent"])
 assert missing.height == 0
 ```
 
-### Step 5: Build a Training Set by Time Window
+### Step 5: Read Values as of a Past Moment
 
 ```python
-from datetime import datetime, timedelta, timezone
-
-now = datetime.now(timezone.utc)
-training_set = await fs.get_training_set(
-    schema,
-    start=now - timedelta(hours=1),
-    end=now + timedelta(hours=1),
+mid_january = await fs.get_features(
+    schema, timestamp=datetime(2026, 1, 15), entity_ids=["u0"]
 )
-assert training_set.height == 20
+assert mid_january["monthly_charges"].to_list() == [50.0]
+
+now = await fs.get_features(schema, entity_ids=["u0"])
+assert now["monthly_charges"].to_list() == [80.0]
 ```
 
-### Step 6: Lazy Retrieval
+### Step 6: Read a Time Window Lazily
+
+A `LazyFrame` is a query plan. You can add filters to it before `collect()` produces the result. You still get one row per user, the newest inside the window.
 
 ```python
-lazy_features = await fs.get_features_lazy(
-    entity_ids=["u0", "u5"],
-    feature_names=["age", "monthly_charges"],
-    schema=schema,
+window = group.materialize(
+    tenant_id="_single", since=datetime(2026, 1, 15), until=datetime(2026, 3, 1)
 )
-assert isinstance(lazy_features, pl.LazyFrame)
+assert isinstance(window, pl.LazyFrame)
 
-collected = lazy_features.collect()
-assert collected.height == 2
+high_charges = window.filter(pl.col("monthly_charges") > 100.0).collect()
+assert high_charges.height == 15
 ```
 
-### Step 7: Validation Edge Cases
+### Step 7: Add a Computed Column
 
 ```python
-# Missing columns raises ValueError
+from kailash_ml.features import feature
+
+@feature(name="yearly_charges", dtype="float64")
+def yearly_charges() -> pl.Expr:
+    return pl.col("monthly_charges") * 12
+
+group_with_yearly = group.add_feature(yearly_charges)
+yearly = group_with_yearly.materialize(tenant_id="_single").collect()
+assert "yearly_charges" in yearly.columns
+```
+
+### Step 8: Record Schema Versions
+
+```python
+from kailash_ml.errors import FeatureVersionImmutableError
+from kailash_ml.features import FeatureRegistry
+
+registry = FeatureRegistry(db)
+await registry.register(group)
+
+# A registered version cannot change
+different_schema = FeatureSchema(
+    name="user_churn",
+    version=1,
+    fields=[FeatureField(name="totally_different", dtype="float64")],
+    entity_id_column="user_id",
+)
 try:
-    fs.compute(pl.DataFrame({"user_id": ["u0"], "age": [30.0]}), schema)
-except ValueError as e:
-    assert "missing" in str(e).lower()
+    await registry.register(FeatureGroup(different_schema))
+    assert False, "Should reject a different schema under the same version"
+except FeatureVersionImmutableError:
+    pass
 
-# Nulls in non-nullable column raises ValueError
-strict_schema = FeatureSchema(
-    name="strict_features",
-    features=[FeatureField(name="value", dtype="float64", nullable=False)],
-    entity_id_column="entity_id",
+# To change the fields, make a new version
+schema_v2 = schema.with_features(
+    [*schema.fields, FeatureField(name="support_calls", dtype="int64")]
 )
-try:
-    fs.compute(pl.DataFrame({"entity_id": ["a"], "value": [None]}), strict_schema)
-except ValueError as e:
-    assert "null" in str(e).lower()
+assert schema_v2.version == 2
+await registry.register(FeatureGroup(schema_v2))
 ```
+
+### Step 9: Close the Database
+
+```python
+await db.close_async()
+```
+
+> **Nulls:** Fill or drop nulls before you write. In kailash-ml 2.2.2 the store rejects a null in any field, even one declared `nullable=True`.
 
 ## Common Mistakes
 
-| Mistake                                                                   | What Happens                   | Fix                                              |
-| ------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------ |
-| Forgetting `await fs.initialize()`                                        | Metadata tables do not exist   | Always initialize before first use               |
-| Re-registering with a different schema under the same name                | `ValueError` (schema conflict) | Use a unique name or keep the schema identical   |
-| Using an invalid table prefix (starts with digit, contains special chars) | `ValueError`                   | Use alphanumeric + underscore prefixes           |
-| Calling `compute()` with missing feature columns                          | `ValueError`                   | Ensure all schema fields are present in the data |
-| Not closing `ConnectionManager`                                           | Resource leak                  | Call `await conn.close()` when done              |
+| Mistake                                                                | What Happens                     | Fix                                                        |
+| ---------------------------------------------------------------------- | -------------------------------- | ---------------------------------------------------------- |
+| Writing a null, or leaving out a feature column                        | `FeatureStoreError`              | Fill or drop nulls, and include every field in the schema  |
+| Calling without a tenant                                               | `TenantRequiredError`            | Pass `tenant_id=`, or set `default_tenant_id` on the store |
+| Registering a different schema under the same name and version         | `FeatureVersionImmutableError`   | Use `schema.with_features(...)` to make a new version      |
+| Using a schema name that starts with a digit or has special characters | `ValueError`                     | Use letters, digits, and underscores                       |
+| Passing the top-level `kailash_ml.FeatureSchema`                       | `TypeError`                      | Import `FeatureSchema` from `kailash_ml.features`          |
+| Not closing the database                                               | The program may not exit cleanly | Call `await db.close_async()` when done                    |
 
 ## Exercises
 
-1. **Time-window training**: Store features at two different times (separated by `time.sleep(1)` or explicit timestamps). Use `get_training_set()` with a narrow window to retrieve only the first batch.
+1. **Leakage check**: Read `monthly_charges` as of 15 January and as of 15 February. Which users changed? What would a model learn if you trained a January model on the February values?
 
-2. **Schema evolution**: Try registering a schema with the same name but different features. What error do you get? How would you handle schema evolution in practice?
+2. **Schema evolution**: Try to register a schema with the same name and version but different fields. What error do you get? Then use `with_features()` to make version 2.
 
-3. **Lazy vs eager**: Compare memory usage of `get_features()` vs `get_features_lazy()` on a large dataset. When does lazy retrieval provide a meaningful advantage?
+3. **Lazy reads**: Read a window with `group.materialize()` and add two filters before you call `collect()`. How many rows remain?
 
 ## Key Takeaways
 
-- FeatureStore centralizes feature definitions and storage, preventing training/serving skew.
-- `compute()` validates data against the schema before storage, catching missing columns and null violations early.
-- `get_features()` retrieves by entity ID; `get_training_set()` retrieves by time window for point-in-time correctness.
-- `get_features_lazy()` returns a `LazyFrame` for memory-efficient streaming.
-- Schema registration is idempotent, but conflicting schemas under the same name are rejected.
-- Always pair `ConnectionManager` with `initialize()` and `close()`.
+- FeatureStore keeps feature definitions and values in one place, which helps to prevent training/serving skew.
+- `fs.materialize()` writes rows, and repeating a write creates no duplicates.
+- `get_features()` returns the latest values, and `get_features(timestamp=T)` returns the values as of `T`.
+- `group.materialize()` reads a time window as a polars `LazyFrame`.
+- `@feature` describes a computed column with a polars expression.
+- `FeatureRegistry` freezes each schema version. To change the fields, make a new version.
 
 ## Next Chapter
 

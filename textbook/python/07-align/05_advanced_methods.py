@@ -4,15 +4,16 @@
 # ════════════════════════════════════════════════════════════════════════
 # Kailash SDK Textbook — Align / Advanced Alignment Methods
 # ════════════════════════════════════════════════════════════════════════
-# OBJECTIVE: Configure advanced alignment methods (KTO, ORPO, GRPO, RLOO,
-#            OnlineDPO)
+# OBJECTIVE: Configure advanced alignment methods (KTO, GRPO, RLOO) and
+#            choose between them
 # LEVEL: Advanced
 # PARITY: Full — Rust has equivalent config structs
-# VALIDATES: KTOConfig, ORPOConfig, GRPOConfig, RLOOConfig, OnlineDPOConfig
+# VALIDATES: KTOConfig, GRPOConfig, RLOOConfig, METHOD_REGISTRY metadata
 #
 # Run: uv run python textbook/python/07-align/05_advanced_methods.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import os
@@ -22,6 +23,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from kailash_align import (
+    METHOD_REGISTRY,
     AlignmentConfig,
     GRPOConfig,
     KTOConfig,
@@ -29,9 +31,11 @@ from kailash_align import (
     ORPOConfig,
     RLOOConfig,
 )
-from kailash_align.method_registry import METHOD_REGISTRY
+from kailash_align.exceptions import TrainingError
 
-model_id = os.environ.get("DEFAULT_LLM_MODEL", "meta-llama/Llama-3.1-8B")
+# Fine-tuning needs a Hugging Face model id. Set SFT_BASE_MODEL in .env.
+# This tutorial does not load the model, so a placeholder name is enough.
+model_id = os.environ.get("SFT_BASE_MODEL") or "your-org/your-base-model"
 
 # ── 1. KTOConfig — Unpaired binary feedback ────────────────────────
 # KTO works with (prompt, completion, label) triples instead of
@@ -44,7 +48,6 @@ assert kto.beta == 0.1
 assert kto.desirable_weight == 1.0
 assert kto.undesirable_weight == 1.0
 assert kto.max_length == 1024
-assert kto.max_prompt_length == 512
 
 # Custom KTO with asymmetric weighting
 kto_custom = KTOConfig(
@@ -78,26 +81,7 @@ assert "prompt" in kto_method.dataset_required_columns
 assert "completion" in kto_method.dataset_required_columns
 assert "label" in kto_method.dataset_required_columns
 
-# ── 2. ORPOConfig — Monolithic SFT + preference ────────────────────
-# ORPO combines SFT and preference alignment in one pass,
-# eliminating the need for sft_then_dpo two-stage pipeline.
-
-orpo = ORPOConfig()
-
-assert orpo.learning_rate == 8e-6, "ORPO paper recommends 8e-6"
-assert orpo.beta == 0.1
-assert orpo.max_length == 1024
-assert orpo.max_prompt_length == 512
-
-# ORPO method metadata
-orpo_method = METHOD_REGISTRY["orpo"]
-assert orpo_method.category == "monolithic"
-assert orpo_method.requires_preference_data is True
-assert "prompt" in orpo_method.dataset_required_columns
-assert "chosen" in orpo_method.dataset_required_columns
-assert "rejected" in orpo_method.dataset_required_columns
-
-# ── 3. GRPOConfig — Online RL (DeepSeek-R1 method) ─────────────────
+# ── 2. GRPOConfig — Online RL with reward functions ────────────────
 # GRPO generates completions online and scores them with reward functions.
 # Requires reward functions from RewardRegistry.
 
@@ -168,7 +152,7 @@ assert grpo_method.requires_reward_func is True
 assert grpo_method.requires_generation_backend is True
 assert "prompt" in grpo_method.dataset_required_columns
 
-# ── 4. RLOOConfig — REINFORCE Leave-One-Out ────────────────────────
+# ── 3. RLOOConfig — REINFORCE Leave-One-Out ────────────────────────
 # RLOO uses a leave-one-out baseline for variance reduction.
 # Same infrastructure as GRPO but different optimization.
 
@@ -197,43 +181,42 @@ rloo_method = METHOD_REGISTRY["rloo"]
 assert rloo_method.category == "online"
 assert rloo_method.requires_reward_func is True
 
-# ── 5. OnlineDPOConfig — DPO with online generation ────────────────
-# Online DPO generates completions online and uses a reward model to
-# score pairs, then applies DPO loss.
+# ── 4. KTO, GRPO or RLOO: which one? ───────────────────────────────
+# Look at the data you have:
+#   pairs (prompt, chosen, rejected)   -> DPO (see 04_dpo_config.py)
+#   single answers marked good or bad  -> KTO
+#   only prompts, plus a way to score  -> GRPO or RLOO
 
-online_dpo = OnlineDPOConfig()
+assert METHOD_REGISTRY["dpo"].requires_preference_data is True
+assert METHOD_REGISTRY["kto"].requires_preference_data is False
+assert METHOD_REGISTRY["grpo"].requires_reward_func is True
 
-assert online_dpo.beta == 0.1
-assert online_dpo.max_length == 2048
-assert online_dpo.max_prompt_length == 512
-assert online_dpo.max_completion_length == 512
-assert online_dpo.use_vllm is False
+# ── 5. ORPO and Online DPO: use DPO or GRPO instead ────────────────
+# You may read about two more methods, ORPO and Online DPO. The TRL library
+# no longer includes their trainers, so kailash-align cannot train with
+# them. AlignmentConfig rejects both names.
 
-# Custom OnlineDPO
-online_dpo_custom = OnlineDPOConfig(
-    beta=0.2,
-    max_completion_length=1024,
-    learning_rate=3e-5,
-)
-assert online_dpo_custom.beta == 0.2
-assert online_dpo_custom.max_completion_length == 1024
+for removed_method in ("orpo", "online_dpo"):
+    assert removed_method not in METHOD_REGISTRY
+    try:
+        AlignmentConfig(method=removed_method, base_model_id=model_id)
+        assert False, "Should have raised ValueError"
+    except ValueError as e:
+        assert "Unknown training method" in str(e)
 
-# Beta validation (same as DPO)
-try:
-    OnlineDPOConfig(beta=0.0)
-    assert False, "Should have raised ValueError"
-except ValueError:
-    pass
-
-# OnlineDPO method metadata — does NOT require reward_func
-online_dpo_method = METHOD_REGISTRY["online_dpo"]
-assert online_dpo_method.category == "online"
-assert online_dpo_method.requires_reward_func is False
-assert online_dpo_method.requires_generation_backend is True
+# The classes ORPOConfig and OnlineDPOConfig can still be imported. They
+# only point you to the methods that work.
+for removed_config in (ORPOConfig(), OnlineDPOConfig()):
+    try:
+        removed_config.to_trl_config(output_dir="unused")
+        assert False, "Should have raised TrainingError"
+    except TrainingError as e:
+        assert "method='dpo'" in str(e)  # For paired data
+        assert "method='grpo'" in str(e)  # For reward functions
 
 # ── 6. bf16/fp16 mutual exclusion on all configs ───────────────────
 
-for ConfigClass in (KTOConfig, ORPOConfig, GRPOConfig, RLOOConfig, OnlineDPOConfig):
+for ConfigClass in (KTOConfig, GRPOConfig, RLOOConfig):
     try:
         ConfigClass(bf16=True, fp16=True)
         assert False, f"{ConfigClass.__name__} should reject bf16+fp16"
@@ -242,7 +225,7 @@ for ConfigClass in (KTOConfig, ORPOConfig, GRPOConfig, RLOOConfig, OnlineDPOConf
 
 # ── 7. All configs are frozen dataclasses ───────────────────────────
 
-for config_obj in (kto, orpo, grpo, rloo, online_dpo):
+for config_obj in (kto, grpo, rloo):
     try:
         config_obj.learning_rate = 999.0  # type: ignore[misc]
         assert False, f"{type(config_obj).__name__} should be frozen"
@@ -252,9 +235,19 @@ for config_obj in (kto, orpo, grpo, rloo, online_dpo):
 # ── 8. Auto-creation in AlignmentConfig ─────────────────────────────
 # When method-specific config is None, AlignmentConfig creates defaults.
 
-for method in ("kto", "orpo", "grpo", "rloo", "online_dpo"):
+for method in ("kto", "grpo", "rloo"):
     cfg = AlignmentConfig(method=method, base_model_id=model_id)
     sub = getattr(cfg, method)
     assert sub is not None, f"{method} config should be auto-created"
+
+# GRPO and RLOO also need reward functions. validate() warns you until you
+# name them in reward_funcs. (Names come from the RewardRegistry.)
+no_reward = AlignmentConfig(method="grpo", base_model_id=model_id)
+assert any("reward_funcs" in w for w in no_reward.validate())
+
+with_reward = AlignmentConfig(
+    method="grpo", base_model_id=model_id, reward_funcs=["my_reward"]
+)
+assert with_reward.validate() == []
 
 print("PASS: 07-align/05_advanced_methods")

@@ -58,7 +58,7 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <ol>
 <li><strong>Tree-based</strong> &mdash; Uses <code>model.feature_importances_</code> (RandomForest, GradientBoosting)</li>
 <li><strong>Coefficient-based</strong> &mdash; Uses <code>abs(model.coef_)</code> (LogisticRegression, Ridge)</li>
-<li><strong>Permutation-based</strong> &mdash; Fallback when neither attribute exists but <code>X</code> and <code>y</code> are provided</li>
+<li><strong>Permutation-based</strong> &mdash; Fallback when neither attribute exists but <code>X</code> and <code>y</code> are provided: each feature is shuffled in turn to see how much the score drops. The model must be a fitted scikit-learn estimator</li>
 </ol>
 
 <h2>Key API Reference</h2>
@@ -67,28 +67,34 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <tr><td><code>viz.confusion_matrix(y_true, y_pred, labels=None)</code></td><td>Heatmap Figure</td></tr>
 <tr><td><code>viz.roc_curve(y_true, y_scores)</code></td><td>Figure with AUC in title</td></tr>
 <tr><td><code>viz.precision_recall_curve(y_true, y_scores)</code></td><td>Figure with AP in title</td></tr>
-<tr><td><code>viz.feature_importance(model, names, top_n=20)</code></td><td>Horizontal bar Figure</td></tr>
+<tr><td><code>viz.feature_importance(model, feature_names, top_n=20, *, X=None, y=None)</code></td><td>Horizontal bar Figure</td></tr>
 <tr><td><code>viz.learning_curve(model, X, y, cv=5)</code></td><td>Line chart Figure</td></tr>
 <tr><td><code>viz.residuals(y_true, y_pred)</code></td><td>Scatter + histogram Figure</td></tr>
 <tr><td><code>viz.calibration_curve(y_true, y_proba, n_bins=10)</code></td><td>Calibration Figure</td></tr>
 <tr><td><code>viz.metric_comparison(results)</code></td><td>Grouped bar Figure</td></tr>
-<tr><td><code>viz.training_history(metrics, x_label="Epoch")</code></td><td>Multi-line Figure</td></tr>
+<tr><td><code>viz.training_history(metrics, x_label="Epoch", y_label="Value")</code></td><td>Multi-line Figure</td></tr>
 </table>
 
 <h2>Code Walkthrough</h2>
 
 <h3>Step 1: Create a ModelVisualizer</h3>
-<pre><code class="language-python">from kailash_ml.engines.model_visualizer import ModelVisualizer
+<pre><code class="language-python">from kailash_ml import ModelVisualizer
 viz = ModelVisualizer()</code></pre>
+
+<p>Creating a <code>ModelVisualizer</code> prints an <code>ExperimentalWarning</code>. This is expected: the API may still change in a later release.</p>
 
 <h3>Step 2: Train a Classifier</h3>
 <pre><code class="language-python">from sklearn.datasets import make_classification
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 
-X_cls, y_cls = make_classification(n_samples=200, n_features=5, random_state=42)
+X_cls, y_cls = make_classification(
+    n_samples=200, n_features=5, n_informative=3, random_state=42
+)
 feature_names = [f"feat_{i}" for i in range(5)]
-X_train, X_test, y_train, y_test = train_test_split(X_cls, y_cls, test_size=0.3)
+X_train, X_test, y_train, y_test = train_test_split(
+    X_cls, y_cls, test_size=0.3, random_state=42
+)
 
 clf = RandomForestClassifier(n_estimators=20, random_state=42)
 clf.fit(X_train, y_train)
@@ -106,9 +112,25 @@ fig_cm_labeled = viz.confusion_matrix(y_test, y_pred, labels=["No", "Yes"])</cod
 
 <h3>Step 5: Feature Importance</h3>
 <pre><code class="language-python">fig_fi = viz.feature_importance(clf, feature_names)
-fig_fi_top3 = viz.feature_importance(clf, feature_names, top_n=3)</code></pre>
+fig_fi_top3 = viz.feature_importance(clf, feature_names, top_n=3)
 
-<h3>Step 6: Metric Comparison</h3>
+# Works with coefficient-based models too
+from sklearn.linear_model import LogisticRegression
+lr = LogisticRegression(random_state=42, max_iter=200)
+lr.fit(X_train, y_train)
+fig_fi_lr = viz.feature_importance(lr, feature_names)
+
+# No built-in importances? Pass X and y to measure them by shuffling
+from sklearn.neighbors import KNeighborsClassifier
+knn = KNeighborsClassifier(n_neighbors=5)
+knn.fit(X_train, y_train)
+fig_perm = viz.feature_importance(knn, feature_names, X=X_test, y=y_test)</code></pre>
+
+<h3>Step 6: Calibration Curve</h3>
+<pre><code class="language-python">fig_cal = viz.calibration_curve(y_test, y_proba, n_bins=5)
+assert fig_cal.layout.title.text == "Calibration Curve"</code></pre>
+
+<h3>Step 7: Metric Comparison</h3>
 <pre><code class="language-python">comparison_results = {
     "RandomForest": {"accuracy": 0.95, "f1": 0.93, "precision": 0.94},
     "LogisticRegression": {"accuracy": 0.88, "f1": 0.85, "precision": 0.87},
@@ -116,7 +138,7 @@ fig_fi_top3 = viz.feature_importance(clf, feature_names, top_n=3)</code></pre>
 }
 fig_mc = viz.metric_comparison(comparison_results)</code></pre>
 
-<h3>Step 7: Training History</h3>
+<h3>Step 8: Training History</h3>
 <pre><code class="language-python">history = {
     "train_loss": [0.9, 0.7, 0.5, 0.35, 0.25, 0.18, 0.12, 0.08],
     "val_loss": [1.0, 0.8, 0.65, 0.55, 0.5, 0.48, 0.47, 0.46],
@@ -145,7 +167,7 @@ fig_th = viz.training_history(history)</code></pre>
 <h2>Key Takeaways</h2>
 <ul>
 <li>ModelVisualizer is stateless &mdash; pass in data, get back a Plotly Figure.</li>
-<li>Eight methods cover confusion matrices, ROC/PR curves, feature importance, residuals, calibration, metric comparison, and training history.</li>
+<li>Nine charts cover confusion matrices, ROC and PR curves, feature importance, learning curves, residuals, calibration, metric comparison, and training history.</li>
 <li>Feature importance supports tree-based, coefficient-based, and permutation-based sources.</li>
 <li>All methods validate inputs and raise clear errors for edge cases.</li>
 </ul>

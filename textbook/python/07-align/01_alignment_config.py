@@ -12,6 +12,7 @@
 # Run: uv run python textbook/python/07-align/01_alignment_config.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import os
@@ -20,13 +21,19 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from kailash_align import AlignmentConfig
-from kailash_align.config import LoRAConfig, SFTConfig, DPOConfig
-from kailash_align.method_registry import METHOD_REGISTRY
+from kailash_align import (
+    METHOD_REGISTRY,
+    AlignmentConfig,
+    DPOConfig,
+    LoRAConfig,
+    SFTConfig,
+)
 
 # ── 1. Default AlignmentConfig requires a base_model_id ─────────────
 
-model_id = os.environ.get("DEFAULT_LLM_MODEL", "meta-llama/Llama-3.1-8B")
+# Fine-tuning needs a Hugging Face model id. Set SFT_BASE_MODEL in .env.
+# This tutorial does not load the model, so a placeholder name is enough.
+model_id = os.environ.get("SFT_BASE_MODEL") or "your-org/your-base-model"
 
 config = AlignmentConfig(
     method="sft",
@@ -54,17 +61,31 @@ try:
 except ValueError:
     pass  # Expected: unknown training method
 
-# ── 4. All registered methods are accepted ──────────────────────────
-# METHOD_REGISTRY contains all 12 built-in methods.
+# ── 4. Registered methods ───────────────────────────────────────────
+# METHOD_REGISTRY lists the names that AlignmentConfig accepts.
 
-registered_methods = sorted(METHOD_REGISTRY.keys())
-assert (
-    len(registered_methods) >= 11
-), f"Expected at least 11 methods, got {len(registered_methods)}"
+assert sorted(METHOD_REGISTRY) == [
+    "bco",
+    "cpo",
+    "dpo",
+    "grpo",
+    "kto",
+    "nash_md",
+    "ppo",
+    "rloo",
+    "sft",
+    "xpo",
+]
 
-for method_name in ["sft", "dpo", "kto", "orpo", "grpo", "rloo", "online_dpo"]:
+# Use these five. Their trainers come with the TRL library that
+# kailash-align installs.
+for method_name in ["sft", "dpo", "kto", "grpo", "rloo"]:
     cfg = AlignmentConfig(method=method_name, base_model_id=model_id)
     assert cfg.method == method_name
+
+# The other five (bco, cpo, nash_md, ppo, xpo) are experimental. A config
+# accepts the name, but training stops with a TrainingError if your TRL
+# version does not include the trainer.
 
 # ── 5. The special 'sft_then_dpo' combo method ─────────────────────
 # sft_then_dpo is not in METHOD_REGISTRY but is valid.
@@ -103,8 +124,9 @@ assert warnings == [], f"SFT config should be valid, got warnings: {warnings}"
 kto_config = AlignmentConfig(method="kto", base_model_id=model_id)
 assert kto_config.kto is not None, "KTO config auto-created"
 
-orpo_config = AlignmentConfig(method="orpo", base_model_id=model_id)
-assert orpo_config.orpo is not None, "ORPO config auto-created"
+grpo_config = AlignmentConfig(method="grpo", base_model_id=model_id)
+assert grpo_config.grpo is not None, "GRPO config auto-created"
+assert grpo_config.kto is None, "Only the chosen method gets a config"
 
 # ── 9. get_method_config() dispatches to the right sub-config ───────
 
@@ -117,7 +139,7 @@ dpo_sub = cfg.get_method_config("dpo")
 assert dpo_sub is cfg.dpo
 assert dpo_sub.beta == 0.2
 
-# For unknown methods, falls back to SFT config
+# Methods without their own config class fall back to the SFT config
 sft_fallback = cfg.get_method_config("cpo")
 assert sft_fallback is cfg.sft, "Experimental methods fall back to SFT config"
 

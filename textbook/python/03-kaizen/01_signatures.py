@@ -7,12 +7,14 @@
 # OBJECTIVE: Define AI agent interfaces using Signature, InputField, OutputField
 # LEVEL: Basic
 # PARITY: Equivalent — Rust uses AgentConfig struct; Python uses class-based
-#         Signature with metaclass (DSPy-inspired declarative pattern)
-# VALIDATES: Signature, InputField, OutputField, class-based and programmatic
+#         Signature with metaclass (declarative pattern)
+# VALIDATES: Signature, InputField, OutputField, field dictionaries,
+#            instance properties, class-based and programmatic
 #
 # Run: uv run python textbook/python/03-kaizen/01_signatures.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 from kaizen import Signature, InputField, OutputField
@@ -41,17 +43,31 @@ assert "context" in QASignature._signature_inputs
 assert "answer" in QASignature._signature_outputs
 assert "confidence" in QASignature._signature_outputs
 
-# Check input field properties
+# Each field is stored as a plain dictionary, not as an InputField object.
+# Its keys are: type, desc, default, required, metadata.
+# (Output fields have only: type, desc, metadata.)
 question_field = QASignature._signature_inputs["question"]
-assert isinstance(question_field, InputField)
-assert question_field.required is True, "No default → required"
+assert isinstance(question_field, dict)
+assert question_field["type"] is str
+assert question_field["desc"] == "The question to answer"
+assert question_field["required"] is True, "No default → required"
 
 context_field = QASignature._signature_inputs["context"]
-assert context_field.required is False, "Has default → optional"
-assert context_field.default == ""
+assert context_field["required"] is False, "Has default → optional"
+assert context_field["default"] == ""
 
-print(f"QA inputs: {list(QASignature._signature_inputs.keys())}")
-print(f"QA outputs: {list(QASignature._signature_outputs.keys())}")
+confidence_field = QASignature._signature_outputs["confidence"]
+assert confidence_field["type"] is float, "The annotation sets the expected type"
+
+# An instance gives you the same information through public properties.
+qa = QASignature()
+assert qa.inputs == ["question", "context"]
+assert qa.outputs == ["answer", "confidence"]
+assert qa.input_fields["question"]["required"] is True
+assert qa.instructions == "You are a helpful question-answering assistant."
+
+print(f"QA inputs: {qa.inputs}")
+print(f"QA outputs: {qa.outputs}")
 
 # ── 2. Signature with intent and guidelines ─────────────────────────
 # __intent__ defines WHY the agent exists (high-level purpose).
@@ -79,7 +95,11 @@ assert CustomerSupportSignature._signature_intent == (
 )
 assert len(CustomerSupportSignature._signature_guidelines) == 3
 
-# ── 3. Programmatic Signature (backward-compatible) ─────────────────
+support = CustomerSupportSignature()
+assert support.intent == "Resolve customer issues efficiently and empathetically"
+assert support.guidelines[1] == "Use empathetic language"
+
+# ── 3. Programmatic Signature ───────────────────────────────────────
 # For dynamic use cases where inputs/outputs aren't known at class time.
 
 sig = Signature(
@@ -89,7 +109,9 @@ sig = Signature(
     description="Search for relevant information",
 )
 
-assert sig is not None, "Programmatic signature creation works"
+assert sig.inputs == ["query", "context"]
+assert sig.outputs == ["result"]
+assert sig.name == "search"
 
 # ── 4. Signature inheritance ────────────────────────────────────────
 # Signatures can be extended via inheritance. Child fields merge with
@@ -120,7 +142,8 @@ assert len(EmptySignature._signature_inputs) == 0
 assert len(EmptySignature._signature_outputs) == 0
 
 # ── 6. Field metadata ──────────────────────────────────────────────
-# Additional kwargs on InputField/OutputField are stored as metadata.
+# Additional kwargs on InputField/OutputField are stored under the
+# field's "metadata" key.
 
 
 class RichSignature(Signature):
@@ -135,7 +158,7 @@ class RichSignature(Signature):
 
 
 data_field = RichSignature._signature_inputs["data"]
-assert data_field.metadata.get("format") == "json"
-assert data_field.metadata.get("max_length") == 10000
+assert data_field["metadata"]["format"] == "json"
+assert data_field["metadata"]["max_length"] == 10000
 
 print("PASS: 03-kaizen/01_signatures")

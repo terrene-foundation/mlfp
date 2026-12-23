@@ -22,18 +22,18 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
 </head>
 <body>
-  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="index.html">Nexus</a></p></header>
+  <header><p><a href="../index.html">Kailash SDK Textbook</a> / <a href="../index.html">Nexus</a></p></header>
 
   <h1>Chapter 7: Event Bus</h1>
 
   <h2>Overview</h2>
-  <p>The EventBus is Nexus's internal event system for event-driven architectures. It provides thread-safe publishing, async subscriptions with optional filtering, bounded history with LRU eviction, and round-trip serialization.</p>
+  <p>The EventBus is Nexus's internal event system for event-driven architectures. It provides thread-safe publishing, async subscriptions with optional filtering, bounded history that drops the oldest events first, and round-trip serialization.</p>
 
   <h2>Concepts</h2>
 
   <h3>Event Types</h3>
   <table>
-    <tr><th>Event Type</th><th>Value</th><th>When Published</th></tr>
+    <tr><th>Event Type</th><th>Value</th><th>Meaning</th></tr>
     <tr><td><code>HANDLER_REGISTERED</code></td><td><code>"handler.registered"</code></td><td>New handler added</td></tr>
     <tr><td><code>HANDLER_CALLED</code></td><td><code>"handler.called"</code></td><td>Handler begins execution</td></tr>
     <tr><td><code>HANDLER_COMPLETED</code></td><td><code>"handler.completed"</code></td><td>Handler finishes successfully</td></tr>
@@ -41,6 +41,8 @@
     <tr><td><code>HEALTH_CHECK</code></td><td><code>"health.check"</code></td><td>Health check performed</td></tr>
     <tr><td><code>CUSTOM</code></td><td><code>"custom"</code></td><td>Application-defined</td></tr>
   </table>
+
+  <p>Nexus publishes <code>HANDLER_REGISTERED</code> for you. Publish the other types from your own code, as Step 2 shows.</p>
 
   <h3>Janus Queue Bridge</h3>
   <p>The EventBus uses <code>janus.Queue</code> to bridge synchronous publishers (any thread) and asynchronous consumers (SSE endpoint, subscribers). <code>publish()</code> writes to the sync side; the dispatch loop reads from the async side.</p>

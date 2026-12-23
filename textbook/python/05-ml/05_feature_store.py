@@ -4,229 +4,269 @@
 # ════════════════════════════════════════════════════════════════════════
 # Kailash SDK Textbook — ML / FeatureStore
 # ════════════════════════════════════════════════════════════════════════
-# OBJECTIVE: Register feature schemas, compute and store features, then
-#            retrieve them with point-in-time correctness via
-#            get_features() and get_training_set().
+# OBJECTIVE: Define a feature schema, write feature rows to a store, then
+#            read them back as they were at a chosen moment, so that
+#            training data never contains future values.
 # LEVEL: Intermediate
 # PARITY: Python-only (kailash-ml has no Rust counterpart)
-# VALIDATES: FeatureStore, FeatureSchema, FeatureField — register_features(),
-#            compute(), store(), get_features(), get_training_set(),
-#            get_features_lazy(), list_schemas()
+# VALIDATES: FeatureStore, FeatureSchema, FeatureField, FeatureGroup,
+#            @feature, FeatureRegistry — FeatureStore.materialize(),
+#            get_features(); FeatureGroup.materialize(), add_feature();
+#            FeatureRegistry.register(), get(), list()
 #
 # Run: uv run python textbook/python/05-ml/05_feature_store.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+import logging
+import tempfile
+from datetime import datetime
+from pathlib import Path
 
 import polars as pl
 
-from kailash.db.connection import ConnectionManager
-from kailash_ml import FeatureField, FeatureSchema
-from kailash_ml import FeatureStore
+from dataflow import DataFlow
+from kailash_ml.errors import (
+    FeatureStoreError,
+    FeatureVersionImmutableError,
+    TenantRequiredError,
+)
+
+# Import the schema classes from kailash_ml.features.  FeatureStore does not
+# accept the top-level kailash_ml.FeatureSchema, which belongs to
+# FeatureEngineer and TrainingPipeline.
+from kailash_ml.features import (
+    FeatureField,
+    FeatureGroup,
+    FeatureRegistry,
+    FeatureSchema,
+    FeatureStore,
+    feature,
+)
+
+JANUARY = datetime(2026, 1, 1)
+FEBRUARY = datetime(2026, 2, 1)
 
 
-async def main() -> None:
-    # ── 1. Set up ConnectionManager (in-memory SQLite) ──────────────────
-    # FeatureStore uses ConnectionManager directly (not Express).
-    # Point-in-time queries need window functions that Express cannot
-    # express.
+async def run_tutorial(db: DataFlow) -> None:
+    # ── 1. Create the FeatureStore ──────────────────────────────────────
+    # FeatureStore keeps its tables in a DataFlow database.  Every call
+    # needs a tenant (whose data this is).  "_single" means that there is
+    # only one, and setting it here saves passing it to every call.
 
-    conn = ConnectionManager("sqlite:///:memory:")
-    await conn.initialize()
-
-    # ── 2. Create FeatureStore with default table prefix ────────────────
-
-    fs = FeatureStore(conn, table_prefix="kml_feat_")
+    fs = FeatureStore(db, default_tenant_id="_single")
     assert isinstance(fs, FeatureStore)
 
-    # initialize() creates internal metadata tables (idempotent)
-    await fs.initialize()
-
-    # ── 3. Define a FeatureSchema ───────────────────────────────────────
-    # Schema declares the entity_id column, optional timestamp column,
-    # and feature columns with their dtypes.
+    # ── 2. Define a FeatureSchema ───────────────────────────────────────
+    # The schema names the feature columns, the column that identifies each
+    # entity (here, a user), and the column that says when a value was true.
 
     schema = FeatureSchema(
         name="user_churn",
-        features=[
+        version=1,
+        fields=[
             FeatureField(name="age", dtype="float64"),
             FeatureField(name="tenure_months", dtype="float64"),
             FeatureField(name="monthly_charges", dtype="float64"),
         ],
         entity_id_column="user_id",
+        timestamp_column="event_time",
     )
+    assert schema.field_names == ["age", "tenure_months", "monthly_charges"]
 
-    # ── 4. Register the schema ──────────────────────────────────────────
-    # register_features() creates the backing table.  Idempotent --
-    # re-registering with the same schema is a no-op.
+    # ── 3. Wrap the schema in a FeatureGroup ────────────────────────────
+    # A FeatureGroup connects a schema to a database.
 
-    await fs.register_features(schema)
+    group = FeatureGroup(schema, dataflow=db)
+    assert group.name == "user_churn"
 
-    # Re-registering the same schema is safe (no error)
-    await fs.register_features(schema)
+    # ── 4. Create synthetic feature data ────────────────────────────────
+    # 20 users, measured twice: on 1 January and on 1 February.  Their
+    # charges go up by 30 in between.
 
-    # ── 5. Verify schema listing ────────────────────────────────────────
-
-    schemas = await fs.list_schemas()
-    assert isinstance(schemas, list)
-    assert len(schemas) >= 1
-    names = [s["schema_name"] for s in schemas]
-    assert "user_churn" in names
-
-    # ── 6. Create synthetic feature data ────────────────────────────────
-
-    raw_data = pl.DataFrame(
+    users = [f"u{i}" for i in range(20)]
+    january = pl.DataFrame(
         {
-            "user_id": [f"u{i}" for i in range(20)],
+            "user_id": users,
+            "event_time": [JANUARY] * 20,
             "age": [25.0 + i for i in range(20)],
             "tenure_months": [1.0 + i * 2 for i in range(20)],
             "monthly_charges": [50.0 + i * 5.0 for i in range(20)],
         }
     )
-
-    # ── 7. compute() — validate and project to schema ───────────────────
-    # compute() checks that all required columns exist, validates
-    # nullable constraints, and projects to schema columns only.
-
-    computed = fs.compute(raw_data, schema)
-    assert isinstance(computed, pl.DataFrame)
-    assert "user_id" in computed.columns
-    assert "age" in computed.columns
-    assert computed.height == 20
-
-    # ── 8. store() — persist features to the database ───────────────────
-
-    stored_count = await fs.store(computed, schema)
-    assert stored_count == 20
-
-    # ── 9. get_features() — retrieve by entity IDs ──────────────────────
-
-    features = await fs.get_features(
-        entity_ids=["u0", "u1", "u2"],
-        feature_names=["age", "tenure_months"],
-        schema=schema,
+    february = january.with_columns(
+        pl.lit(FEBRUARY).alias("event_time"),
+        pl.col("tenure_months") + 1.0,
+        pl.col("monthly_charges") + 30.0,
     )
 
-    assert isinstance(features, pl.DataFrame)
-    assert features.height == 3
-    assert "user_id" in features.columns
-    assert "age" in features.columns
-    assert "tenure_months" in features.columns
+    # ── 5. materialize() — write the features to the store ──────────────
+    # The table is created on the first write.  The result tells you how
+    # many rows were written and gives a fingerprint of the data.
 
-    # ── 10. get_features() — entity not found returns row ────────────────
+    result = await fs.materialize(group, pl.concat([january, february]))
+    assert result["row_count"] == 40
+    assert result["lineage_hash"].startswith("sha256:")
 
-    missing = await fs.get_features(
-        entity_ids=["nonexistent"],
-        feature_names=["age"],
-        schema=schema,
-    )
-    # Non-matching entities return empty DataFrame
+    # Writing the same rows again changes nothing: same fingerprint, and no
+    # duplicate rows.
+    again = await fs.materialize(group, pl.concat([january, february]))
+    assert again["lineage_hash"] == result["lineage_hash"]
+
+    # ── 6. get_features() — the latest values ───────────────────────────
+    # You get one row per user, holding that user's newest values.
+
+    latest = await fs.get_features(schema)
+    assert isinstance(latest, pl.DataFrame)
+    assert latest.height == 20
+    assert latest.columns == ["user_id", "age", "tenure_months", "monthly_charges"]
+
+    # ── 7. get_features() — chosen entities only ────────────────────────
+
+    some = await fs.get_features(schema, entity_ids=["u0", "u1", "u2"])
+    assert some.height == 3
+
+    # Unknown entities are left out, so this result is empty
+    missing = await fs.get_features(schema, entity_ids=["nonexistent"])
     assert missing.height == 0
 
-    # ── 11. get_training_set() — retrieve by time window ─────────────────
-    # Returns all feature rows where created_at falls within [start, end].
+    # ── 8. get_features(timestamp=) — values as of a past moment ────────
+    # This is a point-in-time read.  For each user you get the newest row
+    # whose event_time is at or before the timestamp.  A model for
+    # mid-January must not see the February charges.
 
-    now = datetime.now(timezone.utc)
-    one_hour_ago = now - timedelta(hours=1)
-    one_hour_later = now + timedelta(hours=1)
-
-    training_set = await fs.get_training_set(
-        schema,
-        start=one_hour_ago,
-        end=one_hour_later,
+    mid_january = await fs.get_features(
+        schema, timestamp=datetime(2026, 1, 15), entity_ids=["u0"]
     )
-    assert isinstance(training_set, pl.DataFrame)
-    assert training_set.height == 20  # All rows within time window
+    assert mid_january["monthly_charges"].to_list() == [50.0]
 
-    # Empty window returns empty DataFrame
-    far_past = datetime(2020, 1, 1, tzinfo=timezone.utc)
-    far_past_end = datetime(2020, 1, 2, tzinfo=timezone.utc)
-    empty_training = await fs.get_training_set(schema, start=far_past, end=far_past_end)
-    assert empty_training.height == 0
+    now = await fs.get_features(schema, entity_ids=["u0"])
+    assert now["monthly_charges"].to_list() == [80.0]
 
-    # ── 12. get_features_lazy() — LazyFrame for streaming ────────────────
+    # Before the first measurement, nothing was known
+    too_early = await fs.get_features(schema, timestamp=datetime(2025, 1, 1))
+    assert too_early.height == 0
 
-    lazy_features = await fs.get_features_lazy(
-        entity_ids=["u0", "u5"],
-        feature_names=["age", "monthly_charges"],
-        schema=schema,
+    # ── 9. FeatureGroup.materialize() — read a time window lazily ───────
+    # On a group, materialize() reads.  It returns a polars LazyFrame: a
+    # query plan you can extend before you collect() the result.  You still
+    # get one row per user, the newest inside the window.
+
+    window = group.materialize(
+        tenant_id="_single", since=datetime(2026, 1, 15), until=datetime(2026, 3, 1)
     )
-    assert isinstance(lazy_features, pl.LazyFrame)
+    assert isinstance(window, pl.LazyFrame)
+    high_charges = window.filter(pl.col("monthly_charges") > 100.0).collect()
+    assert high_charges.height == 15
 
-    # Collect to verify contents
-    collected = lazy_features.collect()
-    assert isinstance(collected, pl.DataFrame)
-    assert collected.height == 2
+    # ── 10. @feature — a column computed from other columns ─────────────
+    # The function returns a polars expression.  add_feature() returns a new
+    # group and leaves the original unchanged.
 
-    # ── 13. compute() — validates missing columns ────────────────────────
+    @feature(name="yearly_charges", dtype="float64")
+    def yearly_charges() -> pl.Expr:
+        return pl.col("monthly_charges") * 12
 
-    incomplete_data = pl.DataFrame(
-        {
-            "user_id": ["u0"],
-            "age": [30.0],
-            # Missing: tenure_months, monthly_charges
-        }
-    )
+    group_with_yearly = group.add_feature(yearly_charges)
+    yearly = group_with_yearly.materialize(tenant_id="_single").collect()
+    assert "yearly_charges" in yearly.columns
+    u0 = yearly.filter(pl.col("user_id") == "u0")
+    assert u0["yearly_charges"].to_list() == [960.0]
+    assert len(group.features) == 0
 
-    try:
-        fs.compute(incomplete_data, schema)
-        assert False, "Should raise ValueError for missing columns"
-    except ValueError as e:
-        assert "missing" in str(e).lower()
+    # ── 11. FeatureRegistry — a record of every schema version ──────────
 
-    # ── 14. compute() — validates nullable constraints ───────────────────
+    registry = FeatureRegistry(db)
+    await registry.register(group)
 
-    strict_schema = FeatureSchema(
-        name="strict_features",
-        features=[
-            FeatureField(name="value", dtype="float64", nullable=False),
-        ],
-        entity_id_column="entity_id",
-    )
+    # Registering the same schema again is safe
+    await registry.register(group)
 
-    null_data = pl.DataFrame(
-        {
-            "entity_id": ["a", "b"],
-            "value": [1.0, None],
-        }
-    )
+    groups = await registry.list()
+    assert [(g.name, g.version) for g in groups] == [("user_churn", 1)]
 
-    try:
-        fs.compute(null_data, strict_schema)
-        assert False, "Should raise ValueError for nulls in non-nullable column"
-    except ValueError as e:
-        assert "null" in str(e).lower()
+    found = await registry.get("user_churn", 1)
+    assert found.content_hash == schema.content_hash
 
-    # ── 15. Re-registering different schema raises ───────────────────────
+    # ── 12. A registered version cannot change ──────────────────────────
 
     different_schema = FeatureSchema(
-        name="user_churn",  # Same name as before
-        features=[
-            FeatureField(name="totally_different", dtype="float64"),
-        ],
+        name="user_churn",  # Same name and version as before
+        version=1,
+        fields=[FeatureField(name="totally_different", dtype="float64")],
         entity_id_column="user_id",
     )
 
     try:
-        await fs.register_features(different_schema)
-        assert False, "Should raise ValueError for schema conflict"
-    except ValueError as e:
-        assert "already registered" in str(e).lower()
+        await registry.register(FeatureGroup(different_schema))
+        assert False, "Should reject a different schema under the same version"
+    except FeatureVersionImmutableError:
+        pass  # Expected: version 1 is frozen
 
-    # ── 16. Invalid table prefix ─────────────────────────────────────────
+    # To change the fields, make a new version
+    schema_v2 = schema.with_features(
+        [*schema.fields, FeatureField(name="support_calls", dtype="int64")]
+    )
+    assert schema_v2.version == 2
+    await registry.register(FeatureGroup(schema_v2))
+    assert len(await registry.list()) == 2
+
+    # ── 13. Edge case: nulls are rejected ───────────────────────────────
+    # The store also logs each failed write.  This failure is on purpose, so
+    # we turn logging off for this one call.
+    #
+    # Fill or drop nulls before you write.  In kailash-ml 2.2.2 the store
+    # rejects a null in any field, even one declared nullable=True.
+
+    strict_schema = FeatureSchema(
+        name="strict_features",
+        fields=[FeatureField(name="value", dtype="float64", nullable=False)],
+        entity_id_column="entity_id",
+    )
+    null_data = pl.DataFrame({"entity_id": ["a", "b"], "value": [1.0, None]})
+
+    logging.disable(logging.CRITICAL)
+    try:
+        await fs.materialize(FeatureGroup(strict_schema, dataflow=db), null_data)
+        assert False, "Should raise FeatureStoreError for a null value"
+    except FeatureStoreError:
+        pass  # Expected: the database refuses the null
+    finally:
+        logging.disable(logging.NOTSET)
+
+    # ── 14. Edge case: no tenant ────────────────────────────────────────
 
     try:
-        FeatureStore(conn, table_prefix="1invalid!")
-        assert False, "Should raise ValueError for invalid prefix"
+        await FeatureStore(db).get_features(schema)
+        assert False, "Should raise TenantRequiredError without a tenant"
+    except TenantRequiredError:
+        pass  # Expected: pass tenant_id=, or set default_tenant_id
+
+    # ── 15. Edge case: invalid schema name ──────────────────────────────
+    # The name becomes a table name, so only letters, digits, and
+    # underscores are allowed, and it cannot start with a digit.
+
+    try:
+        FeatureSchema(
+            name="1invalid!", fields=[FeatureField(name="value", dtype="float64")]
+        )
+        assert False, "Should raise ValueError for an invalid name"
     except ValueError:
-        pass  # Expected: invalid table_prefix
+        pass  # Expected: invalid name
 
-    # ── 17. Clean up ─────────────────────────────────────────────────────
 
-    await conn.close()
+async def main() -> None:
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        db = DataFlow(f"sqlite:///{Path(tmp_dir) / 'features.db'}")
+        try:
+            await run_tutorial(db)
+        finally:
+            # ── 16. Clean up ─────────────────────────────────────────────
+            # Always close the database so that the program exits cleanly.
+            await db.close_async()
 
     print("PASS: 05-ml/05_feature_store")
 

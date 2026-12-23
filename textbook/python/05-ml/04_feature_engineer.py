@@ -7,8 +7,8 @@
 # OBJECTIVE: Generate and select features using the two-step pattern:
 #            generate() produces candidates, select() ranks and picks
 #            the best subset.  Covers interaction, polynomial, binning,
-#            and temporal strategies, plus importance, correlation, and
-#            mutual information selection methods.
+#            and temporal strategies, plus importance and mutual
+#            information selection, and a correlation check with polars.
 # LEVEL: Intermediate
 # PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: FeatureEngineer, GeneratedFeatures, GeneratedColumn,
@@ -17,13 +17,15 @@
 # Run: uv run python textbook/python/05-ml/04_feature_engineer.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
+
+from datetime import datetime, timedelta
 
 import polars as pl
 
-from kailash_ml import FeatureField, FeatureSchema
-from kailash_ml import (
-    FeatureEngineer,
+from kailash_ml import FeatureEngineer, FeatureField, FeatureSchema
+from kailash_ml.engines.feature_engineer import (
     FeatureRank,
     GeneratedColumn,
     GeneratedFeatures,
@@ -42,7 +44,7 @@ df = pl.DataFrame(
         "churned": [(i % 3 == 0) for i in range(100)],
     }
 )
-# Cast boolean target to int for ML
+# select() needs a numeric target, so cast the boolean to an integer
 df = df.with_columns(pl.col("churned").cast(pl.Int64))
 
 # ── 2. Define the FeatureSchema ─────────────────────────────────────
@@ -60,6 +62,8 @@ schema = FeatureSchema(
 )
 
 # ── 3. Instantiate FeatureEngineer ──────────────────────────────────
+# Creating it prints an ExperimentalWarning: the API may still change in
+# a later release.
 
 engineer = FeatureEngineer(max_features=10)
 assert isinstance(engineer, FeatureEngineer)
@@ -154,23 +158,25 @@ for rank in selected.rankings:
     assert rank.score >= 0.0
     assert rank.source in ("original", "generated")
 
-# Selected + dropped = all ranked features
+# Selected + dropped = all ranked features.  Only numeric columns are
+# ranked, so the binned (categorical) columns do not appear.
 assert len(selected.selected_columns) + len(selected.dropped_columns) == len(
     selected.rankings
 )
 
-# ── 7. Correlation-based selection ──────────────────────────────────
+# ── 7. Correlation check with polars ─────────────────────────────────
+# Correlation is a quick look at one feature against the target.  polars
+# computes it directly.  Values near 0 mean no straight-line link.
+#
+# select() also accepts method="correlation", but in kailash-ml 2.2.2 it
+# scores every feature 0.0, so that ranking tells you nothing.  Use polars
+# for correlation, and "importance" or "mutual_info" to select features.
 
-selected_corr = engineer.select(
-    candidates.data,
-    candidates,
-    target="churned",
-    method="correlation",
-    top_k=5,
-)
-
-assert selected_corr.method == "correlation"
-assert len(selected_corr.selected_columns) <= 5
+correlations = {
+    name: abs(candidates.data.select(pl.corr(name, "churned")).item())
+    for name in ["age", "income", "tenure_months", "num_products"]
+}
+assert all(0.0 <= value <= 1.0 for value in correlations.values())
 
 # ── 8. Mutual information selection ─────────────────────────────────
 
@@ -184,6 +190,8 @@ selected_mi = engineer.select(
 
 assert selected_mi.method == "mutual_info"
 assert len(selected_mi.selected_columns) <= 5
+ranked_names = {rank.column_name for rank in selected.rankings}
+assert not any(g.name in ranked_names for g in binned)
 
 # ── 9. Selective strategies ─────────────────────────────────────────
 # Generate with only polynomial features
@@ -281,5 +289,29 @@ small_selected = small_engineer.select(
 )
 # When top_k is None, max_features is used
 assert len(small_selected.selected_columns) <= 3
+
+# ── 14. Temporal strategy — features from a datetime column ─────────
+# "temporal" is not in the default strategies, so ask for it by name.  It
+# adds the day of the week, hour, and month of each datetime feature.
+
+events_df = pl.DataFrame(
+    {
+        "entity_id": ["a", "b", "c"],
+        "signup": [datetime(2026, 1, 5, 9) + timedelta(days=i) for i in range(3)],
+    }
+)
+events_schema = FeatureSchema(
+    name="events",
+    features=[FeatureField(name="signup", dtype="datetime")],
+    entity_id_column="entity_id",
+)
+temporal = engineer.generate(events_df, events_schema, strategies=["temporal"])
+assert [g.name for g in temporal.generated_columns] == [
+    "signup_dow",
+    "signup_hour",
+    "signup_month",
+]
+# 5 January 2026 is a Monday, and Monday is day 1
+assert temporal.data["signup_dow"].to_list() == [1, 2, 3]
 
 print("PASS: 05-ml/04_feature_engineer")

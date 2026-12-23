@@ -7,92 +7,239 @@
 # OBJECTIVE: Combine PACT governance + Kaizen agents + ML engines
 # LEVEL: Advanced
 # PARITY: Python-only (full stack integration)
-# VALIDATES: GovernanceEngine + GovernanceContext + GovernedSupervisor
+# VALIDATES: GovernanceEngine, GovernanceContext, PactGovernedAgent,
+#            GovernedSupervisor
 #
 # Run: uv run python textbook/python/08-integration/04_governed_pipeline.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
+import asyncio
+import os
+
+import polars as pl
+from dotenv import load_dotenv
+
+load_dotenv()
+
+from kailash.trust import ConfidentialityLevel, TrustPosture
+from kailash.trust.pact import (
+    Address,
+    GovernanceBlockedError,
+    GovernanceEngine,
+    GovernanceHeldError,
+    KnowledgeItem,
+    PactGovernedAgent,
+    RoleClearance,
+    RoleDefinition,
+    RoleEnvelope,
+    VettingStatus,
+)
+from kailash.trust.pact.config import (
+    ConstraintEnvelopeConfig,
+    DepartmentConfig,
+    FinancialConstraintConfig,
+    OperationalConstraintConfig,
+    OrgDefinition,
+    TeamConfig,
+)
+from kailash_ml import DataExplorer
+from kaizen_agents import GovernedSupervisor
+
 # ── 1. The governance + agent pattern ───────────────────────────────
-# In production, every AI agent operates within a governance envelope:
+# Every agent works inside limits that people set:
 #
-#   GovernanceEngine.compile_org(org_yaml)
-#       → GovernanceContext (frozen, immutable)
-#           → PactGovernedAgent(agent, context)
-#               → Agent can only act within its envelope
+#   GovernanceEngine      holds the organization, clearances and envelopes
+#   GovernanceContext     a read-only copy of one role's limits
+#   PactGovernedAgent     checks every tool call with the engine first
+#   GovernedSupervisor    runs the work and tracks the budget
 #
-# This prevents:
-#   - Agents accessing data above their clearance level
-#   - Agents exceeding their budget/time constraints
-#   - Agents modifying their own governance context (frozen)
+# This stops an agent that tries to:
+#   - read data above its clearance level
+#   - use a tool or spend money outside its envelope
+#   - change its own limits
 
 # ── 2. Organization structure ───────────────────────────────────────
-# PACT uses D/T/R (Department/Team/Role) addressing:
-#
-# org:
-#   departments:
-#     - name: "Data Science"
-#       teams:
-#         - name: "ML Engineering"
-#           roles:
-#             - name: "Senior ML Engineer"
-#               clearance: SECRET
-#               envelope:
-#                 max_cost_usd: 50.0
-#                 allowed_tools: [DataExplorer, TrainingPipeline, ModelRegistry]
-#
-# Address: D1-T1-R1 (first dept, first team, first role)
+# PACT addresses use D (department), T (team) and R (role). Every D and T
+# is followed by the R that heads it.
 
-from kailash.trust.pact import Address
+org = OrgDefinition(
+    org_id="ml-platform",
+    name="ML Platform",
+    departments=[DepartmentConfig(department_id="data-science", name="Data Science")],
+    teams=[TeamConfig(id="ml-eng", name="ML Engineering", workspace="ws")],
+    roles=[
+        RoleDefinition(
+            role_id="head-ds",
+            name="Head of Data Science",
+            is_primary_for_unit="data-science",
+        ),
+        RoleDefinition(
+            role_id="ml-agent",
+            name="Senior ML Engineer (agent)",
+            reports_to_role_id="head-ds",
+            is_primary_for_unit="ml-eng",
+        ),
+    ],
+)
 
-addr = Address.parse("D1-R1-T1-R1")
-assert addr.depth() == 4
+engine = GovernanceEngine(org)
 
-# ── 3. Frozen GovernanceContext ─────────────────────────────────────
-# GovernanceContext is frozen at creation — agents cannot modify it.
-# This is the anti-self-modification defense.
-#
-# from kailash.trust.pact import GovernanceContext, GovernanceEngine
-#
-# engine = GovernanceEngine()
-# compiled = engine.compile_org(org_definition)
-# context = GovernanceContext(compiled_org=compiled, agent_address=addr)
-#
-# # context.envelope is immutable
-# # context.clearance is immutable
-# # Attempting to modify raises GovernanceBlockedError
+AGENT = "D1-R1-T1-R1"  # Department 1, its head, team 1, its head
+addr = Address.parse(AGENT)
+assert addr.depth == 4
+assert engine.get_node(AGENT).name == "Senior ML Engineer (agent)"
 
-# ── 4. GovernedSupervisor pattern ───────────────────────────────────
-# GovernedSupervisor wraps a multi-agent pipeline with governance:
-#
-# from kaizen_agents import GovernedSupervisor
-#
-# supervisor = GovernedSupervisor(
-#     model=os.environ["DEFAULT_LLM_MODEL"],
-#     budget_usd=10.0,
-#     governance_context=context,
-# )
-# result = await supervisor.run("Analyze and retrain the credit model")
-#
-# The supervisor:
-#   1. Checks clearance before each agent action
-#   2. Tracks cost against budget
-#   3. Enforces monotonic tightening on child agent envelopes
-#   4. Creates audit trail of all decisions
+# ── 3. Set the agent's clearance and envelope ───────────────────────
 
-# ── 5. Full integration pattern ─────────────────────────────────────
-# All 8 packages working together:
-#
-#   kailash (core)      → Workflow orchestration
-#   kailash-ml          → ML engines (training, inference, drift)
-#   kailash-dataflow    → Database persistence
-#   kailash-nexus       → Multi-channel deployment
-#   kailash-kaizen      → Agent framework (signatures, LLM)
-#   kaizen-agents       → Specialized agents (ReAct, RAG, etc.)
-#   kailash-pact        → Governance (D/T/R, clearance, envelopes)
-#   kailash-align       → LLM fine-tuning
-#
-# This is the M6 capstone exercise: building a governed ML platform.
+engine.grant_clearance(
+    AGENT,
+    RoleClearance(
+        role_address=AGENT,
+        max_clearance=ConfidentialityLevel.CONFIDENTIAL,
+        vetting_status=VettingStatus.ACTIVE,
+    ),
+)
+engine.set_role_envelope(
+    RoleEnvelope(
+        id="re-ml-agent",
+        defining_role_address="D1-R1",  # The head of the department decides
+        target_role_address=AGENT,
+        envelope=ConstraintEnvelopeConfig(
+            id="env-ml-agent",
+            confidentiality_clearance=ConfidentialityLevel.CONFIDENTIAL,
+            financial=FinancialConstraintConfig(
+                max_spend_usd=50.0,
+                requires_approval_above_usd=20.0,
+            ),
+            operational=OperationalConstraintConfig(
+                allowed_actions=["profile_data", "train_model"],
+                blocked_actions=["delete_model"],
+            ),
+        ),
+    )
+)
+
+# ── 4. PactGovernedAgent — check first, then run ────────────────────
+# Register each tool with its expected cost in USD. The engine compares
+# that cost with the envelope before the tool runs.
+
+agent = PactGovernedAgent(engine, AGENT, posture=TrustPosture.SUPERVISED)
+agent.register_tool("profile_data", cost=0.10)
+agent.register_tool("train_model", cost=30.0)
+agent.register_tool("delete_model")
+
+# agent.context is a GovernanceContext. It is frozen: the agent can read
+# its limits but cannot change them.
+context = agent.context
+assert context.allowed_actions == frozenset({"profile_data", "train_model"})
+assert context.effective_clearance_level == ConfidentialityLevel.CONFIDENTIAL
+
+try:
+    context.posture = TrustPosture.AUTONOMOUS  # type: ignore[misc]
+    assert False, "Should raise FrozenInstanceError"
+except AttributeError:
+    pass  # Expected: an agent cannot raise its own posture
+
+# ── 5. The three answers: run, wait, stop ───────────────────────────
+
+calls: list[str] = []
+
+
+def tool(name: str):
+    """Return a stand-in tool that records its own call."""
+    return lambda: calls.append(name)
+
+
+# Allowed: in the envelope and cheap.
+agent.execute_tool("profile_data", _tool_fn=tool("profile_data"))
+
+# Held: allowed, but 30 USD is above the approval limit of 20 USD.
+try:
+    agent.execute_tool("train_model", _tool_fn=tool("train_model"))
+    assert False, "Should raise GovernanceHeldError"
+except GovernanceHeldError as e:
+    assert e.verdict.level == "held"  # A person must approve this
+
+# Blocked: the envelope forbids it.
+try:
+    agent.execute_tool("delete_model", _tool_fn=tool("delete_model"))
+    assert False, "Should raise GovernanceBlockedError"
+except GovernanceBlockedError as e:
+    assert e.verdict.level == "blocked"
+
+# Blocked: nobody registered this tool, so the default answer is no.
+try:
+    agent.execute_tool("send_email", _tool_fn=tool("send_email"))
+    assert False, "Should raise GovernanceBlockedError"
+except GovernanceBlockedError as e:
+    assert "not governance-registered" in e.verdict.reason
+
+assert calls == ["profile_data"], "Held and blocked tools never ran"
+
+# ── 6. Check access to the data ─────────────────────────────────────
+# The envelope controls actions. The clearance controls data.
+
+credit_data = KnowledgeItem(
+    item_id="credit-applications",
+    classification=ConfidentialityLevel.CONFIDENTIAL,
+    owning_unit_address="D1",
+)
+board_plan = KnowledgeItem(
+    item_id="board-plan",
+    classification=ConfidentialityLevel.SECRET,
+    owning_unit_address="D1",
+)
+
+assert engine.check_access(AGENT, credit_data, context.posture).allowed is True
+
+denied = engine.check_access(AGENT, board_plan, context.posture)
+assert denied.allowed is False
+assert denied.step_failed == 2  # SECRET is above the agent's clearance
+
+# ── 7. GovernedSupervisor — run the work and track the budget ───────
+# The supervisor calls execute_node to do the work. Ours checks the data,
+# then profiles it with a kailash-ml engine through the governed agent.
+# No model is called, so this needs no API key. In a full agent, a model
+# would choose which tool to use at this point.
+
+applications = pl.DataFrame(
+    {
+        "income": [52_000.0, 61_000.0, None, 48_000.0],
+        "defaulted": [0, 0, 1, 1],
+    }
+)
+
+
+async def execute_node(spec, inputs) -> dict:
+    if not engine.check_access(AGENT, credit_data, context.posture).allowed:
+        raise PermissionError(credit_data.item_id)
+    profile = await agent.execute_tool(
+        "profile_data", _tool_fn=lambda: DataExplorer().profile(applications)
+    )
+    return {
+        "result": {"rows": profile.n_rows, "missing": profile.columns[0].null_count},
+        "cost": 0.10,
+    }
+
+
+supervisor = GovernedSupervisor(
+    # Only a label here, because execute_node calls no model.
+    model=os.environ.get("DEFAULT_LLM_MODEL") or "offline-demo",
+    budget_usd=1.0,
+    tools=["profile_data"],
+    data_clearance="confidential",
+)
+result = asyncio.run(
+    supervisor.run("Profile the credit applications", execute_node=execute_node)
+)
+
+assert result.success is True
+assert list(result.results.values()) == [{"rows": 4, "missing": 1}]
+assert abs(result.budget_consumed - 0.10) < 1e-9
+assert result.budget_allocated == 1.0
+assert len(result.audit_trail) > 0  # A record of what happened
 
 print("PASS: 08-integration/04_governed_pipeline")

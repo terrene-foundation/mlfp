@@ -38,7 +38,7 @@ When two envelopes are intersected:
 
 - **Financial**: minimum of numeric limits
 - **Operational**: intersection of allowed actions, union of blocked actions
-- **Data access**: intersection of path patterns
+- **Data access**: paths that appear in both lists. Paths are compared as exact text, so `/engineering/**` and `/engineering/backend/**` have nothing in common
 - **Confidentiality**: minimum of levels
 
 ## Key API
@@ -181,6 +181,18 @@ The effective envelope is the intersection of all ancestor RoleEnvelopes plus an
 
 ```python
 from kailash.trust.pact import compute_effective_envelope
+
+# Envelopes are stored by the address of the role they apply to
+role_envelopes = {
+    "D1-R1": RoleEnvelope(
+        id="re-cto", defining_role_address="R1",
+        target_role_address="D1-R1", envelope=cto_envelope,
+    ),
+    "D1-R1-T1-R1": RoleEnvelope(
+        id="re-lead", defining_role_address="D1-R1",
+        target_role_address="D1-R1-T1-R1", envelope=lead_envelope,
+    ),
+}
 
 effective = compute_effective_envelope(
     role_address="D1-R1-T1-R1",

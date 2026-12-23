@@ -37,7 +37,7 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <h1>Chapter 4: FeatureEngineer</h1>
 
 <h2>Overview</h2>
-<p>FeatureEngineer automates the two-step feature engineering workflow: <strong>generate</strong> candidate features, then <strong>select</strong> the best subset. The <code>generate()</code> method produces interaction terms, polynomial features, and binned columns. The <code>select()</code> method ranks all features using importance, correlation, or mutual information, then picks the top-k.</p>
+<p>FeatureEngineer automates the two-step feature engineering workflow: <strong>generate</strong> candidate features, then <strong>select</strong> the best subset. The <code>generate()</code> method produces interaction terms, polynomial features, binned columns, and date parts. The <code>select()</code> method ranks the numeric features (original and generated) using importance or mutual information, then picks the top-k.</p>
 
 <h2>Prerequisites</h2>
 <table>
@@ -54,7 +54,7 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <p>Feature engineering follows a deliberate process:</p>
 <ol>
 <li><strong>Generate</strong> &mdash; Cast a wide net. Create many candidate features without worrying about usefulness.</li>
-<li><strong>Select</strong> &mdash; Narrow down. Rank all features by predictive value and keep only the best.</li>
+<li><strong>Select</strong> &mdash; Narrow down. Rank the numeric features by predictive value and keep only the best.</li>
 </ol>
 
 <h3>Generation Strategies</h3>
@@ -63,22 +63,24 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 <tr><td><code>interactions</code></td><td>Products of every numeric pair</td><td><code>col_a_x_col_b</code></td></tr>
 <tr><td><code>polynomial</code></td><td>Squared value of each numeric column</td><td><code>col_squared</code></td></tr>
 <tr><td><code>binning</code></td><td>Quantile-binned version</td><td><code>col_binned</code></td></tr>
+<tr><td><code>temporal</code></td><td>Day of week, hour, and month of each datetime column</td><td><code>col_dow</code>, <code>col_hour</code>, <code>col_month</code></td></tr>
 </table>
 
 <h3>Selection Methods</h3>
 <table>
 <tr><th>Method</th><th>How It Ranks</th></tr>
 <tr><td><code>importance</code></td><td>Tree-based <code>feature_importances_</code></td></tr>
-<tr><td><code>correlation</code></td><td>Absolute Pearson correlation with target</td></tr>
 <tr><td><code>mutual_info</code></td><td>Mutual information (non-linear relationships)</td></tr>
 </table>
+
+<p>Only numeric columns are ranked, so the binned (categorical) columns do not appear in the rankings.</p>
 
 <h2>Key API Reference</h2>
 <table>
 <tr><th>Class / Method</th><th>Purpose</th></tr>
-<tr><td><code>FeatureEngineer(max_features=10)</code></td><td>Instantiate with optional feature cap</td></tr>
+<tr><td><code>FeatureEngineer(max_features=50)</code></td><td>Instantiate with optional feature cap (default 50)</td></tr>
 <tr><td><code>engineer.generate(df, schema, strategies)</code></td><td>Produce candidate features</td></tr>
-<tr><td><code>engineer.select(data, candidates, target, method, top_k)</code></td><td>Rank and select best features</td></tr>
+<tr><td><code>engineer.select(data, candidates, target, method=..., top_k=...)</code></td><td>Rank and select best features</td></tr>
 <tr><td><code>GeneratedFeatures</code></td><td>Result: augmented DataFrame + column metadata</td></tr>
 <tr><td><code>SelectedFeatures</code></td><td>Result: selected/dropped columns + rankings</td></tr>
 <tr><td><code>FeatureRank</code></td><td>Per-feature: column_name, rank, score, source</td></tr>
@@ -88,8 +90,17 @@ footer { text-align: center; color: #94A3B8; margin-top: 48px; padding: 24px 0; 
 
 <h3>Step 1: Prepare Data and Schema</h3>
 <pre><code class="language-python">import polars as pl
-from kailash_ml import FeatureField, FeatureSchema
-from kailash_ml.engines.feature_engineer import FeatureEngineer
+from kailash_ml import FeatureEngineer, FeatureField, FeatureSchema
+
+df = pl.DataFrame({
+    "entity_id": [f"u{i}" for i in range(100)],
+    "age": [20 + (i % 50) for i in range(100)],
+    "income": [30000.0 + i * 1000.0 for i in range(100)],
+    "tenure_months": [1 + (i * 3 % 60) for i in range(100)],
+    "num_products": [1 + (i % 5) for i in range(100)],
+    "churned": [(i % 3 == 0) for i in range(100)],
+})
+df = df.with_columns(pl.col("churned").cast(pl.Int64))
 
 schema = FeatureSchema(
     name="churn_features",
@@ -110,11 +121,14 @@ candidates = engineer.generate(
 )
 
 # With 4 numeric features:
-# 6 interactions (C(4,2)), 4 polynomials, 4 binned = 14 candidates</code></pre>
+# 6 interactions (C(4,2)), 4 polynomials, 4 binned = 14 new columns
+assert len(candidates.generated_columns) == 14</code></pre>
 
 <div class="callout">
 <strong>Naming conventions:</strong> Interaction columns use <code>_x_</code> (e.g., <code>age_x_income</code>), polynomial columns use <code>_squared</code>, and binned columns use <code>_binned</code>. This makes it easy to trace generated features back to their source.
 </div>
+
+<p>Creating a <code>FeatureEngineer</code> prints an <code>ExperimentalWarning</code>. This is expected: the API may still change in a later release.</p>
 
 <h3>Step 3: Select Best Features</h3>
 <pre><code class="language-python">selected = engineer.select(
@@ -128,34 +142,56 @@ candidates = engineer.generate(
 for rank in selected.rankings:
     print(f"  #{rank.rank} {rank.column_name}: {rank.score:.4f} ({rank.source})")</code></pre>
 
-<h3>Step 4: Try Different Selection Methods</h3>
-<pre><code class="language-python"># Correlation-based
-selected_corr = engineer.select(
-    candidates.data, candidates,
-    target="churned", method="correlation", top_k=5,
-)
-
-# Mutual information
+<h3>Step 4: Select by Mutual Information</h3>
+<pre><code class="language-python"># Mutual information
 selected_mi = engineer.select(
     candidates.data, candidates,
     target="churned", method="mutual_info", top_k=5,
 )</code></pre>
 
+<h3>Step 5: Check Correlation with polars</h3>
+<p>Correlation is a quick look at one feature against the target. polars computes it directly. Values near 0 mean no straight-line link.</p>
+<pre><code class="language-python">correlations = {
+    name: abs(candidates.data.select(pl.corr(name, "churned")).item())
+    for name in ["age", "income", "tenure_months", "num_products"]
+}
+assert all(0.0 &lt;= value &lt;= 1.0 for value in correlations.values())</code></pre>
+
+<div class="warning">
+<strong>Correlation in select():</strong> <code>select()</code> also accepts <code>method="correlation"</code>, but in kailash-ml 2.2.2 it scores every feature 0.0, so that ranking tells you nothing. Use polars for correlation, and <code>importance</code> or <code>mutual_info</code> to select features.
+</div>
+
+<h3>Step 6: Features from Dates</h3>
+<p><code>temporal</code> is not in the default strategies, so ask for it by name.</p>
+<pre><code class="language-python">from datetime import datetime, timedelta
+
+events_df = pl.DataFrame({
+    "entity_id": ["a", "b", "c"],
+    "signup": [datetime(2026, 1, 5, 9) + timedelta(days=i) for i in range(3)],
+})
+events_schema = FeatureSchema(
+    name="events",
+    features=[FeatureField(name="signup", dtype="datetime")],
+    entity_id_column="entity_id",
+)
+temporal = engineer.generate(events_df, events_schema, strategies=["temporal"])
+assert temporal.data["signup_dow"].to_list() == [1, 2, 3]  # Monday is 1</code></pre>
+
 <h2>Common Mistakes</h2>
 <table>
 <tr><th>Mistake</th><th>What Happens</th><th>Fix</th></tr>
 <tr><td>Requesting interactions with 1 numeric column</td><td>Zero interactions (no error)</td><td>Need at least 2 numeric columns</td></tr>
-<tr><td>Using an invalid selection method</td><td><code>ValueError</code></td><td>Use <code>importance</code>, <code>correlation</code>, or <code>mutual_info</code></td></tr>
-<tr><td>Not casting boolean target to int</td><td>Selection method issues</td><td><code>pl.col("target").cast(pl.Int64)</code></td></tr>
+<tr><td>Using an invalid selection method</td><td><code>ValueError</code></td><td>Use <code>importance</code> or <code>mutual_info</code></td></tr>
+<tr><td>Not casting boolean target to int</td><td><code>InvalidOperationError</code> from polars</td><td><code>pl.col("target").cast(pl.Int64)</code></td></tr>
 <tr><td>Expecting DataFrame in serialized form</td><td><code>data</code> is <code>None</code></td><td>DataFrames are not serializable</td></tr>
 </table>
 
 <h2>Exercises</h2>
 <div class="exercise">
-<p><strong>Exercise 1:</strong> Generate features with only <code>interactions</code> vs only <code>polynomial</code> vs only <code>binning</code>. Which strategy produces features that rank highest for your target?</p>
+<p><strong>Exercise 1:</strong> Generate features with only <code>interactions</code>, then with only <code>polynomial</code>. Which strategy produces features that rank highest for your target?</p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 2:</strong> Run all three selection methods on the same candidate pool. Do the top-5 features agree? When might they disagree?</p>
+<p><strong>Exercise 2:</strong> Run <code>importance</code> and <code>mutual_info</code> selection on the same candidate pool. Do the top-5 features agree with each other, and with the polars correlations? When might they disagree?</p>
 </div>
 <div class="exercise">
 <p><strong>Exercise 3:</strong> Create a <code>FeatureEngineer(max_features=3)</code> and run <code>select()</code> without <code>top_k</code>. Verify at most 3 features are selected.</p>
@@ -164,8 +200,8 @@ selected_mi = engineer.select(
 <h2>Key Takeaways</h2>
 <ul>
 <li>FeatureEngineer follows a two-step pattern: <code>generate()</code> then <code>select()</code>.</li>
-<li>Three generation strategies create diverse candidates from existing numeric columns.</li>
-<li>Three selection methods rank features by different predictive value measures.</li>
+<li>Four generation strategies create diverse candidates from numeric and datetime columns.</li>
+<li>Two selection methods (importance, mutual_info) rank features by predictive value; polars gives you correlation.</li>
 <li>Rankings distinguish between <code>original</code> and <code>generated</code> features.</li>
 <li><code>max_features</code> provides a global cap when <code>top_k</code> is not specified.</li>
 </ul>

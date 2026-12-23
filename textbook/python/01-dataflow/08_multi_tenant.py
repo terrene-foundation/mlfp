@@ -15,6 +15,7 @@
 # Run: uv run python textbook/python/01-dataflow/08_multi_tenant.py
 # ════════════════════════════════════════════════════════════════════════
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -25,7 +26,8 @@ from dataflow import DataFlow, TenantContextSwitch, TenantInfo, get_current_tena
 
 # ── Setup ───────────────────────────────────────────────────────────
 
-db_path = os.path.join(tempfile.gettempdir(), "textbook_dataflow_08.db")
+tmp_dir = tempfile.TemporaryDirectory()
+db_path = os.path.join(tmp_dir.name, "textbook_dataflow_08.db")
 db = DataFlow(database_url=f"sqlite:///{db_path}")
 
 
@@ -232,14 +234,11 @@ async def main():
     print("Exception safety: context restored after error")
 
     # ── Cleanup ─────────────────────────────────────────────────────
-    await db.stop()
+    await db.close_async()
 
 
 asyncio.run(main())
 
-try:
-    os.unlink(db_path)
-except OSError:
-    pass
+tmp_dir.cleanup()
 
 print("PASS: 01-dataflow/08_multi_tenant")

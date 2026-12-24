@@ -59,7 +59,7 @@ Every capstone must include all four of the following:
 
 **Option A — Governance (PACT)**:
 
-- D/T/R (Decision/Trust/Responsibility) specification for your system
+- D/T/R (Department/Team/Role) structure of your organisation, with the role that is accountable for each part of the system
 - Operating envelope definition (what the system is and is not authorised to do)
 - Audit trail for model decisions
 - Documented escalation paths
@@ -154,7 +154,7 @@ One model card per trained model (use the template at `docs/assessment/model-car
 
 ### 4. Governance Specification (if Option A)
 
-- D/T/R matrix for all system decisions
+- Table of all system decisions, with the D/T/R role that is accountable for each
 - Operating envelope document
 - Audit log sample (showing 10+ logged decisions)
 - Escalation procedure document

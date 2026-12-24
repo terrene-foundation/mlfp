@@ -9,7 +9,7 @@
 ML Foundations for Professionals (MLFP) is an open-source ML engineering course from [Terrene Open Academy](https://terrene.foundation), powered by the [Kailash Python SDK](https://github.com/terrene-foundation/kailash-py). It takes working professionals from their first line of Python to production-grade ML systems with language models and agentic workflows — every step backed by rigorous mathematical derivations.
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/Python-3.11%2B-green.svg)](https://python.org)
+[![Python](https://img.shields.io/badge/Python-3.13%2B-green.svg)](https://python.org)
 [![Data](https://img.shields.io/badge/Data-Polars%20Native-orange.svg)](https://pola.rs)
 
 ---
@@ -66,29 +66,22 @@ A banker and a PhD sit in the same classroom. Both leave having learned somethin
 
 ## What's In The Box
 
-| Component                 | Details                                                                                     |
-| ------------------------- | ------------------------------------------------------------------------------------------- |
-| **Master lecture decks**  | 6 Reveal.js HTML decks (541 slides total), three-layer depth, KaTeX math                    |
-| **Master textbooks**      | 6 markdown chapters (~18,200 lines), full derivations, worked examples, glossaries          |
-| **Master speaker notes**  | 6 markdown files (~7,300 lines), per-slide timing, beginner/expert cues                     |
-| **Per-lesson HTML**       | 144 files (48 lessons × 3 formats): standalone `textbook.html`, `slides.html`, `notes.html` |
-| **Coding exercises**      | 48 solutions + scaffolded `local/*.py` + `colab-selfcontained/*.ipynb` (144 exercise files) |
-| **Datasets**              | Singapore-context: HDB resale (50K), ICU patient data, weather, taxi, economic indicators   |
-| **Red-team reports**      | 6 independent audits (math, pedagogy, student UX, spec compliance, QA, naming)              |
-| **End-of-module quizzes** | AI-resilient questions (context-specific, not recall)                                       |
+| Component                | Details                                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------------- |
+| **Master lecture decks** | 6 Reveal.js HTML decks (541 slides total), three-layer depth, KaTeX math                    |
+| **Master textbooks**     | 6 markdown chapters (~18,200 lines), full derivations, worked examples, glossaries          |
+| **Master speaker notes** | 6 markdown files (~7,300 lines), per-slide timing, beginner/expert cues                     |
+| **Per-lesson HTML**      | 144 files (48 lessons × 3 formats): standalone `textbook.html`, `slides.html`, `notes.html` |
+| **Coding exercises**     | 48 exercises, each with solutions, scaffolded `local/` files and Colab notebooks            |
+| **Datasets**             | Singapore-context: HDB resale (50K), ICU patient data, weather, taxi, economic indicators   |
+| **Red-team reports**     | 6 independent audits (math, pedagogy, student UX, spec compliance, QA, naming)              |
+| **End-of-module tests**  | Practical coding tasks, graded automatically                                                |
 
-### Exercise Validation
+### What the Exercises Need
 
-All exercises validated in a fresh `uv venv` with `kailash 2.8.4 + torch 2.11 + full ML stack`:
+Modules 1-4 run on an ordinary computer.
 
-| Module | Exercises | Status                    | Notes                                        |
-| ------ | --------- | ------------------------- | -------------------------------------------- |
-| M1     | 8/8       | ✅ PASS                   | Polars pipelines, no external deps           |
-| M2     | 8/8       | ✅ PASS                   | Statistics, FeatureStore degrades gracefully |
-| M3     | 8/8       | ✅ PASS                   | sklearn + XGBoost/LightGBM/CatBoost + SHAP   |
-| M4     | 8/8       | ✅ PASS                   | Clustering, NLP, recommenders, PyTorch DL    |
-| M5     | 8/8       | ✅ PASS                   | PyTorch nn.Module (runs in 34s total)        |
-| M6     | —         | Not in this check         | Needs Ollama; no API keys                    |
+Modules 5 and 6 train larger models. Use a graphics card for them, because some of their exercises take hours on a processor. Module 6 also needs [Ollama](https://ollama.com/download). No exercise needs an API key.
 
 ---
 
@@ -124,11 +117,11 @@ A module-level `deck.html` concatenates all 8 lessons into one Reveal.js deck fo
 
 ### Exercise Delivery Formats
 
-| Format         | Location                                        | Best For                                                 |
-| -------------- | ----------------------------------------------- | -------------------------------------------------------- |
-| **Solutions**  | `modules/mlfpNN/solutions/ex_N.py`              | Complete reference (instructor)                          |
-| **Scaffolded** | `modules/mlfpNN/local/ex_N.py`                  | VS Code fill-in-the-blank (learner)                      |
-| **Colab**      | `modules/mlfpNN/colab-selfcontained/ex_N.ipynb` | Zero-install, GPU access (learner) — no git clone needed |
+| Format         | Location                              | Best For                                                 |
+| -------------- | ------------------------------------- | -------------------------------------------------------- |
+| **Solutions**  | `modules/mlfpNN/solutions/`           | Complete reference (instructor)                          |
+| **Scaffolded** | `modules/mlfpNN/local/`               | VS Code fill-in-the-blank (learner)                      |
+| **Colab**      | `modules/mlfpNN/colab-selfcontained/` | Zero-install, GPU access (learner) — no git clone needed |
 
 ### Data Loading
 
@@ -154,8 +147,6 @@ mlfp/
       css/theme.css               Reveal.js deck theme (--mlfp-* variables)
       css/textbook.css            Portrait textbook reading theme
       templates/                  Lesson HTML templates
-    assessment/
-      quizzes/quiz_mlfp01-06.py   End-of-module quizzes
     mlfp01/                       Module 1 — everything in one place
       README.md                   Module overview + lesson list
       deck.html                   MASTER 78-slide Reveal.js deck (full 3-hour session)
@@ -167,6 +158,7 @@ mlfp/
       local/ex_1-8.py             Scaffolded fill-in-the-blank (learner)
       colab-selfcontained/        Colab notebooks (student, self-contained)
       colab-selfcontained-solutions/ Colab notebooks (instructor, self-contained)
+      assessment/                 End-of-module test
       lessons/                    PER-LESSON HTML (standalone, navigate independently)
         01/
           slides.html             Lesson 1.1 slides (landscape Reveal.js)
@@ -224,21 +216,22 @@ Every concept has a derivation, an industry-standard implementation, _and_ a Kai
 
 ## Kailash Platform
 
-Pinned stack (verified in fresh venv — see `pyproject.toml`):
+Versions that `uv sync` installs (see `uv.lock`):
 
 | Package                                                     | Version | Purpose                                  |
 | ----------------------------------------------------------- | ------- | ---------------------------------------- |
-| [kailash](https://github.com/terrene-foundation/kailash-py) | 2.8.4   | Workflow orchestration, 140+ nodes       |
-| kailash-ml                                                  | 0.9.0   | 13 ML engines + RLTrainer, polars-native |
-| kailash-dataflow                                            | 2.0.6   | Zero-config database operations          |
-| kailash-nexus                                               | 2.0.1   | API + CLI + MCP deployment               |
-| kailash-kaizen                                              | 2.7.3   | AI agent framework, signatures, A2A      |
-| kaizen-agents                                               | 0.9.2   | ReActAgent, RAGResearchAgent, etc.       |
-| kailash-pact                                                | 0.8.1   | D/T/R governance, operating envelopes    |
-| kailash-align                                               | 0.3.1   | SFT, DPO, QLoRA, GRPO fine-tuning        |
+| [kailash](https://github.com/terrene-foundation/kailash-py) | 2.44.1  | Workflow orchestration, 140+ nodes       |
+| kailash-ml                                                  | 2.2.2   | 13 ML engines + RLTrainer, polars-native |
+| kailash-dataflow                                            | 2.12.0  | Zero-config database operations          |
+| kailash-nexus                                               | 2.11.0  | API + CLI + MCP deployment               |
+| kailash-kaizen                                              | 2.28.0  | AI agent framework, signatures, A2A      |
+| kaizen-agents                                               | 0.9.11  | ReActAgent, RAGResearchAgent, etc.       |
+| kailash-pact                                                | 0.14.1  | D/T/R governance, operating envelopes    |
+| kailash-align                                               | 0.7.3   | SFT, DPO, QLoRA, GRPO fine-tuning        |
+| kailash-mcp                                                 | 0.2.15  | Model Context Protocol server and client |
 
-Plus the classical/deep ML stack (`pip install` or `uv sync`):
-`torch 2.11`, `torchvision`, `pytorch-lightning`, `polars 1.x`, `scikit-learn`, `xgboost`, `lightgbm`, `catboost`, `shap`, `imbalanced-learn`, `gymnasium`, `mlxtend`.
+Plus the classical/deep ML stack, also installed by `uv sync`:
+`torch 2.12`, `torchvision`, `pytorch-lightning`, `polars 1.x`, `scikit-learn`, `xgboost`, `lightgbm`, `catboost`, `shap`, `imbalanced-learn`, `gymnasium`, `mlxtend`.
 
 ---
 

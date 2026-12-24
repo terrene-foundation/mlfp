@@ -24,8 +24,8 @@ cd mlfp
 uv venv
 uv sync
 
-# For full course (includes deep learning, RL, agents):
-uv sync --extra full
+# Optional: Jupyter and extra kailash-ml tools. No exercise needs them.
+# uv sync --extra full
 
 # Configure environment
 cp .env.example .env
@@ -44,7 +44,7 @@ print(f'polars {pl.__version__}')
 
 ```bash
 # Run a local Python exercise
-uv run python modules/mlfp01/local/01_polars_fundamentals.py
+uv run python modules/mlfp01/local/ex_1.py
 
 # Check that the exercise files are complete (takes a few seconds)
 uv run pytest tests/test_student_exercises.py -v

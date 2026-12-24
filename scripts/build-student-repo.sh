@@ -120,7 +120,7 @@ echo "Syncing shared/..."
 
 # ── Config files ──
 echo "Syncing config files..."
-for f in pyproject.toml uv.lock LICENSE .env.example .gitignore; do
+for f in pyproject.toml uv.lock .python-version LICENSE .env.example .gitignore; do
     [ -f "$SOURCE/$f" ] && cp "$SOURCE/$f" "$TARGET/$f"
 done
 

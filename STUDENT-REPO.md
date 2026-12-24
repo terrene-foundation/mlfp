@@ -18,6 +18,7 @@ This document defines what goes into the student-facing repository and what stay
 | `modules/mlfpNN/colab/`    | Exercise .ipynb notebooks                       |
 | `shared/`                  | Python utilities (data_loader, kailash_helpers) |
 | `pyproject.toml`           | Dependencies                                    |
+| `.python-version`          | Python version that `uv` uses                   |
 | `uv.lock`                  | Lockfile                                        |
 | `LICENSE`                  | Apache 2.0                                      |
 | `.env.example`             | Environment template                            |

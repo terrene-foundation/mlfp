@@ -374,33 +374,44 @@ NEW_SERVER = "mcp_server = MCPServer(name='notebook', transport='stdio')\n"
 
 def notebook_cells() -> list[str]:
     """The history of a notebook: mistakes, experiments and corrected cells."""
-    helpers = "# MLFP inlined helpers\n" + (REPO / "shared/mlfp06/ex_6_server.py").read_text()
     return [
         "",
         "get_ipython().system('pip install -q anything')",
-        helpers,  # the notebook carries this very file
-        "import os\nfrom kailash_mcp import MCPServer\nprint('noise on stdout')",
+        "from __future__ import annotations\nimport os\nfrom kailash_mcp import MCPServer\n"
+        "print('noise on stdout')",
+        "from shared.start import START  # one of the notebook's own files",
         "os.environ['OPENAI_API_KEY'] = 'sk-secret'",
         "import shutil\nshutil.rmtree('precious')",
         "mcp_server = ____",
         "this is not Python",
+        "nonlocal offset",  # Python reads this, but refuses to run it
         "offset = 100",
         NEW_SERVER + TOOL.format(op="-"),
-        "offset = 0\nprint(offset)",
+        "offset = START - 7\nprint(offset)",
         "for a in [1, 2]:\n    raise SystemExit('an experiment ran in the server')",
         NEW_SERVER + TOOL.format(op="+") + "assert offset == 0",
         "script = save_server_script(globals(), 'server.py')\nx = await client.call_tool()",
     ]
 
 
+@pytest.fixture
+def notebook_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The folder a notebook runs in, with the helper files it has saved."""
+    (tmp_path / "shared").mkdir()
+    (tmp_path / "shared" / "__init__.py").write_text("")
+    (tmp_path / "shared" / "start.py").write_text("START = 7\n")
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
 def test_notebook_serves_its_last_corrected_tool(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    notebook_folder: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     from mcp.client.stdio import stdio_client
 
     from shared.mlfp06.ex_6_server import NotebookMCPClient, save_server_script
 
-    script = save_server_script({"In": notebook_cells()}, tmp_path / "server.py")
+    script = save_server_script({"In": notebook_cells()}, notebook_folder / "server.py")
     said = capsys.readouterr().out
     assert said.count("\n") == 1 and str(script) in said
     written = script.read_text()
@@ -408,7 +419,7 @@ def test_notebook_serves_its_last_corrected_tool(
         assert left_out not in written, left_out
 
     config = {"transport": "stdio", "command": sys.executable, "args": [str(script)]}
-    log = tmp_path / "server.log"
+    log = notebook_folder / "server.log"
     before = stdio_client.__wrapped__.__defaults__
 
     async def talk() -> tuple[list, dict]:
@@ -456,11 +467,77 @@ def test_a_server_that_needs_a_key_is_not_written(tmp_path: Path, cell: str) -> 
     assert not script.exists()
 
 
-def test_a_server_that_does_not_start_is_an_error(tmp_path: Path) -> None:
+# These tests only read the server's code. They never start it: a server that
+# contains Tasks 3 and 4 would start copies of itself without end.
+
+TITLE_TOOL = """
+@mcp_server.tool()
+def text_of(title: str) -> str:
+    'The passage with this title.'
+    return by_title[title]
+"""
+BY_COMPREHENSION = """
+by_title = {row["title"]: row["text"] for row in passages.iter_rows(named=True)}
+"""
+BY_LOOP = """
+by_title = {}
+for row in passages.iter_rows(named=True):
+    by_title = {**by_title, row["title"]: row["text"]}
+"""
+AWAITING_LOOP = """
+for row in call_log.iter_rows(named=True):
+    print(await client.call_tool(SERVER_CONFIG, row["tool"], {}))
+"""
+
+
+def cells_of_6_4() -> list[str]:
+    folder = REPO / "modules/mlfp06/colab-selfcontained-solutions/ex_6"
+    cells = json.loads((folder / "04_mcp_server.ipynb").read_text())["cells"]
+    return ["".join(c["source"]) for c in cells if c["cell_type"] == "code"]
+
+
+@pytest.mark.parametrize("lookup", [BY_COMPREHENSION, BY_LOOP])
+@pytest.mark.parametrize("before_task_3", [True, False])
+def test_the_server_of_6_4_never_contains_its_own_client(lookup: str, before_task_3: bool) -> None:
+    from shared.mlfp06.ex_6_server import server_code
+
+    cells = [*cells_of_6_4(), AWAITING_LOOP]
+    at = next(i for i, cell in enumerate(cells) if "def get_corpus_stats" in cell) + 1
+    cells.insert(at if before_task_3 else len(cells), lookup + TITLE_TOOL)
+    code = server_code(cells)
+    compile(code, "server", "exec")
+    for wanted in ("def analyse_passage", "def search_corpus", "def text_of", "SPECIALISTS ="):
+        assert wanted in code
+    assert code.count("passages.iter_rows") == 2  # search_corpus, and the lookup
+    for left_out in ("SERVER_CONFIG", "call_log", "client", "asyncio"):
+        assert left_out not in code, left_out
+
+
+def test_a_server_that_would_start_itself_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from shared.mlfp06 import ex_6_server
+
+    monkeypatch.setattr(ex_6_server.subprocess, "run", lambda *a, **k: pytest.fail("started"))
+    tool = TITLE_TOOL.replace("by_title[title]", "row['content']")  # Task 4's `row`
+    script = tmp_path / "server.py"
+    with pytest.raises(RuntimeError, match="start itself"):
+        ex_6_server.save_server_script({"In": [*cells_of_6_4(), tool]}, script)
+    assert not script.exists()
+
+
+def test_a_name_used_outside_the_comprehension_too_is_kept() -> None:
+    from shared.mlfp06.ex_6_server import server_code
+
+    cells = ["n = 5", "offset = sum([n for n in (1, 2)]) + n", NEW_SERVER + TOOL.format(op="+")]
+    assert server_code(cells).startswith("n = 5\n\noffset = ")
+
+
+def test_a_server_that_does_not_start_is_an_error(notebook_folder: Path) -> None:
     from shared.mlfp06.ex_6_server import save_server_script
 
     cells = [*notebook_cells(), "offset = open('no_such_file.txt').read()"]
     with pytest.raises(RuntimeError, match="(?s)did not start.*no_such_file.txt"):
-        save_server_script({"In": cells}, tmp_path / "server.py")
+        save_server_script({"In": cells}, notebook_folder / "server.py")
     with pytest.raises(RuntimeError, match="Task 2"):
-        save_server_script({"In": cells[:4]}, tmp_path / "server.py")
+        save_server_script({"In": cells[:4]}, notebook_folder / "server.py")

@@ -292,22 +292,20 @@ Every exercise ships in exactly TWO formats — VS Code `.py` and self-contained
 Cell structure of every generated notebook:
 
 - **Cell 0** — `!pip install` + `nest_asyncio.apply()` + GPU check (no git clone, no FORK_URL)
-- **Cell 1** — Inlined shared helpers (collapsible; starts with `# MLFP inlined helpers — DO NOT EDIT`)
-- **Cell 2+** — Exercise content with every `from shared.*` stripped and the exercise cells rewritten for `await` top-level
+- **Helper cell** — One folded cell that saves exact copies of the `shared/` files the exercise needs, next to the notebook, and makes Python import those (in M6 it follows the Ollama cell, see Redline 14)
+- **Remaining cells** — The exercise, with the same `from shared.*` imports as its script and `await` at the top level
 
 ### BLOCKED
 
 - Authoring `.ipynb` files by hand — notebooks MUST be generated from `.py` source. Hand-edits silently drift from local.
 - Re-introducing `modules/mlfpNN/colab/` or `modules/mlfpNN/notebooks/` directories — the consolidation mandate is in force.
-- Shipping a notebook whose Cell 1 does not execute cleanly in a fresh Python process with repo root as CWD.
-- Shipping a solution notebook whose Cell 1 defines fewer symbols than the original helper — indicates stripping / flattening dropped content.
+- Shipping a notebook whose helper files differ from the files in `shared/`, or that lacks a file it imports.
 
 ### Audit Test
 
 ```bash
 # Parity: every generator-eligible .py has a matching .ipynb under both output dirs.
-# The generator skips __init__.py and any `_shared.py` helpers (those are inlined,
-# not converted to standalone notebooks).
+# The generator skips __init__.py.
 for m in mlfp01 mlfp02 mlfp03 mlfp04 mlfp05 mlfp06; do
   src=$(find modules/$m/solutions -name "*.py" \
              ! -name "__init__.py" ! -name "_shared.py" | wc -l)
@@ -315,8 +313,8 @@ for m in mlfp01 mlfp02 mlfp03 mlfp04 mlfp05 mlfp06; do
   [ "$src" = "$out" ] || echo "PARITY FAIL: $m src=$src out=$out"
 done
 
-# Cell 1 exec smoke-test on every solution notebook
 .venv/bin/python scripts/check_notebook_syntax.py modules/
+.venv/bin/python -m pytest tests/test_notebook_generator.py
 ```
 
 **Origin**: Session 2026-04-17. Commit `6b28127` shipped 84 M5 self-contained notebooks with `SyntaxError` in Cell 3 because an un-committed generator stripped only the first line of multi-line `from shared.X import (\n  A,\n  B,\n)` imports, leaving an orphan tuple. Band-aid applied, then superseded by a proper committed generator (`scripts/generate_selfcontained_notebook.py`) with AST validation. Consolidation to self-contained-only landed in commit `8696560`.
@@ -369,9 +367,9 @@ done
 
 **Origin**: Session 2026-04-17. M6 deck crashed Chromium during `decktape` PDF export due to a double-render bug where authored `<span class="katex-display">` collided with the nested span KaTeX creates. Fixed with an idempotent renderer; extracted to `modules/assets/js/katex-init.js` in commit `bd7a1c0` so future decks inherit the fix without a per-deck copy.
 
-## Redline 13: Shared Package Structure and Transitive Inlining
+## Redline 13: Shared Package Structure in Scripts and Notebooks
 
-The `shared/` package is the canonical home for helper code. Exercises import FROM it; no exercise defines infrastructure locally. The self-contained notebook generator inlines the closure of `shared/` imports into Cell 1.
+The `shared/` package is the canonical home for helper code. Exercises import FROM it; no exercise defines infrastructure locally. Each notebook saves copies of the `shared/` files its exercise needs, so its imports are the same as the script's.
 
 ### Package layout
 
@@ -392,47 +390,33 @@ shared/
     ├── ex_1.py … ex_8.py
     └── diagnostics/             # LLM Observatory subpackage
         ├── __init__.py
-        ├── _judges.py            # Leaf utilities (inlined first)
+        ├── _judges.py            # Leaf utilities
         ├── _plots.py
         ├── _traces.py
-        ├── retrieval.py         # Higher-level lenses (inline after leaves)
+        ├── retrieval.py         # Higher-level lenses
         ├── output.py
         ├── alignment.py
         ├── interpretability.py
         ├── governance.py
         ├── agent.py
-        └── observatory.py       # Top-level facade (inline last)
+        └── observatory.py       # Top-level facade
 ```
 
-### Transitive inlining contract
+### Which files a notebook carries
 
-The generator MUST walk the `shared.*` import graph to fixpoint. Missing any transitive dependency yields a runtime `NameError`.
+The generator follows imports as Python does, until nothing new is found: `from shared.mlfp02.ex_1 import …` needs `shared/__init__.py`, `shared/mlfp02/__init__.py` and `shared/mlfp02/ex_1.py`, and everything those import. Nothing else is copied, so a student notebook never carries the recipes of its own exercise.
 
-- `from shared.mlfp02.ex_1 import load_customer_data` → inline `shared/mlfp02/ex_1.py`
-- `shared/mlfp02/ex_1.py` imports `from shared.data_loader import MLFPDataLoader` → inline `shared/data_loader.py`
-- `from shared import MLFPDataLoader` → resolve through `shared/__init__.py`, which re-exports from `shared.data_loader`
-
-### Colab safety rewrites
-
-Helpers written with `REPO_ROOT = Path(__file__).resolve().parents[N]` break in Colab (where `__file__` is unset during cell execution) and in tempfile test harnesses (where `.parents[N]` escapes the filesystem root). The generator MUST rewrite this pattern to `Path.cwd()` (which is `/content` in Colab, writable, consistent).
-
-### Subpackage flattening (M6 diagnostics)
-
-When inlining a subpackage, the generator MUST:
-
-1. Strip `from . import x` and `from .x import y` (relative imports — the symbols are co-located after concatenation)
-2. Flatten module-style references: `_plots.PRIMARY` → `PRIMARY` (since `_plots.py` contributes `PRIMARY` at top level after inlining)
-3. Order inline by dependency: leaves first (`_judges`, `_plots`, `_traces`), then higher-level modules that reference them
+- The copies are real files in a folder `shared/` next to the notebook. `__file__`, relative imports, package `__init__` files and names used in two files behave as in the repository; helper code needs no special care for notebooks.
+- Shared files MUST NOT contain `'''`: the helper cell quotes them with it. The generator refuses such a file.
 
 ### Audit test
 
 ```bash
-# Every solution notebook Cell 1 runs clean in a fresh Python process (CWD = repo root)
-python3 scripts/check_notebook_syntax.py modules/
-# Plus a manual spot-check for each module: exec Cell 1 and confirm N symbols defined
+# Files equal the repository's, every shared import resolves in them, nothing extra
+.venv/bin/python -m pytest tests/test_notebook_generator.py
 ```
 
-**Origin**: Session 2026-04-17 red team. Three generator bugs surfaced by Cell 1 execution testing: (a) `NameError: MLFPDataLoader` on M2/M4 notebooks because transitive imports were not walked; (b) M6 `ImportError: attempted relative import with no known parent package` from flattened subpackage; (c) M5 ex_6/ex_7 `OSError: Read-only file system: '/data'` because `Path(__file__).parents[2]` escaped to `/`. All three fixed in commit `38549f1`; generator now validates every cell via AST + executes Cell 1 as part of the check.
+**Origin**: Session 2026-04-17 red team. Three generator bugs surfaced by Cell 1 execution testing: (a) `NameError: MLFPDataLoader` on M2/M4 notebooks because transitive imports were not walked; (b) M6 `ImportError: attempted relative import with no known parent package` from flattened subpackage; (c) M5 ex_6/ex_7 `OSError: Read-only file system: '/data'` because `Path(__file__).parents[2]` escaped to `/`. All three fixed in commit `38549f1`; generator now validates every cell via AST. In December 2026 pasting the helpers into one cell gave way to saving them as files, which removes this class of bug.
 
 ---
 
@@ -478,11 +462,12 @@ factory in the Ollama migration commit.
 ### Generator contract
 
 `scripts/generate_selfcontained_notebook.py` MUST inject a Cell 1 (between
-the pip-install Cell 0 and the inlined-helpers Cell 2) for every M6 notebook
+the pip-install Cell 0 and the helper cell) for every M6 notebook
 that:
 
 1. Detects Colab via `'google.colab' in sys.modules`
-2. On Colab: installs the Ollama binary if missing, starts the daemon,
+2. On Colab: installs the Ollama binary if missing (and `zstd`, which its
+   installer needs; a failed download stops the cell), starts the daemon,
    waits up to 30s for `/api/tags`, pulls the lesson's models
 3. On local: verifies daemon reachable + models pulled, raises with the
    `ollama serve` / `ollama pull` commands if not

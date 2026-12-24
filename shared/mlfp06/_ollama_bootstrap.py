@@ -402,18 +402,24 @@ def colab_install_and_start_ollama(*, log_path: str = "/tmp/ollama.log") -> None
     # Step 1 — install if missing
     if shutil.which("ollama") is None:
         print("[colab] installing ollama …", flush=True)
-        proc = subprocess.run(
-            "curl -fsSL https://ollama.com/install.sh | sh",
-            shell=True,
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        if proc.returncode != 0:
-            raise OllamaUnreachableError(
-                f"ollama install failed (exit {proc.returncode}):\n"
-                f"stdout: {proc.stdout[-500:]}\nstderr: {proc.stderr[-500:]}"
-            )
+        script = "/tmp/ollama_install.sh"
+        steps = [
+            ["curl", "-fsSL", "-o", script, "https://ollama.com/install.sh"],
+            ["sh", script],
+        ]
+        if shutil.which("zstd") is None:  # the installer unpacks with it
+            steps[:0] = [
+                ["apt-get", "update", "-qq"],
+                ["apt-get", "install", "-y", "-qq", "zstd"],
+            ]
+        for step in steps:
+            proc = subprocess.run(step, check=False, capture_output=True, text=True)
+            if proc.returncode != 0:
+                raise OllamaUnreachableError(
+                    f"ollama install failed at `{' '.join(step)}` "
+                    f"(exit {proc.returncode}):\n"
+                    f"stdout: {proc.stdout[-500:]}\nstderr: {proc.stderr[-500:]}"
+                )
 
     # Step 2 — start daemon if not already listening
     try:

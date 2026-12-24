@@ -45,6 +45,9 @@ data/mlfp05/ag_news_full_*.parquet
 modules/mlfp05/colab-selfcontained/ex_*/data/
 modules/mlfp05/colab-selfcontained-solutions/ex_*/data/
 
+# Helper files that a notebook saves next to itself when it runs
+modules/mlfp*/colab-selfcontained*/**/shared/
+
 # ML artifacts
 *.onnx
 *.pt

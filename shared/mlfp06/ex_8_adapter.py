@@ -33,8 +33,7 @@ def train_sft_adapter() -> list[dict[str, Any]]:
         "a GPU to finish in minutes; without one it can take hours."
     )
     _, train_data, _ = load_imdb_sft()
-    # Name the folder here: a notebook has one OUTPUT_DIR, and it is Exercise 8's.
-    # Always a new one, so files from an earlier run are kept.
+    # Always a new folder, so files from an earlier run are kept.
     experiment_dir = ADAPTER_SEARCH_ROOTS[0] / "sft_output"
     attempt = 1
     while experiment_dir.exists():

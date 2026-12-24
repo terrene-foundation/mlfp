@@ -39,15 +39,7 @@ np.random.seed(42)
 pl.seed_everything(42, workers=True)
 
 DEVICE = get_device()
-# Notebook-safe path resolution: __file__ is undefined when this module is
-# inlined into a Colab notebook by scripts/generate_selfcontained_notebook.py.
-try:
-    _HERE = Path(__file__).resolve()
-    REPO_ROOT = _HERE.parents[2]
-    ARTIFACT_DIR = _HERE.parent
-except NameError:
-    REPO_ROOT = Path.cwd()
-    ARTIFACT_DIR = Path.cwd()
+REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO_ROOT / "data" / "mlfp05" / "cifar10"
 
 # The ModelRegistry stores artifact files (model.pkl, model.onnx) in an

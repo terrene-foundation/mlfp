@@ -31,6 +31,7 @@ from __future__ import annotations
 import asyncio
 
 import polars as pl
+import torch
 from kailash_align import (
     AdapterRegistry,
     AdapterSignature,
@@ -221,7 +222,6 @@ REFUSAL_KEYWORDS = [
 # happens via PeftModel directly. Use disable_adapter() to compare base
 # vs DPO-aligned responses against the SAME model in memory.
 def evaluate_safety_inproc() -> pl.DataFrame:
-    import torch
     from peft import PeftModel
     from transformers import AutoModelForCausalLM, AutoTokenizer
 

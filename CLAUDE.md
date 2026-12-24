@@ -22,12 +22,12 @@ No pandas in any exercise. kailash-ml is polars-native — students learn polars
 
 Every exercise must exist in two formats:
 
-| Format  | Location                                        | Data Loading         |
-| ------- | ----------------------------------------------- | -------------------- |
-| VS Code | `modules/mlfpNN/local/ex_N.py`                  | `shared.data_loader` |
-| Colab   | `modules/mlfpNN/colab-selfcontained/ex_N.ipynb` | Inlined helpers, pip |
+| Format  | Location                                        | Data Loading                  |
+| ------- | ----------------------------------------------- | ----------------------------- |
+| VS Code | `modules/mlfpNN/local/ex_N.py`                  | `shared.data_loader`          |
+| Colab   | `modules/mlfpNN/colab-selfcontained/ex_N.ipynb` | Carries its helper files, pip |
 
-Data loading via `shared/data_loader.py` in VS Code. Colab notebooks are self-contained — no git clone, no `sys.path` — helpers inlined by `scripts/generate_selfcontained_notebook.py`.
+Data loading via `shared/data_loader.py` in VS Code. Colab notebooks are self-contained — no git clone, no `sys.path` edits by the student. `scripts/generate_selfcontained_notebook.py` adds one folded cell that saves the needed `shared/` files next to the notebook.
 
 ### 4. Solution-First Authoring
 

@@ -319,8 +319,10 @@ async def train_sac():
 
             next_state, reward, terminated, truncated, _ = env.step(action)
             done = terminated or truncated
+            # Store "terminated", not "done": the 200-step clock is not a real
+            # end, so the target must still count the value of next_state
             buffer.push(state.astype(np.float32), action, float(reward),
-                        next_state.astype(np.float32), done)
+                        next_state.astype(np.float32), terminated)
             ep_return += float(reward)
             state = next_state
             if done:

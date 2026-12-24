@@ -11,8 +11,9 @@
 #     torque" — and what a Gaussian policy head outputs instead
 #   - Implement a Gaussian actor: network emits mu(s); a learned log_std
 #     carries the exploration noise; log_prob comes from Normal
-#   - Reuse the ENTIRE PPO stack (GAE, clipped surrogate, entropy bonus)
-#     unchanged — only the distribution changes
+#   - Reuse the PPO loop from 02_ppo.py with a new distribution
+#   - Tell "the clock stopped the episode" (truncated) from "the task
+#     ended" (terminated), and see why PPO fails here without it
 #   - Train PPO on Pendulum-v1 (a Box action space) and verify the run
 #     beats a measured random-policy baseline
 #   - Visualise the exploration noise collapsing as the policy gains
@@ -20,13 +21,13 @@
 #   - Apply continuous control to HVAC damper control at a data centre
 #
 # PREREQUISITES: M5/ex_8/02_ppo.py (GAE, clipped surrogate, PPO loop on
-#   discrete CartPole). This file changes ONE thing: the action
-#   distribution.
+#   discrete CartPole). This file changes the action distribution and
+#   the way GAE handles a time limit.
 # ESTIMATED TIME: ~35 min
 #
 # ENVIRONMENT: Pendulum-v1 (Gymnasium classic control; 3-D Box state,
 #   1-D Box action in [-2, 2]). Rewards are negative; random ~= -1200,
-#   a trained policy approaches -150. CPU-budgeted: 25 iterations of
+#   a trained policy approaches -150. CPU-budgeted: 120 iterations of
 #   1024 steps.
 #
 # PHASES:
@@ -87,14 +88,24 @@ torch.manual_seed(SEED)
 #   The log-probability of the sampled action (needed for the PPO ratio)
 #   comes from the Normal's log_prob — the same role Categorical played.
 #
-# WHAT CHANGES FROM DISCRETE PPO: essentially only the distribution object.
-#   GAE: unchanged.  Clipped surrogate: unchanged.  Entropy bonus: dropped
-#   (coef 0.0) — on a continuous dial the spread IS the entropy term, and
-#   paying a bonus for it pins the dial in the noisy regime. We also scale
-#   rewards by 0.1 for the critic (a units change, not a reward hack):
-#   Pendulum's -1000-scale returns would otherwise dominate the value loss.
+# WHAT CHANGES FROM DISCRETE PPO: the distribution object, and one detail in
+#   GAE that you must no longer skip (next paragraph).
+#   Clipped surrogate: unchanged.  Entropy bonus: dropped (coef 0.0) — on
+#   a continuous dial the spread IS the entropy term, and paying a bonus for
+#   it pins the dial in the noisy regime. We also scale rewards by 0.1 for
+#   the critic (a units change, not a reward hack): Pendulum's -1000-scale
+#   returns would otherwise dominate the value loss.
 #
-# EXPLORATION, MEASURED: log_std starts near 0 (std ~ 1 — wild swings of
+# TIME LIMIT IS NOT FAILURE: a Pendulum episode never fails. The clock simply
+# stops it after 200 steps ("truncated"). 02_ppo.py treated a time limit like
+# a real end ("terminated") and used V = 0 there. On CartPole that did little
+# harm. Here it breaks learning: every episode ends this way, and the critic
+# cannot see the clock, so the same state is worth a large negative number
+# early in an episode and 0 at its end. With V = 0 the policy of this lesson
+# stayed at the random baseline. So we use V(next_state) when the clock stops
+# an episode, and also at the end of each rollout.
+#
+# EXPLORATION, MEASURED: log_std starts at -0.5 (std ~ 0.6 — wide swings of
 # the dial) and should SHRINK as the policy converges on a confident mean
 # torque. We plot the measured log_std schedule — exploration collapse
 # you can see, not a claim in a comment.
@@ -107,9 +118,11 @@ print(
   Discrete action (CartPole):  softmax over 2 buttons     (Categorical)
   Continuous action (Pendulum): mean + learned spread on a dial (Normal)
 
-  ONLY THE DISTRIBUTION CHANGES:
+  THE DISTRIBUTION CHANGES:
     a ~ Normal(mu_theta(s), exp(log_std));  ratio = exp(new_logprob - old)
-    GAE and clipping: identical to 02_ppo.py. Two honest adjustments for
+    The clipping is identical to 02_ppo.py. GAE now treats a time limit
+    correctly: the clock stopped the episode, the task did not end, so we
+    use V(next_state) and not 0. Two more adjustments for
     the dial: entropy bonus OFF (the spread IS the entropy) and rewards
     scaled 0.1 for the critic (a units change; reported returns are raw).
 
@@ -228,7 +241,7 @@ del _probe, _s, _a, _lp, _v, dist_probe
 
 
 # ════════════════════════════════════════════════════════════════════════
-# PHASE 3 — TRAIN: PPO on Pendulum (GAE + clip, unchanged)
+# PHASE 3 — TRAIN: PPO on Pendulum (same clip, GAE with time limits)
 # ════════════════════════════════════════════════════════════════════════
 print("=" * 70)
 print("  PHASE 3 — TRAIN: continuous PPO on Pendulum-v1")
@@ -240,9 +253,13 @@ random_returns = evaluate_policy(env, lambda s: env.action_space.sample(),
 random_mean = float(np.mean(random_returns))
 print(f"  Random policy baseline: {random_mean:.1f} mean return (10 episodes)")
 
-N_ITERS = 240
+N_ITERS = 120
 STEPS_PER_ITER = 1024
-GAMMA, LAM, CLIP_EPS, LR = 0.99, 0.95, 0.2, 1e-3
+N_EPOCHS = 10  # passes over each rollout
+GAMMA, LAM, CLIP_EPS, LR = 0.95, 0.95, 0.2, 1e-3
+# GAMMA is 0.95, not 0.99 as in 02_ppo.py: a torque shows its effect within a
+# second (20 steps), so the policy need not look further ahead. LR falls to
+# almost 0 during training: large late steps can destroy a good policy.
 REWARD_SCALE = 0.1  # critic/GAE see scaled rewards; REPORTED returns are raw
 # Pendulum's rewards are large and negative (a swing-up costs ~-1000).
 # Scaling by 0.1 keeps the critic's MSE in a sane numeric range without
@@ -254,7 +271,8 @@ REWARD_SCALE = 0.1  # critic/GAE see scaled rewards; REPORTED returns are raw
 
 def collect_continuous_trajectory(env, model, max_steps):
     """On-policy rollout for continuous actions (float arrays, not ints)."""
-    states, actions, log_probs, values, rewards, dones = [], [], [], [], [], []
+    states, actions, log_probs, values, rewards = [], [], [], [], []
+    next_states, terminals, dones = [], [], []
     state, _ = env.reset(seed=int(np.random.randint(0, 100_000)))
     for _ in range(max_steps):
         action, log_prob, value = model.act(state)
@@ -264,24 +282,38 @@ def collect_continuous_trajectory(env, model, max_steps):
         log_probs.append(log_prob)
         values.append(value)
         rewards.append(float(reward))
+        next_states.append(next_state.astype(np.float32))
+        terminals.append(terminated)  # the task really ended (never here)
         done = terminated or truncated
         dones.append(done)
         state = next_state
         if done:  # Pendulum truncates at 200 steps; reset and continue
             state, _ = env.reset(seed=int(np.random.randint(0, 100_000)))
-    return states, actions, log_probs, values, rewards, dones
+
+    # V(next_state) for every step, and 0 only where the task really ended
+    with torch.no_grad():
+        s2 = torch.tensor(np.stack(next_states), dtype=torch.float32, device=device)
+        _, v2 = model(s2)
+    next_values = [
+        0.0 if end else val for end, val in zip(terminals, v2.cpu().tolist())
+    ]
+    return states, actions, log_probs, values, next_values, rewards, dones
 
 
-def compute_gae(rewards, values, dones, gamma=GAMMA, lam=LAM):
-    """GAE — identical to 02_ppo.py (the distribution changed, GAE didn't)."""
+def compute_gae(rewards, values, next_values, dones, gamma=GAMMA, lam=LAM):
+    """GAE that keeps "the clock stopped" apart from "the task ended".
+
+    next_values already holds 0 where the task ended. dones only stops the
+    running sum, so that one episode does not leak into the one before it.
+    """
     advantages = [0.0] * len(rewards)
-    gae, next_value = 0.0, 0.0
+    gae = 0.0
     for t in reversed(range(len(rewards))):
-        nonterminal = 1.0 - float(dones[t])
-        delta = rewards[t] + gamma * next_value * nonterminal - float(values[t])
-        gae = delta + gamma * lam * nonterminal * gae
+        if dones[t]:
+            gae = 0.0
+        delta = rewards[t] + gamma * next_values[t] - float(values[t])
+        gae = delta + gamma * lam * gae
         advantages[t] = gae
-        next_value = float(values[t])
     returns = [a + float(v) for a, v in zip(advantages, values)]
     return advantages, returns
 
@@ -308,11 +340,14 @@ async def train_continuous_ppo():
             }
         )
         for it in range(N_ITERS):
-            states, actions, old_lps, values, rewards, dones = (
+            opt.param_groups[0]["lr"] = LR * (1 - it / N_ITERS)
+            states, actions, old_lps, values, next_values, rewards, dones = (
                 collect_continuous_trajectory(env, model, STEPS_PER_ITER)
             )
             scaled_rewards = [r * REWARD_SCALE for r in rewards]
-            advantages, returns = compute_gae(scaled_rewards, values, dones)
+            advantages, returns = compute_gae(
+                scaled_rewards, values, next_values, dones
+            )
 
             s_t = torch.tensor(np.stack(states), dtype=torch.float32, device=device)
             a_t = torch.tensor(np.stack(actions), dtype=torch.float32, device=device)
@@ -325,7 +360,7 @@ async def train_continuous_ppo():
             idxs = np.arange(n)
             it_actor = it_critic = it_entropy = 0.0
             updates = 0
-            for _ in range(4):  # PPO epochs over the same rollout
+            for _ in range(N_EPOCHS):  # PPO epochs over the same rollout
                 np.random.shuffle(idxs)
                 for start in range(0, n, 256):
                     mb = idxs[start : start + 256]
@@ -392,7 +427,7 @@ model, iter_returns, entropies, actor_losses, critic_losses, std_hist = (
 # ── Checkpoint 2: the trained policy beats the measured baseline ──────
 assert len(iter_returns) == N_ITERS
 best_window = float(np.mean(iter_returns[-5:]))
-assert best_window > random_mean + 100.0, (
+assert best_window > random_mean + 500.0, (
     f"trained return {best_window:.1f} must clearly beat the random "
     f"baseline {random_mean:.1f}"
 )
@@ -461,10 +496,8 @@ plt.close(fig_std)
 print(f"  Saved: {OUTPUT_DIR / '05_ppo_continuous_std.png'}")
 
 # (c) Evaluation episodes: trained deterministic policy vs random policy,
-# same protocol, same horizon. The honest behavioural claim at this CPU
-# budget is DIRECTIONAL: the trained policy swings the pendulum measurably
-# closer to upright than random flailing. Full stabilisation (holding
-# angle ~ 0) needs a larger budget than 120 iterations — we say so.
+# same protocol, same horizon. One episode is only an example, so we also
+# play 10 episodes and count how many end with the pendulum held upright.
 def run_episode_angles(policy_fn, seed: int) -> list[float]:
     """Run one episode, returning the pendulum angle at each step."""
     state, _ = env.reset(seed=seed)
@@ -540,11 +573,16 @@ assert late_trained < late_random * 0.9, (
     f"(late-episode mean |angle|: trained {late_trained:.2f} rad vs random "
     f"{late_random:.2f} rad)"
 )
+N_CHECK = 10
+n_upright = sum(
+    float(np.mean(np.abs(run_episode_angles(trained_policy, seed=3000 + i)[-50:]))) < 0.3
+    for i in range(N_CHECK)
+)
 print(
     f"\n  Late-episode mean |angle| from upright: trained "
-    f"{late_trained:.2f} rad vs random {late_random:.2f} rad. At this CPU "
-    "budget the policy has learned the swing-up, not full stabilisation — "
-    "the direction is the verified claim; the remaining budget is stated."
+    f"{late_trained:.2f} rad vs random {late_random:.2f} rad.\n"
+    f"  Held upright at the end (mean |angle| < 0.3 rad): "
+    f"{n_upright} of {N_CHECK} test episodes."
 )
 print("\n--- Checkpoint 3 passed --- behaviour verified, not just rewards\n")
 
@@ -560,9 +598,9 @@ print("\n--- Checkpoint 3 passed --- behaviour verified, not just rewards\n")
 # measured — the facilities team can SEE when the policy stopped
 # experimenting.
 #
-# The std schedule is the operational artefact: "experimentation ended at
-# iteration ~15" is a governance statement, not a vibe. Combined with the
-# reward curve it answers the two questions a facility manager asks:
+# The std schedule is the operational artefact: "the spread fell from 0.6 to
+# 0.4 by iteration 120" is a statement that a facilities team can check.
+# Combined with the reward curve it answers the two questions a facility manager asks:
 # "is it better than the naive schedule?" (reward vs baseline) and "has
 # it stopped fiddling?" (std collapse).
 
@@ -590,9 +628,8 @@ print(
     {std_hist[0]:.2f} to {std_hist[-1]:.2f}, and in a head-to-head
     evaluation episode the trained controller held the process
     {late_trained:.2f} rad from setpoint versus {late_random:.2f} rad
-    for the random schedule. At this training budget it has learned the
-    swing-up, not full stabilisation — the remaining budget is an
-    infrastructure decision, and both curves are in the tracker."
+    for the random schedule. It held the process at the setpoint at the
+    end of {n_upright} of {N_CHECK} test episodes. Both curves are in the tracker."
 """
 )
 
@@ -616,8 +653,10 @@ print(
   THEORY:
   [x] Buttons vs dials: Categorical cannot express a continuous setpoint;
       the Gaussian policy emits mu(s) with a learned spread log_std
-  [x] PPO's machinery is distribution-agnostic: same GAE, same clipped
-      ratio, same entropy bonus — only Normal replaced Categorical
+  [x] PPO's machinery is distribution-agnostic: same clipped ratio,
+      with Normal in the place of Categorical
+  [x] A time limit is not a failure: GAE uses V(next_state) when only
+      the clock stopped the episode. With 0 instead, nothing is learned
 
   BUILD + TRAIN:
   [x] GaussianActorCritic: tanh-squashed mean torque in [-{ACT_LIMIT}, {ACT_LIMIT}],
@@ -631,9 +670,8 @@ print(
   [x] Reward curve with the random baseline drawn as a line
   [x] Exploration-collapse curve (std {std_hist[0]:.3f} -> {std_hist[-1]:.3f})
   [x] Eval episode, trained vs random: late-episode mean |angle|
-      {late_trained:.2f} vs {late_random:.2f} rad — the swing-up is
-      learned at this budget; full stabilisation is stated as remaining
-      work, not claimed
+      {late_trained:.2f} vs {late_random:.2f} rad; held upright at the
+      end of {n_upright} of {N_CHECK} test episodes
 
   APPLY:
   [x] HVAC damper framing: "better than naive?" + "stopped
@@ -641,10 +679,11 @@ print(
   [x] Stated limit: the std schedule is the governance artefact — when
       it has not collapsed, the policy has not finished learning
 
-  KEY INSIGHT: Moving from discrete to continuous actions changed ONE
-  object — the distribution — and left the entire PPO stack untouched.
-  That is the sign of a well-factored algorithm: the policy-gradient
-  theorem does not care whether actions are buttons or dials. What
+  KEY INSIGHT: For continuous actions only ONE object of PPO changes:
+  the distribution. The policy-gradient theorem does not care whether
+  actions are buttons or dials. But a shortcut that was harmless on one
+  task (V = 0 at a time limit) can stop all learning on the next one, so
+  compare with a random baseline every time. What
   changes is what you must GOVERN: with a dial, the exploration noise
   itself is a first-class, measurable quantity.
 """

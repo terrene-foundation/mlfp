@@ -18,7 +18,7 @@ This is not a research paper. It is a working system with rigorous documentation
 
 ### Dataset Selection
 
-Choose any dataset from the MLFP course modules or the integrated Singapore urban planning dataset in `ascent_assessment/`. You may combine multiple datasets if your problem requires it.
+Choose any dataset from the MLFP course modules or the Singapore schools and MRT stations data in `data/mlfp_assessment/`. You may combine multiple datasets if your problem requires it.
 
 Your selected dataset must present genuine complexity: missing values, class imbalance, temporal dependencies, or multi-source joins. If the data is clean and simple, the portfolio cannot demonstrate production readiness.
 

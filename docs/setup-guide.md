@@ -10,13 +10,15 @@ Best performance, full async support, all Kailash features including Nexus deplo
 
 ### Requirements
 
-- Python 3.13 or later. `uv` downloads it if you do not have it
+- [Git](https://git-scm.com/downloads) and [Git LFS](https://git-lfs.com). Without Git LFS, the PDF files are not downloaded
+- Python 3.13. `uv` downloads it if you do not have it
 - [uv](https://docs.astral.sh/uv/) package manager
 - 4GB+ RAM
 
 ### Setup
 
 ```bash
+git lfs install
 git clone https://github.com/terrene-foundation/mlfp.git
 cd mlfp
 
@@ -24,8 +26,8 @@ cd mlfp
 uv venv
 uv sync
 
-# For full course (includes deep learning, RL, agents):
-uv sync --extra full
+# Optional: Jupyter and extra kailash-ml tools. No exercise needs them.
+# uv sync --extra full
 
 # Configure environment
 cp .env.example .env
@@ -43,8 +45,8 @@ print(f'polars {pl.__version__}')
 ### Running Exercises
 
 ```bash
-# Run a local Python exercise
-uv run python modules/mlfp01/local/01_polars_fundamentals.py
+# Fill in the blanks (____) in this exercise, then run it
+uv run python modules/mlfp01/local/ex_1.py
 
 # Check that the exercise files are complete (takes a few seconds)
 uv run pytest tests/test_student_exercises.py -v

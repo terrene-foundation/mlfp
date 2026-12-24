@@ -140,8 +140,12 @@ async def main(work_dir: Path) -> None:
 
         # ── 5. Register the Nexus handler ───────────────────────────
         # Nexus reads the inputs from the function signature.  One
-        # registration makes "predict" available as a web endpoint, a
-        # command and an MCP tool for AI agents.
+        # registration makes "predict" available as a web endpoint and a
+        # command.  In this version, AI agents cannot call it as a tool: see
+        # 02-nexus/03_mcp_transport.py for the form that works for them.
+        #
+        # SECURITY: this app has no login check.  That is safe here, because
+        # we never open a port.
 
         @app.handler("predict", description="Predict whether an applicant defaults")
         async def predict(income: float, debt_ratio: float) -> dict:
@@ -154,8 +158,15 @@ async def main(work_dir: Path) -> None:
 
         # ── 6. Send real requests ───────────────────────────────────
         # ASGITransport passes HTTP requests straight to the app, so we can
-        # test the endpoint without opening a port.  In production, call
-        # app.start() instead and send requests to
+        # test the endpoint without opening a port.
+        #
+        # app.start() opens two ports to every machine that can reach yours.
+        # So before you call it in production, do both of these things:
+        #   1. Install NexusAuthPlugin, so that the HTTP port (8000) checks
+        #      logins.  See 02-nexus/06_presets.py, section 8.
+        #   2. Block the MCP port (3001) with a firewall.  The plugin does
+        #      not protect it.
+        # Clients then send requests, with their login token, to
         #   POST http://<host>:8000/workflows/predict/execute
 
         transport = httpx.ASGITransport(app=app.fastapi_app)

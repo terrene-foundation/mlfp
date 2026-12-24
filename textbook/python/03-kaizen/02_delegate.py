@@ -96,11 +96,12 @@ assert configured.tool_registry.tool_names == []
 # ── 4. Layer 3: a governed Delegate (budget tracking) ───────────────
 # Use a new Delegate for each task. When you reuse one, every run adds the
 # tokens of all earlier runs again. The estimate becomes too high, and the
-# Delegate may refuse a run too early.
+# Delegate may refuse a run too early. But a new Delegate starts at zero, so
+# its budget does not know what earlier tasks cost. Keep your own total.
 #
 # budget_usd turns on cost tracking. See 05_cost_tracking.py for details.
 # It is not a hard limit: the cost is added up after a run ends, so one run
-# can spend more. The budget only stops the next run.
+# can spend more. The budget only stops the next run of the same Delegate.
 
 governed = Delegate(model=model, adapter=scripted, budget_usd=5.0)
 

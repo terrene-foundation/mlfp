@@ -114,7 +114,7 @@ def solve() -> dict:
 
 
 def validate_child(parent, child) -> bool:
-    """True iff `child` is equal-or-tighter than `parent` on every dimension."""
+    """True if PACT's tightening check accepts `child` under `parent`."""
     try:
         RoleEnvelope.validate_tightening(parent_envelope=parent, child_envelope=child)
     except MonotonicTighteningError:

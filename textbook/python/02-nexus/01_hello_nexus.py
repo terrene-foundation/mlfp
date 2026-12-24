@@ -113,5 +113,9 @@ assert isinstance(app_prod, Nexus)
 #
 # NOTE: We don't call app.start() because it blocks — that's for
 # production. Tutorials validate registration and configuration only.
+#
+# SECURITY: app.start() opens the HTTP and MCP ports to every machine that can
+# reach yours, without a login check. Before you use it in production, add the
+# login check and block the MCP port, as 06_presets.py shows in section 8.
 
 print("PASS: 02-nexus/01_hello_nexus")

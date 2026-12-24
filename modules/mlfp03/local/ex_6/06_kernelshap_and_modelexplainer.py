@@ -102,12 +102,11 @@ kernel_vals = np.asarray(kernel_vals)
 kernel_ev = float(np.atleast_1d(kernel.expected_value)[0])
 
 print("  ModelExplainer: explain_global + explain_local via the engine...")
-# THE INVESTIGATION THE AUDIT ASKED FOR: kailash-ml 2.2.2's ModelExplainer
-# builds an internal shap.TreeExplainer and validates with
-# check_additivity=True — but its explainer emits LOG-ODDS SHAP values while
-# the check compares against model.predict PROBABILITY output. Two different
-# unit spaces; the additivity check raises. We run it, catch loudly, and
-# parse the two numbers to PROVE the unit mismatch (this is the finding
+# THE INVESTIGATION: kailash-ml 2.2.2's ModelExplainer builds an internal
+# shap.TreeExplainer and checks that the SHAP values add up to the model's
+# output (check_additivity=True). On this model the check raises. We run it,
+# catch the error loudly, and read the two numbers in its message to show that
+# they really disagree. That does not tell us WHY (this is the finding
 # recorded for the upstream SDK, not a workaround).
 from shap.utils._exceptions import ExplainerError
 
@@ -130,8 +129,8 @@ except ExplainerError as exc:
         "establish which spaces are being mixed (a raw-vs-prob reading "
         "fits neither). What IS established: the engine raises "
         "ExplainerError on every binary-LightGBM explain_global call here, "
-        "so it is unusable for this model class in 2.2.2. The exact unit "
-        "mismatch is for the upstream reconstruction (audit P6) — and the "
+        "so it is unusable for this model class in 2.2.2. The exact cause "
+        "is still open and recorded for the upstream fix — and the "
         "lesson holds regardless: read the two numbers before you trust or "
         "patch an explainer, and never 'fix' it by disabling the check."
     )

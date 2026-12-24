@@ -13,12 +13,12 @@ Origin: Session 2026-04-17 consolidation (commit `8696560`); generator + CI guar
 
 ## Formats
 
-| Format             | Location                                              | Data Loading         | Authoring                              |
-| ------------------ | ----------------------------------------------------- | -------------------- | -------------------------------------- |
-| Solution           | `modules/mlfpNN/solutions/ex_N/NN_technique.py`       | `shared.data_loader` | Hand-authored, source of truth         |
-| Student            | `modules/mlfpNN/local/ex_N/NN_technique.py`           | `shared.data_loader` | Hand-authored from solution (stripped) |
-| Colab (instructor) | `modules/mlfpNN/colab-selfcontained-solutions/…ipynb` | Inlined helpers, pip | Generator output, do NOT hand-edit     |
-| Colab (student)    | `modules/mlfpNN/colab-selfcontained/…ipynb`           | Inlined helpers, pip | Generator output, do NOT hand-edit     |
+| Format             | Location                                              | Data Loading          | Authoring                              |
+| ------------------ | ----------------------------------------------------- | --------------------- | -------------------------------------- |
+| Solution           | `modules/mlfpNN/solutions/ex_N/NN_technique.py`       | `shared.data_loader`  | Hand-authored, source of truth         |
+| Student            | `modules/mlfpNN/local/ex_N/NN_technique.py`           | `shared.data_loader`  | Hand-authored from solution (stripped) |
+| Colab (instructor) | `modules/mlfpNN/colab-selfcontained-solutions/…ipynb` | Own helper files, pip | Generator output, do NOT hand-edit     |
+| Colab (student)    | `modules/mlfpNN/colab-selfcontained/…ipynb`           | Own helper files, pip | Generator output, do NOT hand-edit     |
 
 ## MUST Rules
 
@@ -49,7 +49,7 @@ Every `.ipynb` under `modules/mlfpNN/colab-selfcontained{,-solutions}/` MUST be 
 
 ### 2. Exercise Code MUST Be Identical Across Formats
 
-The `# TODO:` markers, `____` blanks, hints, variable names, Kailash engine calls, and expected outputs MUST be character-identical between `local/*.py` and the generated notebook's exercise cells. Only the preamble (Cell 0 pip install, Cell 1 inlined helpers) may differ.
+The `# TODO:` markers, `____` blanks, hints, variable names, Kailash engine calls, and expected outputs MUST be character-identical between `local/*.py` and the generated notebook's exercise cells. `from shared.*` imports stay as they are in the script. Only the preamble may differ: the pip install cell, the Ollama cell in M6, and the folded cell that saves the helper files.
 
 ```python
 # DO — single source, generator produces both formats

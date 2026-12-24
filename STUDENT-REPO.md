@@ -52,7 +52,7 @@ Student exercises MUST NOT use `from _shared import`. Instead:
 
 - Common utilities: `from shared.kailash_helpers import get_device, setup_environment`
 - Data loading: `from shared.data_loader import MLFPDataLoader`
-- Exercise-specific helpers: inlined at top of each technique file
+- Exercise-specific helpers: `from shared.mlfpNN.ex_N import ...`
 
 ## PDF Generation
 

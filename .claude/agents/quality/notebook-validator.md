@@ -25,7 +25,7 @@ You ensure that every exercise is consistent across the two canonical delivery f
 ### Format-Specific Correctness
 
 - **Local (.py)**: Async code wrapped in `asyncio.run()`
-- **Colab self-contained (.ipynb)**: Cell 0 is `!pip install` + GPU check; Cell 1 is inlined helpers; async uses top-level `await`
+- **Colab self-contained (.ipynb)**: Cell 0 is `!pip install` + GPU check; one folded cell saves the needed `shared/` files (Cell 1, or Cell 2 in M6 after the Ollama cell); async uses top-level `await`
 - Both formats use `MLFPDataLoader` (different backends, same API)
 
 ### Banned Patterns
@@ -41,8 +41,8 @@ You ensure that every exercise is consistent across the two canonical delivery f
 - No orphaned `import asyncio` (unless used for non-run purposes)
 - All `await` calls are at top-level in cells (not inside non-async functions)
 - Cell 0 is the `!pip install` + GPU check boilerplate
-- Cell 1 is the inlined shared helpers block (starts with `# MLFP inlined helpers`)
-- No `from shared.*` imports remain in any cell (all inlined into Cell 1)
+- One helper cell (starts with `# @title Helper files`) saves exact copies of the `shared/` files the exercise needs
+- Every `from shared.*` import matches the script and resolves inside the files that cell saves; a student notebook carries no recipe of its own exercise
 - No empty code cells (converter flush artifact)
 - `scripts/check_notebook_syntax.py` passes on every committed notebook
 

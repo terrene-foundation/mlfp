@@ -87,13 +87,15 @@ uv sync
 
 Each exercise has a self-contained `.ipynb` notebook under
 `modules/mlfpNN/colab-selfcontained/ex_N/`. No git clone, no `FORK_URL`,
-no `sys.path` setup — all helpers are inlined.
+no `sys.path` setup — the notebook brings the course's helper files with it.
 
 1. Download the `.ipynb` from your fork (or drag-and-drop from your file manager).
 2. Open it in [Google Colab](https://colab.research.google.com) — File → Upload notebook.
 3. **Before running**: Runtime → Change runtime type → **T4 GPU** (free tier, needed for Modules 5-6).
-4. Run **Cell 0** — installs `kailash`, `kailash-ml`, `kailash-kaizen`, `torch`, etc.
-5. Run **Cell 1** — defines all shared helpers. You can collapse this cell with the ▼ arrow.
+4. Run the first code cell — installs `kailash`, `kailash-ml`, `kailash-kaizen`, `torch`, etc.
+5. Run the cell titled **Helper files** — it saves the course's helper files in a folder
+   named `shared`. You do not need to read it. In Module 6 it comes after the cell that
+   sets up Ollama; run that one first.
 6. Fill in the `____` / `# TODO` blanks in subsequent cells and run them.
 
 ### Pulling updates
@@ -130,13 +132,13 @@ diag.plot_training_dashboard().show()
 
 ## Help / Troubleshooting
 
-| Problem                              | Fix                                                                                                |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| `ModuleNotFoundError: shared.mlfp05` | Locally: run `uv sync`. In Colab: re-run Cell 1 (inlined helpers) from the top                     |
-| Merge conflicts on `git pull`        | Keep your answers; take instructor's version for files in `shared/**`, `pyproject.toml`, `uv.lock` |
-| "Authentication failed" on push      | Use a GitHub Personal Access Token, or set up `gh auth login`                                      |
-| Colab says "No module named torch"   | Cell 0 hasn't finished — wait for pip install to complete, then re-run Cell 1                      |
-| PDF looks stale after `git pull`     | PDFs are binary — git pulls them correctly. If you opened one before pulling, close & reopen       |
+| Problem                              | Fix                                                                                                 |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `ModuleNotFoundError: shared.mlfp05` | Locally: run `uv sync`. In Colab: run the cell titled **Helper files**, then run the exercise again |
+| Merge conflicts on `git pull`        | Keep your answers; take instructor's version for files in `shared/**`, `pyproject.toml`, `uv.lock`  |
+| "Authentication failed" on push      | Use a GitHub Personal Access Token, or set up `gh auth login`                                       |
+| Colab says "No module named torch"   | The first cell hasn't finished — wait for pip install to complete, then run the next cells again    |
+| PDF looks stale after `git pull`     | PDFs are binary — git pulls them correctly. If you opened one before pulling, close & reopen        |
 
 ---
 

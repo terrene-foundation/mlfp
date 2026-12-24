@@ -14,6 +14,7 @@ from __future__ import annotations
 import ast
 import re
 import subprocess
+import symtable
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -22,20 +23,18 @@ from typing import Any
 
 from kailash_mcp import MCPClient
 
-_HELPER_CELL = "# MLFP inlined helpers"  # the notebook's second line of helpers
-
 _KEY_NAME = re.compile(
     r"(api|access|secret|private|auth)_?key|secret|password|credential|(^|_)token$", re.I
 )
 _KEY_VALUE = re.compile(r"^(sk-|hf_|gh[pousr]_|github_pat_|AKIA|AIza)\w")
 
-_FUTURE = "from __future__ import annotations"  # must be the file's first line of code
-_SERVER_FILE = '''\
-"""MCP server written by the Exercise 6.4 notebook. Do not edit: run Task 3 again."""
-{future}
+_SERVER_FILE = """\
+# MCP server written by the Exercise 6.4 notebook. Do not edit: run Task 3 again.
+from __future__ import annotations
 
 import sys
 
+sys.path.insert(0, {folder!r})  # the notebook's folder, for `shared`
 protocol_stdout, sys.stdout = sys.stdout, sys.stderr  # stdout is for MCP only
 
 {code}
@@ -43,51 +42,56 @@ protocol_stdout, sys.stdout = sys.stdout, sys.stderr  # stdout is for MCP only
 sys.stdout = protocol_stdout
 if "--check" not in sys.argv:
     mcp_server.run()
-'''
+"""
 
 
-def _names(node: ast.AST, context: type[ast.expr_context]) -> set[str]:
-    return {
-        n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, context)
-    }
+class _OwnScope(ast.NodeTransformer):
+    """Turn list, set and dict comprehensions into generator expressions.
+
+    Python lists the loop variable of a comprehension among the names of the
+    module; that of a generator expression stays inside it.
+    """
+
+    def visit_ListComp(self, node: ast.ListComp | ast.SetComp) -> ast.AST:
+        self.generic_visit(node)
+        return ast.GeneratorExp(node.elt, node.generators)
+
+    visit_SetComp = visit_ListComp
+
+    def visit_DictComp(self, node: ast.DictComp) -> ast.AST:
+        self.generic_visit(node)
+        pair = ast.Tuple([node.key, node.value], ast.Load())
+        return ast.GeneratorExp(pair, node.generators)
 
 
-def _inner_names(statement: ast.stmt) -> set[str]:
-    """Names that exist only inside a function or a comprehension."""
-    inner: set[str] = set()
-    for node in ast.walk(statement):
-        if isinstance(node, ast.comprehension):
-            inner |= _names(node.target, ast.Store)
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
-            inner |= {a.arg for a in ast.walk(node.args) if isinstance(a, ast.arg)}
-            inner |= _names(node, ast.Store)
-    return inner
-
-
-def _defines(statement: ast.stmt) -> set[str]:
-    """Names that a top-level statement defines for later cells."""
-    if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-        return {statement.name}
-    names = _names(statement, ast.Store) - _inner_names(statement)
-    for node in ast.walk(statement):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            names.add(node.name)
-        elif isinstance(node, (ast.Import, ast.ImportFrom)):
-            names |= {a.asname or a.name.split(".")[0] for a in node.names}
-    return names
-
-
-def _uses(statement: ast.stmt) -> set[str]:
-    """Names from other cells or from Python itself that a statement uses."""
-    return _names(statement, ast.Load) - _inner_names(statement)
+def _names(statement: ast.stmt) -> tuple[set[str], set[str]]:
+    """The names a top-level statement defines, and those it uses from elsewhere."""
+    tree = _OwnScope().visit(ast.parse(ast.unparse(statement)))
+    try:
+        table = symtable.symtable(ast.unparse(tree), "<cell>", "exec")
+    except SyntaxError:  # Python refused to run it, for example `nonlocal x` in a cell
+        return set(), set()
+    defines = {s.get_name() for s in table.get_symbols() if s.is_assigned() or s.is_imported()}
+    uses: set[str] = set()
+    scopes = [table]
+    while scopes:
+        scope = scopes.pop()
+        scopes += scope.get_children()
+        uses |= {
+            s.get_name()
+            for s in scope.get_symbols()
+            if s.is_referenced() and (scope is table or s.is_global())
+        }
+    if isinstance(statement, (ast.For, ast.AsyncFor)):  # the loop sets its own variable
+        targets = {n.id for n in ast.walk(statement.target) if isinstance(n, ast.Name)}
+        uses -= targets - {n.id for n in ast.walk(statement.iter) if isinstance(n, ast.Name)}
+    return defines, uses
 
 
 def _is_tool(statement: ast.stmt) -> bool:
     """True for a function registered with @mcp_server.tool()."""
-    return isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(
-        "mcp_server" in {n.id for n in ast.walk(d) if isinstance(n, ast.Name)}
-        for d in statement.decorator_list
-    )
+    decorators = getattr(statement, "decorator_list", [])
+    return any("mcp_server" in ast.unparse(d) for d in decorators)
 
 
 def _sets_a_key(tree: ast.AST) -> bool:
@@ -122,23 +126,21 @@ def _sets_a_key(tree: ast.AST) -> bool:
 def server_code(cells: list[str]) -> str:
     """Pick what the server needs out of the notebook cells that were run.
 
-    That is the helper cell, the last ``mcp_server`` and the tools registered
-    on it, and every import, function and value those use. Anything else, such
-    as prints, tests and experiments, is left out.
+    That is the last ``mcp_server`` and the tools registered on it, and every
+    import, function and value those use. Anything else, such as prints, tests
+    and experiments, is left out.
     """
-    helpers = ""
     statements: list[ast.stmt] = []
     for cell in cells:
         try:
-            tree = ast.parse(cell)
+            statements += ast.parse(cell).body
         except SyntaxError:
             continue  # it did not run in the notebook either
-        if _HELPER_CELL in cell:
-            helpers = cell
-        else:
-            statements += tree.body
+    # The server file has `from __future__ import annotations` as its first line.
+    statements = [s for s in statements if getattr(s, "module", None) != "__future__"]
+    names = [_names(s) for s in statements]
 
-    servers = [i for i, s in enumerate(statements) if "mcp_server" in _defines(s)]
+    servers = [i for i, (defines, _) in enumerate(names) if "mcp_server" in defines]
     if not servers:
         raise RuntimeError("No mcp_server found. Run the cells of Task 2 first.")
     tools = {s.name: i for i, s in enumerate(statements) if i > servers[-1] and _is_tool(s)}
@@ -150,23 +152,26 @@ def server_code(cells: list[str]) -> str:
         if i in needed:
             continue
         needed.add(i)
-        for name in _uses(statements[i]) - {"mcp_server"}:
-            found = [j for j, s in enumerate(statements) if j != i and name in _defines(s)]
+        for name in names[i][1] - {"mcp_server"}:
+            found = [j for j, (defines, _) in enumerate(names) if j != i and name in defines]
             before = [j for j in found if j < i]
             # The value it was run with, and the newest one if that came later.
             to_do += {before[-1] if before else found[-1], found[-1]} if found else ()
 
+    if any("SERVER_CONFIG" in defines | uses for defines, uses in (names[i] for i in needed)):
+        raise RuntimeError(
+            "Your server code uses a name that a later task sets while it talks to the "
+            "server, so the server would start itself. Give that name in your Task 2 "
+            "cells a different spelling, run them again, then run Task 3 again."
+        )
     picked = [statements[i] for i in sorted(needed)]
-    for part in [ast.parse(helpers), *picked]:
-        if _sets_a_key(part):
-            raise RuntimeError(
-                "The server needs a cell that contains a password or an API key, and "
-                "keys must not be written to a file. Put the key in your .env file, "
-                "read it with os.environ, run that cell again, then run Task 3 again."
-            )
-    code = "\n\n".join([helpers, *(ast.unparse(s) for s in picked)])
-    # The file has this line once, at the top, where Python requires it.
-    return re.sub(rf"(?m)^{_FUTURE}\n", "", code)
+    if any(map(_sets_a_key, picked)):
+        raise RuntimeError(
+            "The server needs a cell that contains a password or an API key, and "
+            "keys must not be written to a file. Put the key in your .env file, "
+            "read it with os.environ, run that cell again, then run Task 3 again."
+        )
+    return "\n\n".join(map(ast.unparse, picked))
 
 
 def save_server_script(notebook: dict[str, Any], path: Path) -> Path:
@@ -175,9 +180,10 @@ def save_server_script(notebook: dict[str, Any], path: Path) -> Path:
     ``notebook`` is the notebook's ``globals()``; Jupyter and Colab keep the
     code of every cell that was run in its ``In`` list.
     """
-    program = _SERVER_FILE.format(future=_FUTURE, code=server_code(notebook["In"]))
+    code = server_code(notebook["In"])
+    program = _SERVER_FILE.format(folder=str(Path.cwd()), code=code)
     path.write_text(program, encoding="utf-8")
-    print(f"Saved your server (its imports, helpers, data loading and tools) to {path}")
+    print(f"Saved your server (its imports, data loading and tools) to {path}")
     check = subprocess.run(
         [sys.executable, str(path), "--check"],
         stdin=subprocess.DEVNULL,

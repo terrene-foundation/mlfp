@@ -56,7 +56,7 @@ No module introduces more than 2 new framework packages. Each builds on the prio
 | -------------------- | --------------------------------------- | ---------------- | ----------------- |
 | **Local** (.py)      | `uv sync`                               | gdown from Drive | `asyncio.run()`   |
 | **Jupyter** (.ipynb) | `%pip install kailash-ml`               | gdown from Drive | Top-level `await` |
-| **Colab** (.ipynb)   | `!pip install kailash-ml` + Drive mount | Drive mount path | Top-level `await` |
+| **Colab** (.ipynb)   | First cell installs the `uv.lock` versions of Kailash; then mount Drive | Drive mount path | Top-level `await` |
 
 All formats use `shared/data_loader.py` (MLFPDataLoader) which auto-detects the environment.
 

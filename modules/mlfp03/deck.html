@@ -634,7 +634,7 @@ snap = asyncio.run(as_of(icu, datetime(2023, 1, 1)))</code></pre>
 <section>
   <h2>Regularisation &mdash; Controlling Complexity</h2>
   <span class="marker marker-theory">Theory</span>
-  <p>Add a <strong>penalty</strong> to the loss function that discourages large coefficients:</p>
+  <p style="margin:0 0 4px;">Add a <strong>penalty</strong> to the loss function that discourages large coefficients:</p>
   <div class="equation-box" style="padding:10px 20px; margin:6px 0; font-size:0.9em;">
     <span class="katex-display">\mathcal{L}_{\text{regularised}} = \mathcal{L}_{\text{data}} + \lambda \cdot \Omega(\boldsymbol{\beta})</span>
     <div class="annotation">&lambda; controls the strength of regularisation. Higher &lambda; = simpler model.</div>

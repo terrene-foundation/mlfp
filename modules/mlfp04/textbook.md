@@ -360,7 +360,7 @@ profiles = (
 print(profiles)
 ```
 
-| Cluster | Customers | Revenue (S$) | Avg order (S$) | Orders | Days since last order | Tenure (days) | Churn rate |
+| Cluster | Customers | Revenue (S\$) | Avg order (S\$) | Orders | Days since last order | Tenure (days) | Churn rate |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 0 | 402 | 950 | 166 | 6.6 | 340 | 827 | 0.74 |
 | 1 | 1,274 | 240 | 31 | 8.4 | 182 | 603 | 0.46 |

@@ -22,6 +22,12 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
   <style>
+    /* reset.css removes the list indent, and with it bullets and numbers. */
+    .reveal .slides section ul,
+    .reveal .slides section ol {
+      margin-left: 0;
+      padding-left: 1.5em;
+    }
     .derivation-step {
       background: #F8FAFC;
       border-left: 4px solid var(--mlfp-theory);
@@ -1067,10 +1073,10 @@ diag.plot_dead_neurons().show()
 diag.report()["dead_neurons"]
 #   WARNING: 'conv3' (relu): 67% dead neurons
 </code></pre>
-      <p class="small muted" style="margin-top: 4px;">Rule of thumb: any layer &gt; 50% dead is a problem. The library flags it for you. (Healthy ReLU already zeroes ~half its inputs.)</p>
+      <p class="small muted" style="margin: 0;">Rule of thumb: any layer &gt; 50% dead is a problem. The library flags it for you. (Healthy ReLU already zeroes ~half its inputs.)</p>
       <details style="margin-top: 4px; font-size: 0.72em;">
         <summary style="cursor: pointer; color: #475569;">Under the hood (forward hooks)</summary>
-        <pre style="font-size: 0.85em; line-height: 1.3; margin-top: 4px;"><code class="language-python">def hook(_, __, out):
+        <pre style="font-size: 0.85em; line-height: 1.3; margin: 0;"><code class="language-python">def hook(_, __, out):
     dead[name] = (out == 0).float().mean().item()
 m.register_forward_hook(hook)   # for every ReLU
 </code></pre>
@@ -1118,10 +1124,10 @@ m.register_forward_hook(hook)   # for every ReLU
         <text x="160" y="16" font-size="11" font-weight="700" fill="#0D9488" text-anchor="middle">Loss (train / val, log-y)</text>
         <line x1="20" y1="115" x2="300" y2="115" stroke="#334155" stroke-width="1"/>
         <line x1="20" y1="25" x2="20" y2="115" stroke="#334155" stroke-width="1"/>
-        <polyline points="25,100 60,80 100,60 150,45 210,38 290,35" stroke="#0D9488" stroke-width="2" fill="none"/>
-        <polyline points="25,105 60,88 100,72 150,62 210,58 290,55" stroke="#F59E0B" stroke-width="2" fill="none" stroke-dasharray="4,3"/>
-        <text x="280" y="40" font-size="8" fill="#0D9488">train</text>
-        <text x="280" y="58" font-size="8" fill="#F59E0B">val</text>
+        <polyline points="25,35 60,55 100,75 150,90 210,97 290,100" stroke="#0D9488" stroke-width="2" fill="none"/>
+        <polyline points="25,30 60,47 100,63 150,73 210,77 290,80" stroke="#F59E0B" stroke-width="2" fill="none" stroke-dasharray="4,3"/>
+        <text x="280" y="111" font-size="8" fill="#0D9488">train</text>
+        <text x="280" y="75" font-size="8" fill="#F59E0B">val</text>
       </g>
       <!-- Panel B: gradient norms -->
       <g transform="translate(360, 15)">
@@ -1534,7 +1540,7 @@ result["figure"].show()     # the curve below
           <text x="180" y="240" font-size="11" fill="#334155" text-anchor="middle">log(learning rate)</text>
           <text x="25" y="120" font-size="11" fill="#334155" text-anchor="middle" transform="rotate(-90 25 120)">loss</text>
           <!-- curve: flat, sweet spot, divergence -->
-          <path d="M 50 120 L 110 118 Q 160 70 220 80 L 250 180 L 300 40" stroke="#0D9488" stroke-width="2.5" fill="none"/>
+          <path d="M 50 70 L 110 74 Q 160 84 190 130 T 240 172 L 300 40" stroke="#0D9488" stroke-width="2.5" fill="none"/>
           <!-- zones -->
           <rect x="50"  y="30" width="60" height="180" fill="#E2E8F0" opacity="0.3"/>
           <text x="80" y="22" font-size="9" fill="#64748B" text-anchor="middle">flat (too low)</text>
@@ -1543,10 +1549,10 @@ result["figure"].show()     # the curve below
           <rect x="230" y="30" width="90" height="180" fill="#FECACA" opacity="0.4"/>
           <text x="275" y="22" font-size="9" fill="#B91C1C" text-anchor="middle">divergence</text>
           <!-- markers -->
-          <circle cx="250" cy="180" r="5" fill="#F43F5E"/>
-          <text x="258" y="172" font-size="9" fill="#BE123C">div point</text>
-          <circle cx="180" cy="65" r="5" fill="#22C55E"/>
-          <text x="120" y="58" font-size="9" fill="#166534" font-weight="700">pick LR here</text>
+          <circle cx="240" cy="172" r="5" fill="#F43F5E"/>
+          <text x="250" y="186" font-size="9" fill="#BE123C">div point</text>
+          <circle cx="190" cy="130" r="5" fill="#22C55E"/>
+          <text x="118" y="150" font-size="9" fill="#166534" font-weight="700">pick LR here</text>
         </svg>
       </div>
       <p class="small muted" style="text-align: center;">Used by fast.ai, timm, HuggingFace Trainer.</p>
@@ -2616,11 +2622,11 @@ result["figure"].show()     # the curve below
     <text x="308" y="74" text-anchor="middle" font-family="Inter" font-size="8" fill="#4F46E5" font-weight="600">Excite</text>
     <!-- Arrow + shape label -->
     <line x1="384" y1="40" x2="414" y2="40" stroke="#1E293B" stroke-width="1.5" marker-end="url(#se-arr)"/>
-    <text x="399" y="32" text-anchor="middle" font-family="JetBrains Mono" font-size="8" fill="#64748B">C weights</text>
+    <text x="399" y="32" text-anchor="middle" font-family="JetBrains Mono" font-size="8" fill="#64748B">C</text>
     <!-- Channel-wise multiply -->
     <circle cx="434" cy="40" r="18" fill="white" stroke="#F59E0B" stroke-width="2.5"/>
     <text x="434" y="46" text-anchor="middle" font-family="Inter" font-size="16" fill="#F59E0B" font-weight="700">&#215;</text>
-    <text x="434" y="74" text-anchor="middle" font-family="Inter" font-size="8" fill="#F59E0B" font-weight="600">Scale</text>
+    <text x="434" y="15" text-anchor="middle" font-family="Inter" font-size="8" fill="#F59E0B" font-weight="600">Scale</text>
     <!-- Skip connection from input to multiply -->
     <path d="M 54 72 Q 54 120 244 120 Q 434 120 434 62" fill="none" stroke="#22C55E" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#se-arr)"/>
     <text x="244" y="116" text-anchor="middle" font-family="Inter" font-size="8" fill="#22C55E" font-weight="600">original feature maps</text>
@@ -2644,7 +2650,7 @@ result["figure"].show()     # the curve below
   </svg>
   </figure>
   <div class="callout callout-foundations" style="margin-top: 12px;">
-    <strong>Reading the diagram:</strong> The input tensor (purple, H&#215;W&#215;C) is squeezed to a 1&#215;1&#215;C vector by global average pooling. Two FC layers learn per-channel importance weights (the purple bars on the right &mdash; taller = more important). The original feature maps are multiplied by these weights, boosting relevant channels and suppressing irrelevant ones.
+    <strong>Reading the diagram:</strong> The input tensor (purple, H&#215;W&#215;C) is squeezed to a 1&#215;1&#215;C vector by global average pooling. Two FC layers learn per-channel importance weights (the purple bars on the right &mdash; darker = more important). The original feature maps are multiplied by these weights, boosting relevant channels and suppressing irrelevant ones.
   </div>
   <div class="slide-footer">
     <span>MLFP Module 5 &mdash; Terrene Open Academy</span>
@@ -5599,13 +5605,13 @@ for param in resnet.layer4.parameters():
 </section>
 
 <!-- SLIDE 73: NLP Transfer Learning -->
-<section class="code-dense">
+<section class="code-fit">
   <h2>NLP Transfer Learning: BERT Fine-Tuning</h2>
   <span class="marker marker-theory">Theory</span>
   <div class="columns">
     <div class="col">
       <h3>HuggingFace Pipeline</h3>
-      <pre style="font-size: 0.38em; line-height: 1.3"><code class="language-python">from transformers import (
+      <pre><code class="language-python">from transformers import (
     AutoTokenizer,
     AutoModelForSequenceClassification,
     TrainingArguments, Trainer
@@ -5640,7 +5646,7 @@ trainer.train()</code></pre>
         <li><strong>Max sequence length:</strong> BERT supports up to 512 tokens</li>
       </ul>
       <p class="small" style="margin: 4px 0 0;"><strong>Inference with the Pipeline API:</strong></p>
-      <pre style="font-size: 0.38em; line-height: 1.3; margin-top: 2px;"><code class="language-python">from transformers import pipeline
+      <pre style="margin-top: 2px;"><code class="language-python">from transformers import pipeline
 
 clf = pipeline("text-classification",
                model=model, tokenizer=tokenizer)
@@ -6052,13 +6058,13 @@ logits = asyncio.run(serve(images))</code></pre>
   <div class="columns">
     <div class="col">
       <h3>Core Idea</h3>
-      <p>Approximate <span class="katex-inline">Q^*(s,a)</span> with a neural network <span class="katex-inline">Q(s,a;\theta)</span>.</p>
+      <p style="margin: 0; font-size: 0.85em;">Approximate <span class="katex-inline">Q^*(s,a)</span> with a neural network <span class="katex-inline">Q(s,a;\theta)</span>.</p>
       <div class="equation-box" style="margin-top: 8px;">
         <span class="katex-display">\mathcal{L} = \mathbb{E}\left[(r + \gamma \max_{a'} Q(s', a'; \theta^-) - Q(s, a; \theta))^2\right]</span>
         <div class="annotation">DQN loss: MSE between prediction and target. <span class="katex-inline">\theta^-</span> = target network (frozen copy)</div>
       </div>
       <h3>Key Innovations</h3>
-      <ul>
+      <ul style="font-size: 0.85em;">
         <li><strong>Experience replay:</strong> store transitions, sample randomly</li>
         <li><strong>Target network:</strong> frozen copy of Q-network, updated periodically</li>
         <li><strong>Epsilon-greedy:</strong> explore randomly with probability <span class="katex-inline">\epsilon</span></li>

@@ -1,0 +1,61 @@
+/* Print style of textbook.pdf and notes.pdf (scripts/generate-pdfs-v2.sh). */
+/* Whole font files, not Google's: those are split by language, and a letter with
+   a combining accent (x̄, θ̂) then takes its accent from another file, misplaced. */
+@font-face { font-family: "Inter"; font-weight: 400; font-style: normal; src: url("https://cdn.jsdelivr.net/gh/rsms/inter@4.1/docs/font-files/Inter-Regular.woff2"); }
+@font-face { font-family: "Inter"; font-weight: 400; font-style: italic; src: url("https://cdn.jsdelivr.net/gh/rsms/inter@4.1/docs/font-files/Inter-Italic.woff2"); }
+@font-face { font-family: "Inter"; font-weight: 600; font-style: normal; src: url("https://cdn.jsdelivr.net/gh/rsms/inter@4.1/docs/font-files/Inter-SemiBold.woff2"); }
+@font-face { font-family: "Inter"; font-weight: 700; font-style: normal; src: url("https://cdn.jsdelivr.net/gh/rsms/inter@4.1/docs/font-files/Inter-Bold.woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-style: normal; src: url("https://cdn.jsdelivr.net/gh/JetBrains/JetBrainsMono@2.304/fonts/webfonts/JetBrainsMono-Regular.woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 700; font-style: normal; src: url("https://cdn.jsdelivr.net/gh/JetBrains/JetBrainsMono@2.304/fonts/webfonts/JetBrainsMono-Bold.woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-style: italic; src: url("https://cdn.jsdelivr.net/gh/JetBrains/JetBrainsMono@2.304/fonts/webfonts/JetBrainsMono-Italic.woff2"); }
+
+@page {
+  size: A4;
+  margin: 16mm 16mm 18mm;
+  @bottom-center { content: counter(page) " / " counter(pages); font: 8pt Inter, sans-serif; color: #64748b; }
+}
+
+body { font: 9.5pt/1.5 Inter, "DejaVu Sans", sans-serif; color: #1e293b; margin: 0; }
+p, li, blockquote { orphans: 3; widows: 3; overflow-wrap: break-word; }
+p:has(+ ul, + ol, + pre, + div.sourceCode, + table) { break-after: avoid; }
+
+h1, h2, h3, h4, h5 { line-height: 1.25; break-after: avoid; margin: 1.5em 0 0.5em; }
+h1 { font-size: 18pt; color: #0f766e; border-bottom: 1.5pt solid #0d9488; padding-bottom: 4pt; }
+h2 { font-size: 14pt; color: #0f766e; }
+h3 { font-size: 11.5pt; color: #4338ca; }
+h4, h5 { font-size: 10pt; }
+main > h1, body > h1 { break-before: page; margin-top: 0; }
+#title-block-header h1 { font-size: 22pt; margin: 0 0 12pt; }
+
+/* Table of contents: two columns */
+#TOC { columns: 2; column-gap: 8mm; font-size: 7.8pt; line-height: 1.35; }
+#TOC ul { list-style: none; margin: 0; padding-left: 9pt; }
+#TOC > ul { padding-left: 0; }
+#TOC li { margin: 1.2pt 0; break-inside: avoid-column; }
+#TOC li:has(> ul) { break-inside: auto; }
+#TOC > ul > li > a { font-weight: 600; }
+a { color: #4338ca; text-decoration: none; }
+
+/* Code: long lines wrap instead of being cut off, and a listing stays on one
+   page unless it is long (print.lua) */
+code { font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace; font-size: 0.86em; font-variant-ligatures: none; }
+:not(pre) > code { background: #f1f5f9; border-radius: 2pt; padding: 0 2pt; }
+pre {
+  background: #f8fafc; border: 0.6pt solid #cbd5e1; border-radius: 3pt; padding: 6pt 8pt; margin: 8pt 0;
+  font-size: 7.8pt; line-height: 1.4;
+  white-space: pre-wrap; overflow-wrap: anywhere; box-decoration-break: clone;
+}
+pre code { font-size: 1em; white-space: inherit; }
+
+pre:not(.long), table { break-inside: avoid; }
+pre.long { orphans: 6; widows: 6; }
+table { border-collapse: collapse; width: 100%; font-size: 8.5pt; margin: 8pt 0; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+th, td { border: 0.6pt solid #cbd5e1; padding: 3pt 5pt; text-align: left; vertical-align: top; }
+th { background: #0f766e; color: #fff; }
+
+blockquote { margin: 8pt 0; padding: 2pt 10pt; border-left: 3pt solid #0d9488; background: #f0fdfa; }
+hr:has(+ h1) { display: none; }  /* a chapter starts a new page: no page with only a line */
+hr { border: 0; border-top: 0.6pt solid #cbd5e1; margin: 12pt 0; }
+.katex-display { break-inside: avoid; }

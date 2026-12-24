@@ -83,18 +83,18 @@ No local setup required. Runs in browser with free GPU access.
 
 ### Setup
 
-1. Open a notebook in Google Colab:
-   - Go to [colab.research.google.com](https://colab.research.google.com) and sign in with a Google account.
-   - Choose File → Open notebook, and then the GitHub tab.
-   - Type `terrene-foundation/mlfp` in the search field and press Enter.
-   - Choose a notebook from a `modules/mlfp*/colab-selfcontained/` folder. For example,
-     `modules/mlfp01/colab-selfcontained/ex_1.ipynb` is the first exercise.
+1. Open [the course's notebooks in Colab](https://colab.research.google.com/github/terrene-foundation/mlfp)
+   and sign in with a Google account. A list of notebooks appears. Choose one from a
+   `modules/mlfp*/colab-selfcontained/` folder. For example,
+   `modules/mlfp01/colab-selfcontained/ex_1.ipynb` is the first exercise.
+   Then choose **File > Save a copy in Drive**. Without a copy, you lose your answers when
+   you close the page.
 2. Run the first cell. It installs the packages that the notebook needs. The Kailash
    packages have the same versions as in `uv.lock`, because the lessons are checked
    with those versions. Do not remove the version numbers.
 3. Run the other cells from top to bottom. You do not need any other file:
    - The cell "Helper files" saves the course's helper files next to the notebook.
-   - The exercise downloads its own data. You do not need to connect Google Drive.
+   - The exercise downloads its own data. You do not need to connect Google Drive for this.
    - In Module 6, one more cell installs Ollama and downloads the language models that
      the notebook uses. Ollama is a free program that runs language models on the
      machine you work on. You do not need an API key.

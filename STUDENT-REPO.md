@@ -36,7 +36,7 @@ This document defines what goes into the student-facing repository and what stay
 | `modules/mlfpNN/quiz/INSTRUCTOR.md` and `*_solutions.ipynb` | Quiz answers and grading guide                |
 | `modules/mlfpNN/colab-selfcontained-solutions/`             | Instructor notebooks                          |
 | `modules/mlfpNN/lessons/`, `index.html`                     | HTML pages per lesson and their index         |
-| `modules/mlfpNN/deck.html`, `deck.pdf`                      | Deck source; students get `readings/deck.pdf` |
+| `modules/mlfpNN/deck.html`                                  | Deck source; students get `readings/deck.pdf` |
 | `modules/mlfpNN/textbook.md`, `speaker-notes.md`            | Sources; students get the PDFs in `readings/` |
 | `modules/mlfpNN/README.md`, `modules/assets/`               | Module overview and deck styles               |
 | `specs/`                                                    | Curriculum specifications                     |
@@ -53,10 +53,4 @@ Exercises and solutions import their helper code from `shared/`:
 
 ## PDF Generation
 
-PDFs must be generated before building the student repo:
-
-- `deck.pdf` — print deck.html to PDF (or use existing in `pdf/decks/`)
-- `textbook.pdf` — render textbook.md to PDF (or use existing in `pdf/textbooks/`)
-- `notes.pdf` — render speaker-notes.md to PDF (or use existing in `pdf/notes/`)
-
-Place all PDFs in `modules/mlfpNN/readings/` before running the build script.
+The PDFs in `modules/mlfpNN/readings/` must be up to date before you build the student repository. `scripts/generate-pdfs-v2.sh` builds them from `deck.html`, `textbook.md` and `speaker-notes.md`.

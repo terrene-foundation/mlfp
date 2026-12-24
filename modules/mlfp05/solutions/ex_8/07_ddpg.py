@@ -277,8 +277,10 @@ async def train_ddpg():
 
             next_state, reward, terminated, truncated, _ = env.step(action)
             done = terminated or truncated
+            # Store "terminated", not "done": the 200-step clock is not a real
+            # end, so the target must still count the value of next_state
             buffer.push(state.astype(np.float32), action, float(reward),
-                        next_state.astype(np.float32), done)
+                        next_state.astype(np.float32), terminated)
             ep_return += float(reward)
             ep_len += 1
             state = next_state

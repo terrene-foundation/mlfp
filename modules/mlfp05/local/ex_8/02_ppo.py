@@ -199,7 +199,8 @@ def compute_gae(
     V = 0 even if that episode is still running, and a time-limit
     truncation is treated like a real termination. Full PPO
     implementations bootstrap both cases with V(s_next); with 1024-step
-    rollouts the bias this introduces is small.
+    rollouts the bias this introduces is small on CartPole. It is not
+    small everywhere: 05_ppo_continuous.py learns much worse without V(s_next).
     """
     advantages = [0.0] * len(rewards)
     gae = 0.0

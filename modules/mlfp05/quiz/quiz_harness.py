@@ -12,12 +12,13 @@ Design principles:
 * Download-once caching: MNIST / Fashion-MNIST live under ``/content/data/``
   on Colab and ``data/mlfp05/`` locally so re-runs are fast.
 * Q4/Q5 behaviour was calibrated by running the shipped models through
-  ``train_and_diagnose`` against kailash-ml's ``DLDiagnostics``; the measured
-  verdicts are recorded in the ``Q4BrokenCNN`` / ``Q5TargetMLP`` /
-  ``Q5BrokenStarter`` docstrings and in ``README.md``.
+  ``train_and_diagnose`` against kailash-ml's ``DLDiagnostics``.
+* Students read this file, so it must not name the answers. Those are in
+  ``INSTRUCTOR.md`` and in the solutions notebook, which students do not get.
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import time
 from pathlib import Path
@@ -243,37 +244,35 @@ def check_q3(test_acc: float) -> tuple[bool, float, str]:
 
 
 # ── Q4 fuzzy-keyword checker ──────────────────────────────────────────────
-# The Q4 setup is a 4-conv CNN with Sigmoid after every conv. Sigmoid's
-# derivative is at most 0.25 and near zero once a unit saturates, so the
-# backward signal shrinks at every block: the first conv sees gradient RMS
-# ~1e-6 (vanishing), most sigmoid outputs pin at 0 or 1 (saturated), and the
-# network never leaves chance accuracy. The fix is a non-saturating
-# activation (ReLU / GELU / LeakyReLU / SiLU). A correct answer names the
-# cause (Sigmoid) plus its mechanism (saturation or vanishing gradients) and
-# the replacement activation.
-_Q4_ISSUE_KEYWORDS: tuple[tuple[str, ...], ...] = (
-    ("sigmoid",),
-    ("saturat",),
-    ("vanish",),
+# A correct answer names the cause and its mechanism, and a replacement. The
+# keywords are stored as (length, start of the SHA-256 hash), because this file
+# is part of the student notebook. INSTRUCTOR.md lists them.
+_Q4_ISSUE_KEYWORDS: tuple[tuple[tuple[int, str], ...], ...] = (
+    ((7, "fa15bd82f01453ac"),),
+    ((7, "133e23f7300f34d5"),),
+    ((6, "93ce248b8b9c8758"),),
 )
-_Q4_FIX_KEYWORDS: tuple[tuple[str, ...], ...] = (
-    ("relu", "gelu", "silu", "swish", "elu"),
+_Q4_FIX_KEYWORDS: tuple[tuple[tuple[int, str], ...], ...] = (
+    ((3, "472a0b15ddff7f57"), (4, "5377a56ff730ddd8"), (5, "63718a50ee57d320")),
 )
 
 
-def _fuzzy_match(answer: str, keyword_groups: tuple[tuple[str, ...], ...]) -> int:
+def _contains(text: str, length: int, digest: str) -> bool:
+    """True if any piece of ``text`` with this length has this hash."""
+    pieces = {text[i : i + length] for i in range(len(text) - length + 1)}
+    return any(hashlib.sha256(p.encode()).hexdigest()[:16] == digest for p in pieces)
+
+
+def _fuzzy_match(
+    answer: str, keyword_groups: tuple[tuple[tuple[int, str], ...], ...]
+) -> int:
     """Count how many keyword groups have at least one keyword in answer."""
     a = answer.lower()
-    hits = 0
-    for group in keyword_groups:
-        if any(k in a for k in group):
-            hits += 1
-    return hits
+    return sum(any(_contains(a, *k) for k in group) for group in keyword_groups)
 
 
 def check_q4(answer: str) -> tuple[bool, str]:
-    """Pass iff the answer names the cause (2 of: sigmoid / saturation /
-    vanishing) AND a non-saturating replacement activation."""
+    """Pass iff the answer matches 2 of 3 issue keywords AND names a fix."""
     if not isinstance(answer, str) or len(answer.strip()) < 10:
         return False, (
             "Q4 — answer too short. Explain both the diagnosed issue and "
@@ -290,9 +289,11 @@ def check_q4(answer: str) -> tuple[bool, str]:
     if not passed:
         msg += (
             "\n      Hint: read the X-Ray (dead_neurons) and Blood Test "
-            "(gradient_flow) lines together — which activation is saturating, "
-            "what does that do to the gradient reaching conv layer 1, and "
-            "which activation family does not saturate? (slides 5F, 5H, 5J)"
+            "(gradient_flow) lines together. Name the layer type that causes "
+            "the problem, say what it does to the gradient at the first conv "
+            "layer, and name the layer you would use instead. "
+            "(slides \"Gradient Flow — Code & Thresholds\", \"Dead Neurons — "
+            "Detect & Fix\" and \"The Prescription Pad\")"
         )
     return passed, msg
 
@@ -415,15 +416,14 @@ Q5_TEST_ACC_THRESHOLD = 0.82
 # check trips CRITICAL ("exploding") when any layer's grad RMS exceeds 1e-2 OR
 # its ``‖∇W‖/‖W‖`` exceeds 0.1. The output layer of a 10-way softmax head
 # crosses both on healthy runs — ``dL/dlogits ≈ softmax − one_hot`` keeps its
-# gradient large relative to its small weights. Measured on the TARGET:
-# RMS 1.8e-2, ratio 1.1 at ``net.20`` while training cleanly to 0.87.
+# gradient large relative to its small weights.
 # Requiring HEALTHY here would force a fix for something that is not a bug.
 #
 # What the required checks actually discriminate (3 epochs, measured):
 #   * dead_neurons — the X-Ray counts the share of activation outputs that
-#     are exactly zero. The starter (ReLU, LR 0.1) collapses to 100%; GELU
-#     layers sit near 0%. ReLU zeroes ~half its inputs by design, so a
-#     *healthy* ReLU MLP lands at 40–55% — right on the 50% line.
+#     are exactly zero. In the starter one layer collapses to 100%. ReLU
+#     zeroes ~half its inputs by design, so a *healthy* ReLU MLP lands at
+#     40–55% — right on the 50% line.
 #   * loss_trend — with 3 epochs the library can only flag OVERFITTING
 #     (val loss rising while train loss falls); underfitting needs ≥5 epochs
 #     and there is no oscillation check. It guards against over-fitting
@@ -440,9 +440,9 @@ def check_q5_pass(findings: dict[str, Any], test_acc: float) -> tuple[bool, str]
     """Pass iff the required verdicts are HEALTHY and test_acc ≥ threshold.
 
     Required (blocking):
-        * ``dead_neurons`` == HEALTHY  (the ReLU→GELU / LeakyReLU fix)
-        * ``loss_trend`` == HEALTHY    (no overfitting in the 3-epoch run)
-        * ``test_acc`` >= ``Q5_TEST_ACC_THRESHOLD`` (the LR / warmup fix)
+        * ``dead_neurons`` == HEALTHY
+        * ``loss_trend`` == HEALTHY (no overfitting in the 3-epoch run)
+        * ``test_acc`` >= ``Q5_TEST_ACC_THRESHOLD``
 
     Advisory (printed but not blocking):
         * ``gradient_flow`` — the output layer of a 10-way softmax head
@@ -450,9 +450,8 @@ def check_q5_pass(findings: dict[str, Any], test_acc: float) -> tuple[bool, str]
           the verdict for educational purposes but do not require HEALTHY.
 
     Threshold is 0.82 (not 0.85) because Fashion-MNIST with a plain 6-layer
-    MLP caps out around 0.87 even on TARGET hyperparameters — we leave some
-    headroom for run-to-run variance. Measured: ``Q5TargetMLP`` at the
-    solution hyperparameters reaches 0.867 on Fashion-MNIST in 3 epochs.
+    MLP reaches about 0.87 at best — we leave some headroom for run-to-run
+    variance.
     """
     reasons: list[str] = []
     advisory_notes: list[str] = []
@@ -490,7 +489,8 @@ def check_q5_pass(findings: dict[str, Any], test_acc: float) -> tuple[bool, str]
                 "\n      Note: the gradient_flow CRITICAL verdict is expected "
                 "here — the output layer of a 10-way softmax head naturally "
                 "exceeds the library's exploding cut-offs (RMS > 1e-2 or "
-                "‖∇W‖/‖W‖ > 0.1). Slide 5F shows the thresholds."
+                "‖∇W‖/‖W‖ > 0.1). The slide \"Gradient Flow — Code & Thresholds\" "
+                "shows the thresholds."
             )
         return True, msg
 
@@ -502,9 +502,11 @@ def check_q5_pass(findings: dict[str, Any], test_acc: float) -> tuple[bool, str]
     fail_msg += (
         "\n  Hints:\n"
         "    * test_acc near 0.10 (chance) ⇒ training diverged: lower the LR "
-        "(≤ 1e-3) and add warmup (slides 5J, 5L).\n"
+        "(≤ 1e-3) and add warmup (slides \"The Prescription Pad\" and "
+        "\"The LR Range Test\").\n"
         "    * dead_neurons WARNING ⇒ switch the activation to GELU / "
-        "LeakyReLU / SiLU (slide 5H). Kaiming init alone will not clear it — "
+        "LeakyReLU / SiLU (slide \"Dead Neurons — Detect & Fix\"). "
+        "Kaiming init alone will not clear it — "
         "ReLU zeroes ~half its inputs by design.\n"
         "    * loss_trend WARNING (overfitting) ⇒ add dropout or weight decay."
     )
@@ -513,26 +515,15 @@ def check_q5_pass(findings: dict[str, Any], test_acc: float) -> tuple[bool, str]
 
 # ── Q4 static model (used by both student & instructor notebooks) ────────
 class Q4BrokenCNN(nn.Module):
-    """A 4-conv MNIST CNN with ``nn.Sigmoid`` after every convolution.
+    """A 4-conv MNIST CNN that does not get past chance accuracy.
 
     The spatial plumbing is correct (padding=1 keeps 28×28, two MaxPool2d
-    halve it to 7×7), so the bug is NOT a shape bug — it is the activation.
-    Sigmoid saturates and its derivative is at most 0.25, so the gradient
-    shrinks block by block on its way back to ``net.0``. On MNIST, 3 epochs,
-    Adam 1e-3 the diagnostics report:
+    halve it to 7×7), so the bug is NOT a shape bug.
 
-        * gradient_flow = CRITICAL — vanishing at ``net.0.weight``
-          (RMS ~1e-6, update ratio ~1e-5)
-        * dead_neurons  = WARNING  — ~80% of sigmoid outputs saturated
-        * test_acc      ≈ 0.11 (chance) — the loss never leaves ln(10)≈2.30
-
-    Swapping every ``nn.Sigmoid`` for ``nn.GELU`` (same everything else)
-    reaches ≈0.99 with dead_neurons HEALTHY and no vanishing verdict.
-
-    The activations MUST be ``nn.Module`` layers, not ``torch.sigmoid`` /
-    ``F.relu`` calls inside ``forward``: ``DLDiagnostics`` hooks activation
-    *modules*, so a functional call leaves the X-Ray with nothing to measure
-    ("No activation layers tracked").
+    The activations MUST be ``nn.Module`` layers, not function calls inside
+    ``forward``: ``DLDiagnostics`` hooks activation *modules*, so a functional
+    call leaves the X-Ray with nothing to measure ("No activation layers
+    tracked").
     """
 
     def __init__(self) -> None:
@@ -556,69 +547,7 @@ class Q4BrokenCNN(nn.Module):
         return self.net(x)
 
 
-# ── Q5 target (instructor answer) & student starter ──────────────────────
-class Q5TargetMLP(nn.Module):
-    """The TARGET architecture for Q5 (instructor answer key).
-
-    6 linear layers with GELU activations, post-LayerNorm layout (no
-    LayerNorm on the raw pixel input), dropout 0.1, Kaiming init for all
-    hidden Linear layers, Xavier init for the output logit layer, and a
-    SMALL non-zero bias on every parameter (including LayerNorm biases)
-    so the diagnostics' ``update_ratio = ‖∇W‖/‖W‖`` stays finite at step 0.
-
-    Trained with Adam, lr=5e-4, weight decay 1e-4, warmup 300 steps (no
-    gradient clipping — ``train_and_diagnose`` does not clip). Measured on
-    Fashion-MNIST, 3 epochs, seed 0:
-
-        * dead_neurons  = HEALTHY (worst layer 0% inactive)
-        * loss_trend    = HEALTHY (train loss 0.97 → 0.40)
-        * gradient_flow = CRITICAL (advisory only — output layer RMS 1.8e-2,
-          ‖∇W‖/‖W‖ 1.1; see ``Q5_REQUIRED_VERDICTS``, not a training
-          pathology)
-        * test_acc      = 0.867 (above the 0.82 threshold)
-    """
-
-    def __init__(self, dropout: float = 0.1) -> None:
-        super().__init__()
-        dims = [784, 512, 256, 128, 64, 32, 10]
-        # Post-LN: first Linear takes raw input, no LayerNorm in front.
-        layers: list[nn.Module] = [
-            nn.Linear(dims[0], dims[1]),
-            nn.GELU(),
-            nn.Dropout(dropout),
-        ]
-        # Subsequent blocks: LayerNorm → Linear → (GELU + Dropout if not last).
-        for i, (in_dim, out_dim) in enumerate(zip(dims[1:-1], dims[2:])):
-            layers.append(nn.LayerNorm(in_dim))
-            layers.append(nn.Linear(in_dim, out_dim))
-            if i < len(dims) - 3:  # no activation on the final logit layer
-                layers.append(nn.GELU())
-                layers.append(nn.Dropout(dropout))
-        self.net = nn.Sequential(*layers)
-        self._init_weights()
-
-    def _init_weights(self) -> None:
-        linears = [m for m in self.modules() if isinstance(m, nn.Linear)]
-        # Hidden Linear: Kaiming (correct variance for GELU ≈ ReLU).
-        for m in linears[:-1]:
-            nn.init.kaiming_normal_(m.weight, nonlinearity="relu")
-            nn.init.constant_(m.bias, 0.01)
-        # Output Linear: Xavier, smaller variance so output-layer gradient
-        # RMS stays near the 1e-2 diagnostic threshold rather than blowing past.
-        nn.init.xavier_normal_(linears[-1].weight)
-        nn.init.constant_(linears[-1].bias, 0.01)
-        # LayerNorm: weight=1 is the default, but the default bias=0 produces
-        # ``‖W‖ = 0`` and hence an infinite update_ratio on the first batch.
-        # Seed the bias with a small positive value.
-        for m in self.modules():
-            if isinstance(m, nn.LayerNorm):
-                nn.init.ones_(m.weight)
-                nn.init.constant_(m.bias, 0.01)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.net(x.view(x.size(0), -1))
-
-
+# ── Q5 student starter ────────────────────────────────────────────────────
 class Q5BrokenStarter(nn.Module):
     """The starter architecture students begin with for Q5.
 
@@ -630,11 +559,6 @@ class Q5BrokenStarter(nn.Module):
         * gradient_flow = CRITICAL (exploding, RMS 0.35 at the output layer)
         * loss_trend    = HEALTHY — the 9.5 → 2.3 drop reads as a downward
           slope; the 3-epoch check only detects overfitting
-
-    Lowering the LR to 5e-4 with warmup alone (ReLU kept) reaches 0.859 and
-    passes with the worst ReLU layer at 41% zero — close to the 50% line,
-    so ReLU solutions can flip between PASS and FAIL across runs/devices.
-    Adding Kaiming init to that ReLU model pushed it to 55% (FAIL).
 
     Students must edit the architecture AND hyperparameters on Cell 1
     until ``check_q5_pass`` returns True on Cell 2's output.
@@ -674,7 +598,6 @@ __all__ = [
     "check_q4",
     "check_q5_pass",
     "Q4BrokenCNN",
-    "Q5TargetMLP",
     "Q5BrokenStarter",
     "Q5_TEST_ACC_THRESHOLD",
 ]

@@ -29,6 +29,7 @@ from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
 import scripts.generate_selfcontained_notebook as generator
+import scripts.sync_quiz_notebooks as quiz_sync
 from scripts.generate_selfcontained_notebook import (
     COLAB_IMPORTS,
     convert_asyncio,
@@ -262,6 +263,27 @@ def test_every_import_is_installed_by_the_notebook_or_by_colab() -> None:
             if not providers & installed:
                 missing.add(f"{path.relative_to(REPO)}: {name}")
     assert not missing, "\n".join(sorted(missing))
+
+
+def test_datasets_is_installed_where_the_data_loader_needs_it() -> None:
+    """Every notebook has `load_hf`; only those that call it need its package."""
+    users = [p for p in ALL_NOTEBOOKS if ".load_hf(" in str(parts_of(p)[1:])]
+    assert users
+    for path in users:
+        assert "datasets" in install_line(parts_of(path)[0]), path
+
+
+QUIZ = REPO / "modules/mlfp05/quiz"
+
+
+def test_quiz_notebooks_match_their_harness_and_the_lock_file() -> None:
+    assert quiz_sync.sync(QUIZ, check=True) == 0, "Run scripts/sync_quiz_notebooks.py again"
+
+
+@pytest.mark.parametrize("name", ["README.md", "quiz_harness.py", "mlfp05_quiz.ipynb"])
+def test_student_quiz_files_do_not_name_the_answers(name: str) -> None:
+    text = (QUIZ / name).read_text().lower()
+    assert not re.findall(r"saturat|vanish|q5target|5e-4", text)
 
 
 def test_imports_are_found_inside_functions_but_not_in_text() -> None:

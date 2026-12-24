@@ -68,7 +68,7 @@ A banker and a PhD sit in the same classroom. Both leave having learned somethin
 
 | Component                | Details                                                                                     |
 | ------------------------ | ------------------------------------------------------------------------------------------- |
-| **Master lecture decks** | 6 Reveal.js HTML decks (541 slides total), three-layer depth, KaTeX math                    |
+| **Master lecture decks** | 6 Reveal.js HTML decks (594 slides total), three-layer depth, KaTeX math                    |
 | **Master textbooks**     | 6 markdown chapters (~18,200 lines), full derivations, worked examples, glossaries          |
 | **Master speaker notes** | 6 markdown files (~7,300 lines), per-slide timing, beginner/expert cues                     |
 | **Per-lesson HTML**      | 144 files (48 lessons × 3 formats): standalone `textbook.html`, `slides.html`, `notes.html` |
@@ -86,6 +86,8 @@ Modules 5 and 6 train larger models. Use a graphics card for them, because some 
 ---
 
 ## Quick Start
+
+The [setup guide](docs/setup-guide.md) explains what your computer needs, and how to open the notebooks in Google Colab instead.
 
 ```bash
 git lfs install  # Git LFS downloads the PDF files

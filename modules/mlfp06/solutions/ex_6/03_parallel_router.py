@@ -54,6 +54,7 @@ from shared.mlfp06.ex_6 import (
 # depends on another), you can launch all of them simultaneously
 # with asyncio.gather. Total latency collapses from
 #   sum(stages)  →  max(stages)
+# if the model server answers requests at the same time.
 # For 3 specialists at ~2s each: sequential 6s, parallel 2s.
 #
 # LLM routing: when you have many specialists and one incoming query,

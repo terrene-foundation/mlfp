@@ -554,7 +554,7 @@ Exercise 6.2 (`ex_2/03_finetuning_landscape.py`) surveys ten techniques and buil
 | Differential privacy (DP-SGD)  | Clip each example's gradient and add Gaussian noise; privacy budget ε            | Any of the above     |
 | Elastic weight consolidation   | Penalise moving weights the Fisher information marks as important to an old task | 100% (regularised)   |
 
-Two rows need a sentence more. **DP-SGD** bounds how much any single training example can influence the weights, so the model cannot memorise (and later leak) one patient record or one customer email; the price is lower accuracy for a stronger privacy guarantee. **EWC** fights catastrophic forgetting: the loss gains a term $\sum_i \frac{\lambda}{2} F_i (\theta_i - \theta^_\_i)^2$ that anchors each weight to its old value $\theta^__i$ in proportion to its Fisher information $F_i$.
+Two rows need a sentence more. **DP-SGD** bounds how much any single training example can influence the weights, so the model cannot memorise (and later leak) one patient record or one customer email; the price is lower accuracy for a stronger privacy guarantee. **EWC** fights catastrophic forgetting: the loss gains a term $\sum_i \frac{\lambda}{2} F_i (\theta_i - \theta^{\ast}_i)^2$ that anchors each weight to its old value $\theta^{\ast}_i$ in proportion to its Fisher information $F_i$.
 
 ### ADVANCED: Model merging
 

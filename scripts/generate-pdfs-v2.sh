@@ -1,99 +1,77 @@
-#!/bin/bash
-# V2 PDF generation — uses decktape for Reveal.js decks (reliable)
-# Chrome headless for textbook/notes (portrait HTML)
-# pandoc → Chrome for markdown
-set -eu
+#!/usr/bin/env bash
+# Copyright 2026 Terrene Foundation
+# SPDX-License-Identifier: Apache-2.0
+#
+# Build the learner PDFs in modules/mlfpNN/readings/ from their sources:
+#   deck.pdf      from deck.html         (one page per slide)
+#   textbook.pdf  from textbook.md
+#   notes.pdf     from speaker-notes.md
+#
+# Usage:
+#   scripts/generate-pdfs-v2.sh                       # all modules, all kinds
+#   scripts/generate-pdfs-v2.sh mlfp01 mlfp04         # two modules, all kinds
+#   scripts/generate-pdfs-v2.sh mlfp01 deck notes     # one module, two kinds
+#   OUT=/tmp/new scripts/generate-pdfs-v2.sh deck     # write to /tmp/new/mlfpNN/ instead
+#
+# Needs pandoc, uv and Chrome, and the internet: the pages load their fonts,
+# KaTeX and reveal.js from the web. Set CHROME to use another browser.
+set -euo pipefail
 
-BASE="/Users/esperie/repos/lyceum/courses/mlfp"
-CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-DECKTAPE="$BASE/node_modules/.bin/decktape"
-OUT="$BASE/pdf"
-LOG="$BASE/scripts/pdf-build.log"
-TMP="/tmp/mlfp-pdf-build"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-mkdir -p "$OUT"/{decks,textbooks,notes,lessons}
-mkdir -p "$TMP"
-: > "$LOG"
-
-deck_pdf() {
-  local src="$1" dst="$2"
-  "$DECKTAPE" reveal --size 1280x720 "file://$src" "$dst" >>"$LOG" 2>&1
-}
-
-portrait_pdf() {
-  local src="$1" dst="$2"
-  "$CHROME" --headless=new --disable-gpu --no-sandbox \
-    --print-to-pdf="$dst" --print-to-pdf-no-header \
-    --virtual-time-budget=15000 --run-all-compositor-stages-before-draw \
-    "file://$src" 2>>"$LOG"
-}
-
-md_to_pdf() {
-  local src="$1" dst="$2" title="$3"
-  local html_tmp="$TMP/$(basename "$src" .md).html"
-  pandoc "$src" -o "$html_tmp" --standalone --toc --toc-depth=3 \
-    --metadata title="$title" \
-    --css=https://cdn.jsdelivr.net/npm/github-markdown-css@5/github-markdown.min.css \
-    2>>"$LOG"
-  portrait_pdf "$html_tmp" "$dst"
-}
-
-echo "[$(date)] V2 PDF build starting" | tee -a "$LOG"
-
-# ── 1. Master decks (6 decktape) ─────────────────────────
-echo "[1/4] Master decks with decktape..."
-for m in mlfp01 mlfp02 mlfp03 mlfp04 mlfp05 mlfp06; do
-  src="$BASE/modules/$m/deck.html"
-  dst="$OUT/decks/$m-master.pdf"
-  if [ -f "$src" ]; then
-    echo "  $m..."
-    deck_pdf "$src" "$dst" && echo "    → $(du -h "$dst" | awk '{print $1}')"
-  fi
+modules=() kinds=()
+for arg in "$@"; do
+  case "$arg" in
+    mlfp0[1-6]) modules+=("$arg") ;;
+    deck|textbook|notes) kinds+=("$arg") ;;
+    *) echo "Unknown argument: $arg (use mlfp01 to mlfp06, deck, textbook, notes)" >&2; exit 2 ;;
+  esac
 done
+[ ${#modules[@]} -gt 0 ] || modules=(mlfp01 mlfp02 mlfp03 mlfp04 mlfp05 mlfp06)
+[ ${#kinds[@]} -gt 0 ] || kinds=(deck textbook notes)
 
-# ── 2. Master textbooks (markdown → PDF) ─────────────────
-echo "[2/4] Master textbooks..."
-for m in mlfp01 mlfp02 mlfp03 mlfp04 mlfp05 mlfp06; do
-  src="$BASE/modules/$m/textbook.md"
-  dst="$OUT/textbooks/$m-textbook.pdf"
-  if [ -f "$src" ]; then
-    echo "  $m..."
-    md_to_pdf "$src" "$dst" "MLFP $m — Textbook"
-  fi
-done
-
-# ── 3. Master speaker notes (markdown → PDF) ─────────────
-echo "[3/4] Master speaker notes..."
-for m in mlfp01 mlfp02 mlfp03 mlfp04 mlfp05 mlfp06; do
-  src="$BASE/modules/$m/speaker-notes.md"
-  dst="$OUT/notes/$m-speaker-notes.pdf"
-  if [ -f "$src" ]; then
-    echo "  $m..."
-    md_to_pdf "$src" "$dst" "MLFP $m — Speaker Notes"
-  fi
-done
-
-# ── 4. Per-lesson: textbook + notes (portrait) + slides (deck) ──
-echo "[4/4] Per-lesson PDFs (144 files)..."
-for m in mlfp01 mlfp02 mlfp03 mlfp04 mlfp05 mlfp06; do
-  for lesson_dir in "$BASE/modules/$m/lessons"/*/; do
-    lesson_num=$(basename "$lesson_dir")
-    mkdir -p "$OUT/lessons/$m/$lesson_num"
-
-    if [ -f "$lesson_dir/textbook.html" ]; then
-      portrait_pdf "$lesson_dir/textbook.html" "$OUT/lessons/$m/$lesson_num/textbook.pdf"
-    fi
-    if [ -f "$lesson_dir/slides.html" ]; then
-      deck_pdf "$lesson_dir/slides.html" "$OUT/lessons/$m/$lesson_num/slides.pdf"
-    fi
-    if [ -f "$lesson_dir/notes.html" ]; then
-      portrait_pdf "$lesson_dir/notes.html" "$OUT/lessons/$m/$lesson_num/notes.pdf"
-    fi
+if [ -z "${CHROME:-}" ]; then
+  for c in google-chrome chromium "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"; do
+    if CHROME="$(command -v "$c")"; then break; fi
   done
-  echo "  $m done"
-done
+fi
+[ -n "${CHROME:-}" ] || { echo "Chrome not found. Set CHROME to its path." >&2; exit 1; }
 
-echo "[$(date)] V2 PDF build complete" | tee -a "$LOG"
-total=$(find "$OUT" -name "*.pdf" | wc -l | tr -d ' ')
-size=$(du -sh "$OUT" | awk '{print $1}')
-echo "Total PDFs: $total, Size: $size"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+# print_page PAGE OUT: PAGE is an HTML file; the PDF replaces OUT only on success.
+print_page() {
+  uv run --quiet --no-project --python 3.13 --with playwright==1.66.1 --with pikepdf==10.19.0 \
+    "$ROOT/scripts/print_pdf.py" "$CHROME" "$1" "$TMP/out.pdf"
+  mv "$TMP/out.pdf" "$2"
+  echo "  $(du -h "$2" | cut -f1)  ${2#"$ROOT"/}"
+}
+
+# print_markdown SOURCE OUT TITLE TOC_DEPTH
+# Superscripts, subscripts and citations are off: the texts use ^, ~ and @ as
+# plain characters, and LaTeX for formulas.
+print_markdown() {
+  pandoc "$1" --output "$TMP/page.html" --standalone --toc --toc-depth="$4" \
+    --from markdown-superscript-subscript-citations-example_lists \
+    --lua-filter "$ROOT/scripts/pdf-style/print.lua" \
+    --katex=https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/ \
+    --css "file://$ROOT/scripts/pdf-style/print.css" \
+    --metadata title="$3" --metadata lang=en-GB
+  print_page "$TMP/page.html" "$2"
+}
+
+for m in "${modules[@]}"; do
+  src="$ROOT/modules/$m"
+  out="${OUT:+$OUT/$m}"
+  out="${out:-$src/readings}"
+  mkdir -p "$out"
+  for kind in "${kinds[@]}"; do
+    echo "$m $kind"
+    case "$kind" in
+      deck)     print_page "$src/deck.html" "$out/deck.pdf" ;;
+      textbook) print_markdown "$src/textbook.md" "$out/textbook.pdf" "MLFP Module ${m#mlfp0}: Textbook" 3 ;;
+      notes)    print_markdown "$src/speaker-notes.md" "$out/notes.pdf" "MLFP Module ${m#mlfp0}: Speaker Notes" 2 ;;
+    esac
+  done
+done

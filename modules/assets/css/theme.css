@@ -83,6 +83,16 @@
   max-width: 100%;
   max-height: 480px;               /* leave room for title + text */
   height: auto;
+  overflow: visible;               /* a label may stand slightly outside the drawing */
+}
+
+/* KaTeX draws root signs, braces and wide arrows as SVG. Undo the limits above
+   for them: with those limits the signs disappear from the formula. */
+.reveal .slides section .katex svg {
+  max-width: none;
+  max-height: none;
+  height: inherit;
+  overflow: hidden;
 }
 
 /* Tables: scroll horizontally if too wide, never overflow */
@@ -139,6 +149,11 @@
   font-weight: 600;
   color: var(--mlfp-depth);
   margin-bottom: 0.2em;
+}
+
+/* Headings are set in capitals; a formula in a heading keeps its letters */
+.reveal :is(h1, h2, h3, h4) .katex {
+  text-transform: none;
 }
 
 /* ── Three-layer markers ──────────────────────────────── */
@@ -222,6 +237,7 @@
 .reveal pre code .hljs-template-variable { color: #953800; }  /* orange — variables */
 .reveal pre code .hljs-attr,
 .reveal pre code .hljs-attribute { color: #0550AE; }          /* blue — attributes */
+.reveal pre code .hljs-subst { color: #24292F; }              /* dark — values inside f-strings */
 .reveal pre code .hljs-params { color: #24292F; }             /* dark — params */
 .reveal pre code .hljs-punctuation { color: #24292F; }        /* dark — punctuation */
 .reveal pre code .hljs-operator { color: #CF222E; }           /* red — operators */
@@ -514,15 +530,15 @@
   word-wrap: break-word;
 }
 
-/* ── Print/PDF ────────────────────────────────────────── */
+/* ── Print/PDF (deck.html?print-pdf) ─────────────────────
+   Reveal's print view resets padding, height and display of every slide. Put
+   them back, so a printed page looks like the slide on screen: same margins,
+   centred content, badge and footer in the canvas corners. */
 
-@media print {
-  .reveal .slides section {
-    page-break-after: always;
-  }
-
-  .marker {
-    position: static;
-    float: right;
-  }
+html.reveal-print .reveal .slides section {
+  display: flex !important;
+  flex-direction: column;
+  justify-content: center;
+  height: 720px;
+  padding: 40px 56px !important;
 }

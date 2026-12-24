@@ -120,7 +120,7 @@ Every slide in the deck MUST include:
 
 ### PDF Export
 
-Decks export to PDF via `scripts/export-pdf.sh` using decktape. The PDF is the student-facing version (speaker notes excluded). PDF files live in `pdf/lessons/mlfpNN/NN/slides.pdf`.
+Decks export to PDF via `scripts/generate-pdfs-v2.sh`. The PDF is the student-facing version (speaker notes excluded). PDF files live in `modules/mlfpNN/readings/`.
 
 ## 10. Exercise Delivery — Two Formats, One Canonical Each
 

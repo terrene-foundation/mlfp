@@ -7,12 +7,11 @@
 # (e.g. a broken edit to katex-init.js) that would silently ship.
 #
 # Usage:
-#   scripts/check-deck-parity.sh           # check against pdf/decks/*.pdf
+#   scripts/check-deck-parity.sh           # build the decks again and compare their text
 #   scripts/check-deck-parity.sh --update  # refresh the baseline text files
 set -euo pipefail
 
 BASE="$(cd "$(dirname "$0")/.." && pwd)"
-DECKTAPE="$BASE/node_modules/.bin/decktape"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -30,13 +29,12 @@ DECKS=(mlfp05 mlfp06)
 
 fail=0
 for m in "${DECKS[@]}"; do
-    src="$BASE/modules/$m/deck.html"
-    pdf="$TMP/$m.pdf"
+    pdf="$TMP/$m/deck.pdf"
     txt="$TMP/$m.txt"
     baseline="$BASELINE_DIR/$m.txt"
 
-    "$DECKTAPE" reveal --size 1280x720 "file://$src" "$pdf" >/dev/null 2>&1
-    pdftotext "$pdf" "$txt" 2>/dev/null
+    OUT="$TMP" "$BASE/scripts/generate-pdfs-v2.sh" "$m" deck >/dev/null
+    pdftotext "$pdf" "$txt"
 
     if [ "$UPDATE" = true ] || [ ! -f "$baseline" ]; then
         cp "$txt" "$baseline"

@@ -1534,7 +1534,7 @@ slower."
 
 ---
 
-## Slide 69: Why Divide by \sqrt{d_k}?
+## Slide 69: Why Divide by $\sqrt{d_k}$?
 
 **Time:** ~3 min
 

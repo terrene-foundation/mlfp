@@ -153,7 +153,6 @@ mlfp/
     mlfp01/                       Module 1 — everything in one place
       README.md                   Module overview + lesson list
       deck.html                   MASTER 78-slide Reveal.js deck (full 3-hour session)
-      deck.pdf                    Master deck (pre-built PDF)
       speaker-notes.md            MASTER speaker notes (markdown)
       textbook.md                 MASTER textbook chapter (markdown, ~4000 lines)
       index.html                  Module landing page with lesson TOC
@@ -162,6 +161,7 @@ mlfp/
       colab-selfcontained/        Colab notebooks (student, self-contained)
       colab-selfcontained-solutions/ Colab notebooks (instructor, self-contained)
       assessment/                 End-of-module test
+      readings/                   PDFs for learners: deck, textbook, notes
       lessons/                    PER-LESSON HTML (standalone, navigate independently)
         01/
           slides.html             Lesson 1.1 slides (landscape Reveal.js)
@@ -180,22 +180,20 @@ mlfp/
   workspaces/curriculum/
     04-validate/                  Red-team audit reports (rt1-rt6)
   scripts/
-    generate-pdfs.sh              Build PDFs for all HTML deliverables
+    generate-pdfs-v2.sh           Build the PDFs in modules/mlfpNN/readings/
     generate_datasets.py          Regenerate datasets (reproducible seed)
-  pdf/                            Generated PDFs (gitignored — build locally)
 ```
 
 ### Build PDFs
 
-All 6 master decks, 6 textbook chapters, 6 speaker notes, and 144 per-lesson files can be rendered to PDF via Chrome headless:
+The learner PDFs (deck, textbook and notes of each module) are in `modules/mlfpNN/readings/`. After a change to `deck.html`, `textbook.md` or `speaker-notes.md`, build them again:
 
 ```bash
-./scripts/generate-pdfs.sh
-# → pdf/decks/         (6 landscape master decks)
-# → pdf/textbooks/     (6 portrait textbook chapters)
-# → pdf/notes/         (6 portrait speaker notes)
-# → pdf/lessons/       (144 per-lesson PDFs: textbook/slides/notes × 48 lessons)
+./scripts/generate-pdfs-v2.sh                # all 18 PDFs
+./scripts/generate-pdfs-v2.sh mlfp01 deck    # one module, one kind
 ```
+
+You need Chrome, pandoc and uv.
 
 ---
 

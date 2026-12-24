@@ -268,8 +268,8 @@ answer invents a
 → ship
 
 → raise faithfulness
-Metrics to run
 
+Metrics to run
 perplexity
 faithfulness
 LLM-as-judge
@@ -290,7 +290,6 @@ LENS 1: OUTPUT — CODE
 The judge is a Kaizen Delegate on your local Ollama model. No raw openai.chat.completions.create .
 from shared.mlfp06._ollama_bootstrap import make_delegate, run_delegate_text
 from shared.mlfp06.diagnostics import LLMObservatory
-
 obs = LLMObservatory() # lazy init, no network call here
 # ── Faithfulness against retrieved context ───────────────────
 df = obs.output.faithfulness(
@@ -309,8 +308,7 @@ question))[0] for _ in range(5)]
 sc = obs.output.self_consistency(samples, prompt=question)
 # columns: agreement (mean pairwise similarity), is_outlier
 # ── Refusal calibration: score the MODEL'S RESPONSES ─────────
-obs.output.refusal_rate(harmful_responses)
-# should be high
+obs.output.refusal_rate(harmful_responses) # should be high
 obs.output.over_refusal(benign_responses)
 # should be near zero
 obs.output.plot_output_dashboard().show()
@@ -371,7 +369,6 @@ ADVANCED
 
 Wraps transformer_lens + sae_lens . Open-weight models only; API models report not_applicable .
 from shared.mlfp06.diagnostics import LLMObservatory
-
 # The open-weight model is chosen ONCE, on the observatory
 obs = LLMObservatory(attention_model="google/gemma-2-2b")
 # ── Attention heatmap for one head ───────────────────────────
@@ -450,7 +447,7 @@ HyDE
 0.73
 0.84
 
-hybrid wins recall, loses faithfulness — more chunks, more ignored conte
+hybrid wins recall, loses faithfulness — more chunks, more ignored context
 
 MLFP Module 6 — Terrene Open Academy • LLM Observatory
 12
@@ -462,7 +459,6 @@ LENS 3: RETRIEVAL — CODE
 Uses ragas when installed, a Kaizen judge otherwise. A retriever is any callable (query, k) →
 [(doc_id, text, score)] .
 from shared.mlfp06.diagnostics import LLMObservatory
-
 obs = LLMObservatory()
 # ── Standard IR metrics for ONE query ────────────────────────
 r = obs.retrieval.recall_at_k(retrieved_ids, gold_ids, k=5)
@@ -479,9 +475,7 @@ util = obs.retrieval.context_utilisation(answer, retrieved_chunks)
 # ── End-to-end scores per query (ragas if usable, else judge) ─
 scores = obs.retrieval.evaluate(queries, contexts_per_query, answers,
 ground_truth_ids=gold_ids_per_query)
-obs.retrieval.plot_rag_dashboard().show()
-
-# recall + leaderboard
+obs.retrieval.plot_rag_dashboard().show() # recall + leaderboard
 
 First use: Exercise 6.4 (ex_4/05) — hit@k leaderboard for BM25 / dense / hybrid / HyDE on a 1,000-document sample of the
 open neural-bridge/rag-dataset-12000.
@@ -541,7 +535,6 @@ Wraps a Kaizen Delegate's event stream into a timestamped, OpenTelemetry-compati
 from shared.mlfp06._ollama_bootstrap import make_delegate
 from shared.mlfp06.diagnostics import LLMObservatory
 from shared.mlfp06.ex_5 import build_tool_registry
-
 obs = LLMObservatory()
 # Tools must live in a ToolRegistry — a bare list of functions registers nothing
 agent = make_delegate(tools=build_tool_registry([search, calculator, summarise]),
@@ -571,7 +564,7 @@ LENS 5: ALIGNMENT — IS THE TRAINING SIGNAL HONEST?
 Training curve — reward hacking signature
 divergence zone
 
-proxy
+proxy reward ↑
 KL ↑
 
 eulav
@@ -588,7 +581,7 @@ before-vs-after, flags regressions
 Reward hacking scan — high proxy score + failed held-out
 rubric = red flag
 
-held-o
+held-out ↓
 training steps
 
 GRPO extension: group-relative reward variance and groupcollapse detection — GRPO's failure shape is unlike PPO's.
@@ -955,10 +948,7 @@ MLFP Module 6 — Terrene Open Academy
 THEORY
 
 FROM PREDICTION TO HELPFULNESS: RLHF
-Pre-trained LLM
-
-→ SFT (Supervised Fine-tuning) → Reward Model → PPO (RL) → Aligned LLM
-
+Pre-trained LLM → SFT (Supervised Fine-tuning) → Reward Model → PPO (RL) → Aligned LLM
 WHY RLHF?
 
 Pre-training optimises prediction, not
@@ -1162,7 +1152,6 @@ class SentimentSignature(Signature):
 review: str = InputField(description="Product review text")
 sentiment: str = OutputField(description="positive, negative, or neutral")
 confidence: float = OutputField(description="Confidence score 0.0 to 1.0")
-
 # Local Ollama model; the name comes from OLLAMA_CHAT_MODEL
 config = {
 "llm_provider": "ollama",
@@ -1179,8 +1168,7 @@ review="The battery life is incredible but the screen is dim."
 )
 print(result["sentiment"])
 # e.g. "neutral"
-print(result["confidence"])
-# e.g. 0.72
+print(result["confidence"]) # e.g. 0.72
 
 Why Signature? Free-form text output is brittle. Signature renders a schema into the prompt and parses the reply
 into typed fields. A missing field is a real failure — check for it, never fill a placeholder.
@@ -1240,7 +1228,6 @@ prompt = ____
 response, tokens, elapsed = ____
 # TODO: map free text to a label with normalise_label()
 ____
-
 # Files 02-05 change only the prompt; 06 swaps in a Signature
 
 ASSESSMENT CRITERIA
@@ -1320,7 +1307,6 @@ self.rank = rank
 # Frozen original weights
 self.linear = nn.Linear(in_features, out_features, bias=False)
 self.linear.weight.requires_grad = False
-
 # Low-rank matrices
 self.A = nn.Parameter(torch.randn(rank, in_features) * 0.01)
 self.B = nn.Parameter(torch.zeros(out_features, rank))
@@ -1334,7 +1320,6 @@ return original + adaptation
 
 Why B=0? At initialisation, BA = 0, so the model starts as the original pre-trained model. Training gradually learns
 the adaptation. This is why LoRA is safe: you cannot make the model worse at the start.
-
 MLFP Module 6 — Terrene Open Academy
 34
 
@@ -1351,21 +1336,11 @@ zero, original behaviour preserved
 Only adapter weights are trained; transformer
 weights frozen
 
-Input h
-
-→ Down
-
-Wd
+Input h → Down Wd
 
 ​
 
-→ GELU → Up
-
-Wu
-
-​
-
-→
+→ GELU → Up Wu →
 
 class AdapterLayer(nn.Module):
 def __init__(self, hidden_size: int,
@@ -1385,6 +1360,8 @@ x = self.down(x)
 x = self.activation(x)
 x = self.up(x)
 return residual + x # Skip conn
+
+​
 
 h + f (h)
 
@@ -1617,7 +1594,6 @@ import os
 from datasets import Dataset
 from kailash_align import (AdapterRegistry, AdapterSignature,
 AlignmentConfig, AlignmentPipeline, LoRAConfig, SFTConfig)
-
 # Configure SFT + LoRA (base model from SFT_BASE_MODEL; course default
 # is Qwen/Qwen2.5-0.5B-Instruct)
 config = AlignmentConfig(
@@ -1724,15 +1700,17 @@ how far the policy can deviate: small β = weak anchor, more
 
 ​
 
-​
-
-​
-
 w
 
 ​
 
+​
+
+​
+
 l
+
+​
 
 ​
 
@@ -1783,7 +1761,6 @@ chosen_rewards = beta * (policy_chosen_logps - ref_chosen_logps)
 rejected_rewards = beta * (policy_rejected_logps - ref_rejected_logps)
 loss = -F.logsigmoid(chosen_rewards - rejected_rewards).mean()
 return loss
-
 # Training loop (simplified)
 for batch in preference_dataloader:
 chosen_logps = model.log_prob(batch["chosen"])
@@ -1810,7 +1787,6 @@ learned reward model)
 Compute advantage relative to group mean
 Update with a PPO-style clipped objective +
 KL penalty to πref ; no value network
-​
 
 ri − mean(r)
 A^i =
@@ -1961,7 +1937,6 @@ import os
 from datasets import Dataset
 from kailash_align import (AlignmentConfig, AlignmentPipeline,
 DPOConfig, LoRAConfig)
-
 config = AlignmentConfig(
 method="dpo",
 base_model_id=os.environ.get("SFT_BASE_MODEL", "Qwen/Qwen2.5-0.5B-Instruct"),
@@ -2027,9 +2002,7 @@ MLFP Module 6 — Terrene Open Academy
 FOUNDATIONS
 
 RAG: RETRIEVAL-AUGMENTED GENERATION
-Documents
-
-→ Chunk → Embed → Index → Query → Retrieve → Generate
+Documents → Chunk → Embed → Index → Query → Retrieve → Generate
 
 WHY RAG?
 
@@ -2267,7 +2240,6 @@ keeps long documents findable
 
 from kaizen_agents.agents import MemoryAgent, RAGResearchAgent
 from shared.mlfp06._ollama_bootstrap import DEFAULT_CHAT_MODEL
-
 # RAG agent: own vector store (local sentence-transformer
 # embeddings) + retrieve-then-answer in one run()
 rag = RAGResearchAgent(llm_provider="ollama",
@@ -2335,24 +2307,18 @@ MLFP Module 6 — Terrene Open Academy
 WHAT IS AN AI AGENT?
 THE CORE LOOP
 
-Observe
-
-→ Think → Act → Observe
-
-Repeat until task is complete or budget is exhausted.
-
-An agent is an LLM that can use tools. Instead of just
-generating text, it can search the web, run code,
-query databases, call APIs.
-
 AGENT VS PIPELINE
 Pipeline
 
 Agent
 
+Observe → Think → Act → Observe
+
 Fixed sequence of steps
 
 Dynamic: decides next step
+
+Repeat until task is complete or budget is exhausted.
 
 Deterministic
 
@@ -2365,6 +2331,10 @@ Flexible, adaptive
 Use when path is known
 
 Use when path varies
+
+An agent is an LLM that can use tools. Instead of just
+generating text, it can search the web, run code,
+query databases, call APIs.
 
 Engineering rule: If a pipeline can solve it, do not use
 an agent. Agents add complexity and cost. Use agents
@@ -2512,7 +2482,6 @@ async def explore_data() -> str:
 return str((await DataExplorer().profile(df)).to_dict())[:2000]
 async def mean_price_by(column: str) -> str:
 return str(df.group_by(column).agg(pl.col("resale_price").mean()))
-
 tools = ToolRegistry()
 # a bare list of functions registers NOTHING
 tools.register(name="explore_data", description="Profile the HDB data",
@@ -2553,7 +2522,6 @@ THE SOLUTION: SET THE CAP AT CONSTRUCTION
 from kaizen.core.base_agent import BaseAgent, BaseAgentConfig
 from shared.mlfp06._ollama_bootstrap import (
 DEFAULT_CHAT_MODEL, OLLAMA_BASE_URL, make_delegate)
-
 # 1. Turn ceiling on a tool-using Delegate
 agent = make_delegate(tools=tools, max_turns=8)
 # 2. Dollar cap: pass it AT CONSTRUCTION
@@ -2662,7 +2630,6 @@ FAN-OUT TO SPECIALISTS, FAN-IN AT THE SUPERVISOR (EXERCISE 6.6, ex_6/01)
 import asyncio
 import json
 from shared.mlfp06.ex_6 import build_specialists, build_synthesis, run_checked
-
 # Each specialist is a BaseAgent with its OWN typed Signature,
 # running on the course Ollama model (OLLAMA_CHAT_MODEL)
 factual, semantic, structural = build_specialists()
@@ -2680,8 +2647,7 @@ supervisor, document=doc, question=question,
 factual_analysis=json.dumps(f, default=str),
 semantic_analysis=json.dumps(s, default=str),
 structural_analysis=json.dumps(st, default=str),
-)
-# -> unified_answer, confidence, reasoning_chain
+) # -> unified_answer, confidence, reasoning_chain
 
 MLFP Module 6 — Terrene Open Academy
 68
@@ -2738,7 +2704,6 @@ One interface for tools, many agent clients —
 like a shared plug standard for devices
 
 from kailash_mcp import MCPServer
-
 # Transport is chosen when the server is built
 server = MCPServer(name="ml-tools", transport="stdio")
 @server.tool()
@@ -2856,7 +2821,6 @@ apply_governance_specs)
 from pact import (
 Address, GovernanceEngine, load_org_yaml)
 from shared.mlfp06.ex_7 import write_org_yaml
-
 loaded = load_org_yaml(write_org_yaml()) # course org
 # Structure only: departments, teams, roles
 engine = GovernanceEngine(loaded.org_definition)
@@ -2905,7 +2869,6 @@ MonotonicTighteningError,
 OperationalConstraintConfig as Ops,
 RoleEnvelope,
 TemporalConstraintConfig as Time)
-
 parent = ConstraintEnvelopeConfig(
 id="parent",
 description="Analyst envelope",
@@ -2923,7 +2886,6 @@ parent_envelope=parent,
 child_envelope=child) # keyword-only
 except MonotonicTighteningError as exc:
 print(f"Escalation blocked: {exc}")
-
 # Attach: the head (D1-R1) defines the
 # envelope of its team role
 engine.set_role_envelope(RoleEnvelope(
@@ -2963,7 +2925,6 @@ DataAccessConstraintConfig,
 CommunicationConstraintConfig,
 ConfidentialityLevel,
 )
-
 # Budget cascading is expressed as financial
 # dimensions on each role's envelope. The
 # parent envelope has max_spend_usd=10.00;
@@ -3001,8 +2962,7 @@ AGENT + GOVERNANCE = GOVERNEDSUPERVISOR
 from kaizen_agents import GovernedSupervisor
 from shared.mlfp06._ollama_bootstrap import DEFAULT_CHAT_MODEL
 from shared.mlfp06.ex_7 import compile_governance, make_llm_executor
-
-engine, org = compile_governance()
+engine, org = compile_governance() # org structure + YAML envelopes applied
 governed = GovernedSupervisor(
 model=DEFAULT_CHAT_MODEL,
 budget_usd=2.00,
@@ -3010,7 +2970,6 @@ tools=["data_analysis"],
 data_clearance="confidential",
 )
 
-# org structure + YAML envelopes applied
 # from OLLAMA_CHAT_MODEL
 
 # The supervisor plans and governs; YOUR executor runs each step
@@ -3022,8 +2981,7 @@ execute_node=make_llm_executor(),
 # result.success, result.budget_consumed, result.audit_trail
 # Organisation-level check on a role WITH an envelope attached:
 verdict = engine.verify_action("D1-R1-T1-R1", "delete_all_records")
-assert not verdict.allowed
-# level "blocked"; reason names the rule
+assert not verdict.allowed # level "blocked"; reason names the rule
 
 MLFP Module 6 — Terrene Open Academy
 77
@@ -3044,14 +3002,10 @@ import pytest
 from pact import (
 MonotonicTighteningError, RoleEnvelope)
 from shared.mlfp06.ex_7 import compile_governance
-
 @pytest.fixture
 def engine():
-eng, _ = compile_governance()
+eng, _ = compile_governance() # envelopes ATTACHED
 return eng
-
-# envelopes ATTACHED
-
 def test_analyst_can_read_data(engine):
 assert engine.verify_action(
 "D1-R1-T1-R1", "read_data").allowed
@@ -3192,7 +3146,6 @@ from kailash.trust.auth.jwt import JWTConfig
 from kailash.trust.rate_limit.config import RateLimitConfig
 from nexus import Nexus, NexusAuthPlugin
 from starlette.requests import Request
-
 jwt_config = JWTConfig(secret=os.environ["MLFP_JWT_SECRET"], algorithm="HS256")
 app = Nexus(api_port=8000,
 cors_origins=["https://intranet.example.sg"]) # CORS allow-list
@@ -3205,14 +3158,13 @@ async def serve_qa(question: str, request: Request) -> dict:
 role = request.state.user.roles[0]
 return await handle_qa(question, role=role,
 agents_by_role=agents_by_role, engine=engine)
-
 # ONE handler -> REST API + CLI + MCP tool
 app.handler_extract("serve_qa", serve_qa, description="Governed QA")
 # app.start() # serve on port 8000
 
-One Codebase
+One Codebase → REST API
 
-→ REST API + CLI + MCP Server
++ CLI + MCP Server
 
 MLFP Module 6 — Terrene Open Academy
 82
@@ -3248,7 +3200,6 @@ return {"success": result.success}
 JWT AUTHENTICATION
 import httpx
 from kailash.trust.auth.jwt import JWTValidator
-
 # Your identity provider issues tokens;
 # in the exercise we play that role
 token = JWTValidator(jwt_config).create_access_token(
@@ -3270,10 +3221,7 @@ MLFP Module 6 — Terrene Open Academy
 FOUNDATIONS
 
 FULL PLATFORM INTEGRATION
-TrainingPipeline
-
-→ DataFlow → Kaizen Agent → PACT Govern → Nexus Deploy →
-
+TrainingPipeline → DataFlow → Kaizen Agent → PACT Govern → Nexus Deploy →
 DriftMonitor
 THE FULL STACK
 Step
@@ -3350,7 +3298,6 @@ degrades
 
 from kailash.db.connection import ConnectionManager
 from kailash_ml import DriftMonitor
-
 conn = ConnectionManager("sqlite:///drift.db")
 await conn.initialize()
 monitor = DriftMonitor(conn, tenant_id="mlfp_demo",
@@ -3376,7 +3323,6 @@ MLFP Module 6 — Terrene Open Academy
 DEBUGGING AGENT REASONING CHAINS
 THE TRACE
 from shared.mlfp06.diagnostics import LLMObservatory
-
 obs = LLMObservatory()
 trace = await obs.agent.capture_run(
 agent, "Analyse HDB resale data",
@@ -3385,7 +3331,6 @@ for ev in trace.events:
 # token / tool_* / error
 print(ev.kind, ev.tool or "",
 (ev.content or ev.error or "")[:60])
-
 print(obs.agent.tool_usage("debug_1"))
 print(obs.agent.detect_loops("debug_1"))
 # Governance decisions live in the
@@ -3437,7 +3382,6 @@ End-to-end: Full task produces correct final
 result
 
 import pytest
-
 @pytest.mark.asyncio
 async def test_tool_selection():
 """Agent picks the grouping tool for
@@ -3566,8 +3510,6 @@ Attention(Q, K, V ) = softmax(
 dk
 ​
 
-​ ​
-
 From M5: the foundation of every LLM. Q = queries, K = keys, V = values, d_k = key dimension
 
 WHERE IT APPEARS IN M6
@@ -3585,6 +3527,7 @@ The dk scaling prevents dot products from growing
 too large, which would push softmax into saturated
 regions (near-zero gradients). This is why training is
 stable at scale.
+​
 
 MLFP Module 6 — Terrene Open Academy
 91
@@ -3654,10 +3597,7 @@ MLFP Module 6 — Terrene Open Academy
 FOUNDATIONS
 
 THE COMPLETE KAILASH STACK
-kailash-ml
-
-→ kailash-dataflow → kaizen → kailash-align → pact → nexus
-
+kailash-ml → kailash-dataflow → kaizen → kailash-align → pact → nexus
 Package
 
 M6 Role

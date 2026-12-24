@@ -90,7 +90,7 @@ Each exercise has a self-contained `.ipynb` notebook under
 no `sys.path` setup — the notebook brings the course's helper files with it.
 
 1. Download the `.ipynb` from your fork (or drag-and-drop from your file manager).
-2. Open it in [Google Colab](https://colab.research.google.com) — File → Upload notebook.
+2. Open it in [Google Colab](https://colab.research.google.com): choose **Upload notebook**.
 3. **Before running**: Runtime → Change runtime type → **T4 GPU** (free tier, needed for Modules 5-6).
 4. Run the first code cell — installs `kailash`, `kailash-ml`, `kailash-kaizen`, `torch`, etc.
 5. Run the cell titled **Helper files** — it saves the course's helper files in a folder

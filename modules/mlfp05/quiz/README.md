@@ -21,7 +21,7 @@ Questions 4 and 5 use the DL Diagnostics tools. The first part of the Module 5 s
 
 ## How to Run
 
-1. Open `mlfp05_quiz.ipynb` in [Google Colab](https://colab.research.google.com): **File → Upload notebook**.
+1. Open [Google Colab](https://colab.research.google.com), sign in, choose **Upload notebook**, and choose `mlfp05_quiz.ipynb` from this folder.
 2. Choose **Runtime → Change runtime type → T4 GPU**.
 3. Run the first three cells. They install the packages and load the quiz functions. You do not need any other file.
 4. Work through the questions from top to bottom.

@@ -9,7 +9,7 @@ MLFP — ML Foundations for Professionals — Terrene Open Academy
 MLFP Module 5 — Terrene Open Academy
 
 Terrene Foundation • Kailash Python SDK
-1 / 129
+1
 
 WHAT YOU WILL LEARN
 BY THE END OF MODULE 5
@@ -33,7 +33,7 @@ A banker and a PhD sit in the same classroom. Both leave having
 learned something new.
 
 MLFP Module 5 — Terrene Open Academy
-2 / 129
+2
 
 YOUR JOURNEY: 8 LESSONS
 #
@@ -77,7 +77,7 @@ Fine-tune and deploy with ONNX
 Implement DQN and PPO
 
 MLFP Module 5 — Terrene Open Academy
-3 / 129
+3
 
 FOUNDATIONS
 
@@ -98,11 +98,9 @@ INFERENCESERVER
 
 RLTRAINER
 
-from_registry
+from_registry → start → predict — serve
 
 kailash_ml.rl.RLTrainer / km.rl_train —
-
-→ start → predict — serve
 
 a registered ONNX model. Used in Lessons
 5.2 and 5.7.
@@ -111,7 +109,7 @@ DQN, PPO, A2C, SAC, DDPG on custom
 Gymnasium envs. Lesson 5.8.
 
 MLFP Module 5 — Terrene Open Academy
-4 / 129
+4
 
 FOUNDATIONS
 
@@ -132,7 +130,7 @@ M5 trains networks to learn representations — compressed,
 generated, attended, transferred.
 
 MLFP Module 5 — Terrene Open Academy
-5 / 129
+5
 
 DL DIAGNOSTICS TOOLKIT
 THE DOCTOR'S BAG
@@ -145,7 +143,7 @@ Turn to your neighbour (2 min): name a training run that failed on you — and w
 it in your notebook.)
 
 MLFP Module 5 — Terrene Open Academy
-6 / 129
+6
 
 FOUNDATIONS
 
@@ -170,7 +168,7 @@ Dashboard
 Prescription
 Interventions
 
-asks: "is it learning?" asks: "are signals flowing?" asks: "what did it learn?" asks: "what's the trend?" asks: "what do I chang
+asks: "is it learning?" asks: "are signals flowing?" asks: "what did it learn?" asks: "what's the trend?" asks: "what do I change?"
 
 DIAGNOSE — what's wrong?
 
@@ -179,14 +177,13 @@ TREAT
 First four tell you what's wrong. Fifth tells you what to do about it.
 
 MLFP Module 5 — Terrene Open Academy • DL Diagnostics Toolkit
-7 / 129
+7
 
 FOUNDATIONS
 
 MEET DLDiagnostics — YOUR TOOLKIT IN ONE OBJECT
 Every slide in this toolkit section has a corresponding method. You never write raw hooks.
 from kailash_ml.diagnostics import DLDiagnostics
-
 # ── Setup (one line) ─────────────────────────────────────────
 diag = (DLDiagnostics(model)
 .track_gradients()
@@ -199,26 +196,24 @@ diag.record_batch(loss=loss.item(),
 lr=optimizer.param_groups[0]["lr"])
 diag.record_epoch(val_loss=val)
 # ── Diagnose (one line each) ─────────────────────────────────
-diag.plot_training_dashboard().show()
-# all 5 instruments, one figure
+diag.plot_training_dashboard().show() # all 5 instruments, one figure
 diag.report()
 # verdicts: {severity, message} per check
-diag.grad_cam(image, target_class, layer_name="conv3")
-# CNN exercises (5.2)
+diag.grad_cam(image, target_class, layer_name="conv3") # CNN exercises (5.2)
 DLDiagnostics.lr_range_test(model, dataloader, loss_fn=loss_fn) # LR probe (5.2 / 5.7)
 
 Why one object? Hooks, tensors, and plot logic are fiddly to get right — and wrong hooks silently break your diagnosis.
 DLDiagnostics owns the plumbing. You name what to track, call record_batch / record_epoch, and ask for plots.
 MLFP Module 5 — Terrene Open Academy • DL Diagnostics Toolkit
-8 / 129
+8
 
 FOUNDATIONS
 
 PREREQUISITE — WHAT IS LOSS?
 Loss = how wrong the model is, on average
 Train loss = wrongness on examples it has seen
-Val loss = wrongness on examples it has NOT seen — the
-held-out exam
+Val loss = wrongness on examples it has NOT seen —
+the held-out exam
 A student who aces homework but bombs the exam =
 overfitting
 
@@ -235,7 +230,7 @@ high wrongness
 ↑ overfitting: memorised, didn't learn
 
 MLFP Module 5 — Terrene Open Academy • DL Diagnostics Toolkit
-9 / 129
+9
 
 FOUNDATIONS
 
@@ -266,8 +261,7 @@ dashed)
 
 name this shape
 Oscillations, spikes, divergence
-vote:
-healthy
+vote: healthy
 / overfit
 / underfit
 / unstable
@@ -283,7 +277,7 @@ Look at it every epoch. Name the shape. Act on the shape.
 First use: Exercise 5.1.1 (autoencoder training), this afternoon.
 
 MLFP Module 5 — Terrene Open Academy • DL Diagnostics Toolkit
-10 / 129
+10
 
 FOUNDATIONS
 
@@ -293,8 +287,8 @@ Train + val on ONE plot — the gap is the diagnosis, not
 each curve alone
 Smooth with a moving average (window ~ 10 steps) —
 noisy batch loss hides the trend
-Log-scale the y-axis early — the first 100 steps compress
-90% of the learning
+Log-scale the y-axis early — the first 100 steps
+compress 90% of the learning
 Rule: If you cannot see the gap between train and val on your
 plot, your plot is wrong. Re-plot before you re-train.
 
@@ -304,8 +298,8 @@ def plot_losses(train, val, smooth=10):
 # moving average smooths per-batch noise
 kernel = np.ones(smooth) / smooth
 tr = np.convolve(train, kernel, mode="valid")
-vl = np.convolve(val, kernel, mode="valid")
-
+vl = np.convolve(val,
+kernel, mode="valid")
 fig = go.Figure()
 fig.add_trace(go.Scatter(y=tr, name="train",
 line=dict(color="#0D9488")))
@@ -324,7 +318,7 @@ fig.write_html("loss_curves.html")
 First use: Exercise 5.1.1 (autoencoder training), this afternoon.
 
 MLFP Module 5 — Terrene Open Academy • DL Diagnostics Toolkit
-11 / 129
+11
 
 FOUNDATIONS
 
@@ -338,8 +332,8 @@ your target temperature.
 Gradient = how much each knob (weight) in the model
 needs to turn to reduce error
 Backprop = the algorithm that computes those turnamounts layer by layer, working backward from the output
-Gradient ≈ 0 for a layer → its knobs aren't turning → it isn't
-learning
+Gradient ≈ 0 for a layer → its knobs aren't turning → it
+isn't learning
 Gradient is huge → knobs spinning wildly → model
 destabilises
 
@@ -361,7 +355,7 @@ layer — it tells you whether the layer is even participating in
 learning.
 
 MLFP Module 5 — Terrene Open Academy • DL Diagnostics Toolkit
-12 / 129
+12
 
 THEORY
 
@@ -421,14 +415,13 @@ updates overshoot, loss diverges
 First use: Exercise 5.3 (RNN vanishing-gradient detection).
 
 MLFP Module 5 — Terrene Open Academy • DL Diagnostics Toolkit
-13 / 129
+13
 
 THEORY
 
 GRADIENT FLOW — CODE & THRESHOLDS
 THRESHOLDS WORTH MEMORISING
 from kailash_ml.diagnostics import DLDiagnostics
-
 diag = DLDiagnostics(model).track_gradients()
 for batch in dataloader:
 loss = train_step(model, batch)
@@ -438,12 +431,15 @@ diag.record_batch(
 loss=loss.item(),
 lr=optimizer.param_groups[0]["lr"],
 )
-
 diag.plot_gradient_flow().show()
-diag.report()
-# auto-diagnoses vanishing / exploding
+diag.report() # auto-diagnoses vanishing / exploding
 
 Under the hood (5-line hook reference)
+for name, p in model.named_parameters():
+if p.grad is None: continue
+rms = p.grad.detach().pow(2).mean().sqrt().item()
+ratio = p.grad.norm() / (p.data.norm() + 1e-12)
+record(name, rms=rms, update_ratio=ratio.item())
 
 Per-element RMS = ∥∇∥ / √numel • update ratio = ∥∇W∥ / ∥W∥
 Signal
@@ -469,7 +465,7 @@ clip_grad_norm_(max_norm=1.0).
 
 First use: Exercise 5.3 (RNN vanishing-gradient detection).
 MLFP Module 5 — Terrene Open Academy • DL Diagnostics Toolkit
-14 / 129
+14
 
 THEORY
 
@@ -500,7 +496,7 @@ activation value
 First use: Exercise 5.2.1 (CNN baseline health check).
 
 MLFP Module 5 — Terrene Open Academy • DL Diagnostics Toolkit
-15 / 129
+15
 
 THEORY
 
@@ -540,16 +536,16 @@ Collapses on transfer. Attribution caught it.
 
 First use: Exercise 5.2.2 (CNN Grad-CAM interpretability).
 MLFP Module 5 — Terrene Open Academy • DL Diagnostics Toolkit
-16 / 129
+16
 
 THEORY
 
 DEAD NEURONS — DETECT & FIX
-Why dead ReLUs happen: a large negative bias shove pushes every input to a unit below 0 → ReLU outputs 0 →
-gradient is 0 → the unit cannot recover. Silent — loss still decreases because the live units absorb the work.
+
+Why dead ReLUs happen: a large negative bias shove pushes every input to a unit below 0 → ReLU outputs 0 → gradient
+is 0 → the unit cannot recover. Silent — loss still decreases because the live units absorb the work.
 DETECTING
 from kailash_ml.diagnostics import DLDiagnostics
-
 diag = (DLDiagnostics(model)
 .track_activations()
 # report() verdict
@@ -574,11 +570,13 @@ signal depth.
 Rule of thumb: any layer > 50% dead is a problem. The library
 flags it for you. (Healthy ReLU already zeroes ~half its inputs.)
 Under the hood (forward hooks)
+def hook(_, __, out):
+dead[name] = (out == 0).float().mean().item()
+m.register_forward_hook(hook) # for every ReLU
 
 First use: Exercise 5.2.1 (CNN baseline health check).
-
 MLFP Module 5 — Terrene Open Academy • DL Diagnostics Toolkit
-17 / 129
+17
 
 FOUNDATIONS
 
@@ -588,9 +586,9 @@ The integration — all four previous readings on one screen.
 Loss (train / val, log-y)
 
 Gradient norms per layer
-train
-val
 
+val
+train
 layer index
 
 Learning-rate schedule (warmup + cosine)
@@ -605,7 +603,7 @@ weight value → bell over time
 
 Used in every lesson of M5.
 MLFP Module 5 — Terrene Open Academy • DL Diagnostics Toolkit
-18 / 129
+18
 
 FOUNDATIONS
 
@@ -656,7 +654,7 @@ ZClip: adaptive gradient clipping that tracks the running gradient distribution.
 
 Reference throughout the module.
 MLFP Module 5 — Terrene Open Academy • DL Diagnostics Toolkit
-19 / 129
+19
 
 FOUNDATIONS
 
@@ -732,7 +730,7 @@ divergence
 
 Every lesson's first exercise begins with: "Run the diagnostic protocol. Report the five instrument readings. Then train."
 MLFP Module 5 — Terrene Open Academy • DL Diagnostics Toolkit
-20 / 129
+20
 
 FOUNDATIONS
 
@@ -740,15 +738,15 @@ YOUR DIAGNOSTIC WORKFLOW
 THE PROTOCOL — EVERY MODEL, EVERY RUN
 
 Four checks, then a decision.
-Train 1 epoch (or 500 steps) as a smoke test
-Check loss curves — name the shape (healthy / over / under /
-unstable)
-Check gradient flow — vanishing (RMS < 1e-5) or exploding
+1. Train 1 epoch (or 500 steps) as a smoke test
+2. Check loss curves — name the shape (healthy / over / under
+/ unstable)
+3. Check gradient flow — vanishing (RMS < 1e-5) or exploding
 (RMS > 1e-2)?
-Check dead neurons — any activation layer > 50% dead?
+4. Check dead neurons — any activation layer > 50% dead?
 
-Decision: all pass → full train. Any fails → prescription pad,
-apply ONE fix, repeat.
+Decision: all pass → full train. Any fails → prescription pad, apply
+ONE fix, repeat.
 
 1. Train 1 epoch
 2. Name loss shape
@@ -770,7 +768,7 @@ yes
 full train
 
 MLFP Module 5 — Terrene Open Academy • DL Diagnostics Toolkit
-21 / 129
+21
 
 APPENDIX: MODERN PRACTICE NOTES
 
@@ -780,7 +778,7 @@ Modern architecture choices, the LR range test, and scaling laws. Skim now;
 return when you need them.
 
 MLFP Module 5 — Terrene Open Academy
-22 / 129
+22
 
 ADVANCED
 
@@ -855,7 +853,7 @@ Rule: If you copy an architecture from a paper published before 2022, replace ev
 training.
 
 MLFP Module 5 — Terrene Open Academy • DL Diagnostics Toolkit
-23 / 129
+23
 
 THEORY
 
@@ -865,23 +863,10 @@ guess.
 
 optimal zone
 
-divergence
-
 pick LR here
-
-ssol
-
-Train for ~100–500 steps, increasing LR exponentially from
-1e-8 to 10
-Plot loss vs log(LR)
-Find the divergence point (loss shoots up)
-Pick training LR = 1/3 to 1/10 of the divergence LR
-
-flat (too low)
-
 div point
-from kailash_ml.diagnostics import DLDiagnostics
 
+from kailash_ml.diagnostics import DLDiagnostics
 result = DLDiagnostics.lr_range_test(
 model, dataloader, loss_fn=nn.CrossEntropyLoss(),
 lr_min=1e-7, lr_max=10, steps=200,
@@ -891,13 +876,25 @@ print(f"Use lr = {result['safe_lr']:.1e}")
 result["figure"].show()
 # the curve below
 
+divergence
+
+ssol
+
+1. Train for ~100–500 steps, increasing LR exponentially from
+1e-8 to 10
+2. Plot loss vs log(LR)
+3. Find the divergence point (loss shoots up)
+4. Pick training LR = 1/3 to 1/10 of the divergence LR
+
+flat (too low)
+
 log(learning rate)
 Used by fast.ai, timm, HuggingFace Trainer.
 
 Three lines replace a custom scheduler. The helper handles LR
 ramp, divergence detection, and plotting.
 MLFP Module 5 — Terrene Open Academy • DL Diagnostics Toolkit
-24 / 129
+24
 
 ADVANCED
 
@@ -934,7 +931,7 @@ training corpus
 Read: pick any two corners; the third follows.
 
 MLFP Module 5 — Terrene Open Academy • DL Diagnostics Toolkit
-25 / 129
+25
 
 LESSON 5.1
 AUTOENCODERS
@@ -944,19 +941,19 @@ Unsupervised DL — Learning Compressed Representations
 "What if the network had to describe itself in fewer words than it has?"
 
 MLFP Module 5 — Terrene Open Academy
-26 / 129
+26
 
 FOUNDATIONS
 
 THE AUTOENCODER ARCHITECTURE
 THREE COMPONENTS
 
-Encoder — compresses input to latent representation
-Latent Space — compressed bottleneck (fewer dimensions than
-input)
-Decoder — reconstructs input from latent representation
-
 WHY "AUTO"?
+
+1. Encoder — compresses input to latent representation
+2. Latent Space — compressed bottleneck (fewer dimensions
+than input)
+3. Decoder — reconstructs input from latent representation
 
 The target IS the input. No labels needed. The
 network learns to reconstruct itself through a
@@ -981,7 +978,7 @@ x
 
 The bottleneck forces the network to learn only the essential
 features — it cannot memorise.
-reconstruction loss ||x − x̂||²
+reconstruction loss ||x − x̂ ||²
 
 x
 
@@ -1003,7 +1000,7 @@ reconstruction
 reconstruct
 
 MLFP Module 5 — Terrene Open Academy
-27 / 129
+27
 
 THEORY
 
@@ -1026,7 +1023,7 @@ Perceptual loss — compare in feature space, not pixel space
 SSIM loss — structural similarity for images
 
 MLFP Module 5 — Terrene Open Academy
-28 / 129
+28
 
 FOUNDATIONS
 
@@ -1036,6 +1033,7 @@ ARCHITECTURE
 Fully connected layers only
 Undercomplete: latent dim < input dim
 Simplest form — the baseline
+
 class VanillaAutoencoder(nn.Module):
 def __init__(self, input_dim, latent_dim):
 super().__init__()
@@ -1059,7 +1057,7 @@ Key insight: If latent_dim = input_dim, the network just
 copies. The bottleneck is what forces learning.
 
 MLFP Module 5 — Terrene Open Academy
-29 / 129
+29
 
 THEORY
 
@@ -1068,9 +1066,9 @@ CORE IDEA
 
 NOISE TYPES
 
-Corrupt the input with noise
-Train the network to reconstruct the clean version
-Forces learning of robust features, not surface patterns
+1. Corrupt the input with noise
+2. Train the network to reconstruct the clean version
+3. Forces learning of robust features, not surface patterns
 
 Gaussian noise: add random values from normal distribution
 Masking noise: randomly zero out input features
@@ -1104,7 +1102,7 @@ Dec
 x̂ (output)
 
 MLFP Module 5 — Terrene Open Academy
-30 / 129
+30
 
 THEORY
 
@@ -1148,9 +1146,9 @@ VAE: overlapping distributions
 
 gaps between points → no valid generation
 
-→
-
 new!
+
+→
 
 7
 5
@@ -1158,7 +1156,7 @@ new!
 continuous space → sample anywhere → generate
 
 MLFP Module 5 — Terrene Open Academy
-31 / 129
+31
 
 THEORY
 
@@ -1207,10 +1205,8 @@ KL closed-form (Gaussian): DKL = − 12 ∑Jj=1 (1 + log σj2 − μ2j − σj2 
 
 ​
 
-​
-
 MLFP Module 5 — Terrene Open Academy
-32 / 129
+32
 
 THEORY
 
@@ -1270,7 +1266,7 @@ z=μ+σ·ε
 ~ N(0,1)
 
 MLFP Module 5 — Terrene Open Academy
-33 / 129
+33
 
 FOUNDATIONS
 
@@ -1306,7 +1302,7 @@ stride=2),
 nn.Sigmoid())
 
 MLFP Module 5 — Terrene Open Academy
-34 / 129
+34
 
 ADVANCED
 
@@ -1337,20 +1333,20 @@ DALL-E 1. Not to be confused with CVAE, which conventionally means Conditional V
 class label).
 
 MLFP Module 5 — Terrene Open Academy
-35 / 129
+35
 
 FOUNDATIONS
 
 EXERCISE 5.1: AUTOENCODER WORKSHOP
 TASKS
 
-Overcomplete vs undercomplete AE on Fashion-MNIST (784 →
+1. Overcomplete vs undercomplete AE on Fashion-MNIST (784 →
 16) — see the identity-copy risk
-Denoising, sparse and contractive (Jacobian-penalty) variants
-Convolutional, stacked and LSTM-recurrent autoencoders
-VAE with the reparameterisation trick — generate new images
+2. Denoising, sparse and contractive (Jacobian-penalty) variants
+3. Convolutional, stacked and LSTM-recurrent autoencoders
+4. VAE with the reparameterisation trick — generate new images
 from z ∼ N (0, I); Contractive VAE
-Grand comparison of all 10 variants (ModelVisualizer,
+5. Grand comparison of all 10 variants (ModelVisualizer,
 ModelRegistry)
 
 ASSESSMENT CRITERIA
@@ -1367,7 +1363,7 @@ vanilla VAE vs Contractive VAE (file 10). Watch the smooth
 transition.
 
 MLFP Module 5 — Terrene Open Academy
-36 / 129
+36
 
 FOUNDATIONS
 
@@ -1389,7 +1385,7 @@ convolutional autoencoder become the backbone
 of an entirely new architecture for spatial data.
 
 MLFP Module 5 — Terrene Open Academy
-37 / 129
+37
 
 APPLICATIONS
 
@@ -1429,7 +1425,7 @@ Why this matters for YOU: when the business says "we have only the good examples
 right first tool — trade a supervised classifier (needs labelled fraud) for a reconstruction threshold (needs only normal data).
 
 MLFP Module 5 — Terrene Open Academy
-38 / 129
+38
 
 LESSON 5.2
 CNNS AND COMPUTER VISION
@@ -1439,7 +1435,7 @@ Spatial Feature Learning — Extracting Patterns from Grid Data
 "What if the model could see edges, textures, and objects — the way you do?"
 
 MLFP Module 5 — Terrene Open Academy
-39 / 129
+39
 
 FOUNDATIONS
 
@@ -1447,15 +1443,20 @@ THE CONVOLUTION OPERATION
 HOW IT WORKS
 Filter (kernel): small matrix (e.g., 3x3) sliding over input
 Stride: how far the filter moves each step
-Padding: zeros added around border to control output size
+Padding: zeros added around border to control output
+size
 Feature map: the output after applying one filter
 
 OUTPUT SIZE FORMULA
+
+Analogy: A magnifying glass scanning across a photo,
+detecting one specific pattern at every position.
+Input image
+
 O=
 W
 
-3×3 filter (kernel)
-slide
+w₁ w₂ w₃
 
 ​
 
@@ -1465,41 +1466,25 @@ Example: Input 28x28, filter 3x3, padding 1, stride 1: (28 −
 3 + 2)/1 + 1 = 28. Same spatial dimensions — "same"
 padding.
 
-Analogy: A magnifying glass scanning across a photo,
-detecting one specific pattern at every position.
-Input image
+3×3 filter (kernel)
+slide
 
 W − F + 2P
 +1
 S
 
-w₁
-
-w₂
-
-w₃
-
-w₄
-
-w₅
-
-w₆
-
-w₇
-
-w₈
-
-w₉
-
 Feature map
 dot product
+
+w₄ w₅ w₆
+w₇ w₈ w₉
 
 y[i,j] = Σₖₘ w[m,n] · x[i+m, j+n]
 Output size: (W − F + 2P) / S + 1
 Same filter weights everywhere → translation equivariance
 
 MLFP Module 5 — Terrene Open Academy
-40 / 129
+40
 
 FOUNDATIONS
 
@@ -1550,7 +1535,7 @@ Class
 Each layer's receptive field is wider → sees more of the image
 
 MLFP Module 5 — Terrene Open Academy
-41 / 129
+41
 
 THEORY
 
@@ -1588,7 +1573,7 @@ degradation problem) — not overfitting, and not mainly vanishing gradients (ba
 optimisation difficulty. Skip connections fixed it, enabling 152-layer networks.
 
 MLFP Module 5 — Terrene Open Academy
-42 / 129
+42
 
 THEORY
 
@@ -1646,7 +1631,7 @@ connection
 H(x) = F(x) + x
 
 MLFP Module 5 — Terrene Open Academy
-43 / 129
+43
 
 THEORY
 
@@ -1688,11 +1673,13 @@ RECALIBRATE
 Multiply feature maps by learned channel weights
 
 MLFP Module 5 — Terrene Open Academy
-44 / 129
+44
 
 THEORY
 
 SE BLOCK: DATA FLOW
+Scale
+
 Global Avg
 Pool
 H×W×C
@@ -1709,13 +1696,12 @@ C/r
 
 Excite
 
-C weights
 FC
 Sigmoid
 
-×
-Scale
+C
 
+×
 H×W×C
 recalibrated
 
@@ -1725,11 +1711,11 @@ channel weights
 original feature maps
 
 Reading the diagram: The input tensor (purple, H×W×C) is squeezed to a 1×1×C vector by global average pooling.
-Two FC layers learn per-channel importance weights (the purple bars on the right — taller = more important). The
+Two FC layers learn per-channel importance weights (the purple bars on the right — darker = more important). The
 original feature maps are multiplied by these weights, boosting relevant channels and suppressing irrelevant ones.
 
 MLFP Module 5 — Terrene Open Academy
-45 / 129
+45
 
 THEORY
 
@@ -1769,7 +1755,7 @@ Target: ysmooth = (1 − α) ⋅ y + α/K
 Prevents overconfident predictions. α = 0.1 typical. K = number of classes.
 
 MLFP Module 5 — Terrene Open Academy
-46 / 129
+46
 
 ADVANCED
 
@@ -1825,7 +1811,7 @@ biases (translation equivariance, locality).
 Full transformer derivation in Lesson 5.4.
 
 MLFP Module 5 — Terrene Open Academy
-47 / 129
+47
 
 FOUNDATIONS
 
@@ -1835,7 +1821,6 @@ WHY ONNX?
 from pathlib import Path
 from kailash_ml import OnnxBridge
 from shared.mlfp05.ex_2 import FlatImageAdapter
-
 bridge = OnnxBridge()
 serving = FlatImageAdapter(resnet_se).eval()
 path = Path("resnet_se_cifar10.onnx")
@@ -1846,8 +1831,8 @@ output_path=path, sample_input=x)
 assert res.success, res.error_message
 
 Framework-agnostic: train in PyTorch, deploy anywhere
-Optimised inference: ONNX Runtime is often faster than native
-PyTorch (measure it — file 03 does)
+Optimised inference: ONNX Runtime is often faster than
+native PyTorch (measure it — file 03 does)
 Edge deployment: run on mobile, browser, embedded
 
 Pattern: Train with PyTorch → export → validate →
@@ -1860,19 +1845,19 @@ tolerance=1e-3)
 print(v.valid, v.max_diff)
 
 MLFP Module 5 — Terrene Open Academy
-48 / 129
+48
 
 FOUNDATIONS
 
 EXERCISE 5.2: CNN CLASSIFICATION PIPELINE
 TASKS
 
-Simple CNN on full CIFAR-10 (Lightning) — visualise filters and
+1. Simple CNN on full CIFAR-10 (Lightning) — visualise filters and
 feature maps
-ResNet + SE blocks vs the simple CNN — Grad-CAM heatmaps
-Export to ONNX with OnnxBridge, validate parity, register, serve
+2. ResNet + SE blocks vs the simple CNN — Grad-CAM heatmaps
+3. Export to ONNX with OnnxBridge, validate parity, register, serve
 with InferenceServer; benchmark latency
-Hyperparameter study: learning-rate sweep + augmentation
+4. Hyperparameter study: learning-rate sweep + augmentation
 (none vs flip + crop)
 
 ASSESSMENT CRITERIA
@@ -1884,7 +1869,7 @@ Training curves visualised with ModelVisualizer
 ONNX export successful, validated, and served
 
 MLFP Module 5 — Terrene Open Academy
-49 / 129
+49
 
 THEORY
 
@@ -1919,7 +1904,7 @@ j
 Mixup augmentation
 
 MLFP Module 5 — Terrene Open Academy
-50 / 129
+50
 
 FOUNDATIONS
 
@@ -1942,7 +1927,7 @@ spatial features (grids) to temporal features
 feature map.
 
 MLFP Module 5 — Terrene Open Academy
-51 / 129
+51
 
 APPLICATIONS
 
@@ -1983,7 +1968,7 @@ pattern, and whether attention earns its compute. A 2% gain from SE blocks is of
 and one that does not.
 
 MLFP Module 5 — Terrene Open Academy
-52 / 129
+52
 
 LESSON 5.3
 RNNS AND SEQUENCE MODELS
@@ -1993,7 +1978,7 @@ Temporal Feature Learning — Extracting Patterns from Sequences
 "What if the model could remember what it saw five steps ago?"
 
 MLFP Module 5 — Terrene Open Academy
-53 / 129
+53
 
 FOUNDATIONS
 
@@ -2081,40 +2066,40 @@ x₄
 Same weights W reused at every time step → hₜ = tanh(Wₕ·xₜ + Wₕ·hₜ₋₁)
 
 MLFP Module 5 — Terrene Open Academy
-54 / 129
+54
 
 FOUNDATIONS
 
 LSTM: LONG SHORT-TERM MEMORY
 FOUR COMPONENTS
-Cell state Ct — the "highway" that carries information across time
-steps with minimal modification
-Forget gate ft — decides what to discard from cell state
-Input gate it — decides what new information to store
-Output gate ot — decides what to output from cell state
-​
-
-​
-
-​
-
-​
 
 Analogy: The cell state is a conveyor belt running through
 the factory. Gates are workers who add items (input gate),
 remove items (forget gate), and select items for the next
 station (output gate). The belt itself flows freely.
+
+1. Cell state Ct — the "highway" that carries information across
+time steps with minimal modification
+2. Forget gate ft — decides what to discard from cell state
+3. Input gate it — decides what new information to store
+4. Output gate ot — decides what to output from cell state
+​
+
+​
+
 Why it solves vanishing gradients: The cell state path has
 additive interactions (not multiplicative). Gradients flow
 through addition, not repeated multiplication, preventing
 exponential decay.
 
+​
+
+​
+
 LSTM cell at time t
-Cₜ₋₁
-
-Cₜ
-
 cell state "conveyor belt"
+
+Cₜ₋₁
 
 ×
 
@@ -2123,6 +2108,8 @@ cell state "conveyor belt"
 fₜ (forget)
 
 iₜ (input)
+
+Cₜ
 
 ×
 
@@ -2134,11 +2121,10 @@ hₜ
 hₜ₋₁
 
 xₜ
-
 All four gates take [hₜ₋₁, xₜ] as input
 
 MLFP Module 5 — Terrene Open Academy
-55 / 129
+55
 
 THEORY
 
@@ -2199,7 +2185,7 @@ Ct = ft ⊙ Ct−1 + it ⊙ Ct
 Candidate = new information. Forget old + add new: the additive structure preserves gradients.
 
 MLFP Module 5 — Terrene Open Academy
-56 / 129
+56
 
 THEORY
 
@@ -2250,7 +2236,7 @@ Parameter count: For input size d and hidden size h, an LSTM has 4(d ⋅ h + h �
 matrices, four bias vectors.
 
 MLFP Module 5 — Terrene Open Academy
-57 / 129
+57
 
 THEORY
 
@@ -2309,11 +2295,10 @@ Slower
 Reset gate (controls previous state influence)
 LSTM
 
-Cₜ
-
 GRU
-reset
 
+Cₜ
+reset
 forget
 
 input
@@ -2331,7 +2316,7 @@ hₜ
 ~25% fewer parameters than LSTM
 
 MLFP Module 5 — Terrene Open Academy
-58 / 129
+58
 
 THEORY
 
@@ -2343,16 +2328,14 @@ to all time steps with learned importance weights.
 αt =
 ​
 
-exp(et )
-T
-∑k=1 exp(ek )
-
 With attention: the model can "look back" at any time step.
 The attention weights are interpretable — you can see which
 inputs the model focuses on.
 
+exp(et )
 ​
 
+∑Tk=1 exp(ek )
 ​
 
 WHY ATTENTION?
@@ -2410,7 +2393,7 @@ context
 time steps
 
 MLFP Module 5 — Terrene Open Academy
-59 / 129
+59
 
 ADVANCED
 
@@ -2448,8 +2431,7 @@ tokens = embed(x.transpose(1, 2))
 # (B, F, d)
 mha = nn.MultiheadAttention(d, num_heads=4,
 batch_first=True)
-z, w = mha(tokens, tokens, tokens)
-# w: (B, F, F)
+z, w = mha(tokens, tokens, tokens) # w: (B, F, F)
 
 # (B, T, d)
 # residual + norm
@@ -2457,7 +2439,7 @@ z, w = mha(tokens, tokens, tokens)
 Multi-head attention is derived properly in Lesson 5.4.
 
 MLFP Module 5 — Terrene Open Academy
-60 / 129
+60
 
 THEORY
 
@@ -2507,20 +2489,18 @@ Time series
 Prediction error
 
 MLFP Module 5 — Terrene Open Academy
-61 / 129
+61
 
 FOUNDATIONS
 
 APPLICATIONS: FINANCE AND TEXT
 FINANCIAL TIME SERIES
-
-TEXT GENERATION
-
 Technical indicators as features: RSI, MACD, Bollinger Bands
 LSTM captures temporal patterns in price movements
 Multi-step forecasting with teacher forcing
 Singapore stock market data (SGX)
 
+TEXT GENERATION
 Character-level LSTM: predict next character
 Train on Shakespeare → generate Shakespeare-like text
 Temperature parameter controls randomness
@@ -2530,21 +2510,20 @@ Preview: This is exactly how GPT works, but with
 transformers instead of LSTMs and at much larger scale.
 
 MLFP Module 5 — Terrene Open Academy
-62 / 129
+62
 
 FOUNDATIONS
 
 EXERCISE 5.3: SEQUENCE MODELLING
 TASKS
 
-Vanilla RNN: 20-day windows of STI + APAC daily prices → 5-day
-forecast; watch gradients vanish
-LSTM: the six gate equations as tensor ops; gradient preservation
-vs RNN
-GRU vs LSTM: parameters, latency, accuracy
-Temporal (additive) attention over LSTM states — attention
+1. Vanilla RNN: 20-day windows of STI + APAC daily prices → 5day forecast; watch gradients vanish
+2. LSTM: the six gate equations as tensor ops; gradient
+preservation vs RNN
+3. GRU vs LSTM: parameters, latency, accuracy
+4. Temporal (additive) attention over LSTM states — attention
 heatmaps
-Fair four-way comparison + multi-stock generalisation
+5. Fair four-way comparison + multi-stock generalisation
 
 ASSESSMENT CRITERIA
 
@@ -2559,7 +2538,7 @@ torch.nn.utils.clip_grad_norm_(model.parameters(
 ), max_norm=1.0)
 
 MLFP Module 5 — Terrene Open Academy
-63 / 129
+63
 
 FOUNDATIONS
 
@@ -2623,12 +2602,6 @@ Hidden: ht = ot ⊙ tanh(Ct )
 
 ​
 
-​
-
-​
-
-​
-
 WHAT COMES NEXT
 
 Lesson 5.4: Transformers — what if we replaced
@@ -2639,7 +2612,7 @@ the entire sequence in parallel.
 ​
 
 MLFP Module 5 — Terrene Open Academy
-64 / 129
+64
 
 APPLICATIONS
 
@@ -2683,7 +2656,7 @@ starting point. The business value is the lead time — hours on ICU deteriorati
 (illustrative) — converting emergencies into scheduled decisions.
 
 MLFP Module 5 — Terrene Open Academy
-65 / 129
+65
 
 LESSON 5.4
 TRANSFORMERS
@@ -2693,7 +2666,7 @@ Attention-Based Feature Learning — Processing Sequences in Parallel
 "Attention is all you need." — Vaswani et al., 2017
 
 MLFP Module 5 — Terrene Open Academy
-66 / 129
+66
 
 FOUNDATIONS
 
@@ -2716,13 +2689,14 @@ self-attention, Q, K, V all come from the same sequence —
 each token attends to every other token.
 
 MLFP Module 5 — Terrene Open Academy
-67 / 129
+67
 
 THEORY
 
 SCALED DOT-PRODUCT ATTENTION
-QK ⊤
 Attention(Q, K, V ) = softmax(
+
+QK ⊤
 )V
 dk
 ​
@@ -2792,7 +2766,6 @@ queries
 .9
 
 K
-keys
 
 Multiply attention weights by Values. Each token's output
 is a weighted combination of all tokens' values.
@@ -2834,25 +2807,25 @@ divide by
 
 out
 
+keys
+
 Attention(Q, K, V) = softmax(QKᵀ / √dₖ) · V
 
 V
 values
 
 MLFP Module 5 — Terrene Open Academy
-68 / 129
+68
 
 THEORY
 
-WHY DIVIDE BY DK ?
+WHY DIVIDE BY dk ?
 ​
 
 THE PROBLEM
 
 If qi , kj ∼ N (0, 1), then q ⋅ k = ∑di=1 qi ki has variance dk .
 k
-
-​
 
 ​
 
@@ -2886,8 +2859,6 @@ Dividing by dk :
 
 ​
 
-​
-
 WHY IT MATTERS
 
 Var( q⋅kdk ) = ddkk = 1
@@ -2895,14 +2866,14 @@ Var( q⋅kdk ) = ddkk = 1
 
 ​
 
+​ ​
+
 Large variance → extreme values → softmax saturates →
 gradients vanish. For dk = 512, dot products have std dev
 512 ≈ 22.6.
 ​
 
 ​
-
-​ ​
 
 ​
 
@@ -2915,6 +2886,8 @@ becomes too uniform, attention is diluted.
 
 ​
 
+​
+
 THE FIX
 
 Dividing by dk normalises variance back to 1. Softmax
@@ -2922,7 +2895,7 @@ operates in a healthy range. Gradients flow.
 ​
 
 MLFP Module 5 — Terrene Open Academy
-69 / 129
+69
 
 THEORY
 
@@ -2982,7 +2955,7 @@ Same compute as single-head with dk = 512
 Key insight: multi-head is NOT more expensive —
 dimensions split across heads, W O recombines.
 MLFP Module 5 — Terrene Open Academy
-70 / 129
+70
 
 THEORY
 
@@ -2994,16 +2967,10 @@ WHY SINUSOIDAL?
 Self-attention is permutation-equivariant (orderblind): shuffle "The cat sat on the mat" and each
 token's output is unchanged — just shuffled the
 same way. Position information is lost.
-
-Unique: each position gets a distinct encoding
-Relative positions: for any fixed offset k, P Epos+k is a linear
-function of P Epos
-Bounded: values stay in [-1, 1]
-Any length: defined for positions beyond the training length
-(extrapolation quality is limited)
-
 THE SOLUTION: SINUSOIDAL ENCODING
 P E(pos,2i) = sin(
+​
+
 ​
 
 ​
@@ -3020,7 +2987,12 @@ pos
 
 P E(pos,2i+1) = cos(
 
-​
+Unique: each position gets a distinct encoding
+Relative positions: for any fixed offset k, P Epos+k is a linear
+function of P Epos
+Bounded: values stay in [-1, 1]
+Any length: defined for positions beyond the training length
+(extrapolation quality is limited)
 
 ​
 
@@ -3065,11 +3037,11 @@ high dim: slow oscillation
 12
 
 14
-
-position (0..15)
+position
+(0..15)
 
 MLFP Module 5 — Terrene Open Academy
-71 / 129
+71
 
 THEORY
 
@@ -3078,28 +3050,28 @@ ENCODER BLOCK
 
 DECODER BLOCK
 
-Multi-head self-attention
-Add & Layer Norm (residual connection)
-Feed-forward network (2 layers, ReLU)
-Add & Layer Norm (residual connection)
+1. Multi-head self-attention
+2. Add & Layer Norm (residual connection)
+3. Feed-forward network (2 layers, ReLU)
+4. Add & Layer Norm (residual connection)
 
-Masked multi-head self-attention (cannot attend to future tokens)
-Add & Layer Norm
-Cross-attention to encoder output (Q from decoder, K/V from
+1. Masked multi-head self-attention (cannot attend to future
+tokens)
+2. Add & Layer Norm
+3. Cross-attention to encoder output (Q from decoder, K/V from
 encoder)
-Add & Layer Norm
-Feed-forward network
-Add & Layer Norm
+4. Add & Layer Norm
+5. Feed-forward network
+6. Add & Layer Norm
 
 Stack N encoder blocks (N=6 in original paper).
 
 WHY LAYER NORM (NOT BATCH NORM)?
-
-Stack N decoder blocks (N=6 in original paper).
-
 Batch norm normalises across the batch. But sequence lengths
 vary — batch statistics are meaningless. Layer norm normalises
 across features for each token independently.
+
+Stack N decoder blocks (N=6 in original paper).
 
 Transformer encoder block
 
@@ -3121,7 +3093,7 @@ Add + LayerNorm
 output
 
 MLFP Module 5 — Terrene Open Academy
-72 / 129
+72
 
 THEORY
 
@@ -3169,7 +3141,7 @@ Linear + Softmax
 The cross-attention layer is the bridge: the decoder's queries ask "what in the encoder output is relevant to what I'm generating
 next?"
 MLFP Module 5 — Terrene Open Academy
-73 / 129
+73
 
 ADVANCED
 
@@ -3216,7 +3188,7 @@ classification/retrieval. Efficient attention (Flash Attention, Ring Attention) 
 architectural changes.
 
 MLFP Module 5 — Terrene Open Academy
-74 / 129
+74
 
 FOUNDATIONS
 
@@ -3255,21 +3227,21 @@ Lesson
 5.4
 
 MLFP Module 5 — Terrene Open Academy
-75 / 129
+75
 
 FOUNDATIONS
 
 EXERCISE 5.4: TRANSFORMERS
 TASKS
 
-Derive scaled dot-product attention from scratch ( torch.einsum )
-— heatmaps
-Multi-head attention + positional encoding → Transformer
+1. Derive scaled dot-product attention from scratch
+( torch.einsum ) — heatmaps
+2. Multi-head attention + positional encoding → Transformer
 encoder on AG News (4 news topics)
-Bidirectional LSTM baseline on the same data
-Fine-tune pre-trained BERT with layer-wise freezing
-Three-way comparison (LSTM vs Transformer vs BERT), register,
-export to ONNX
+3. Bidirectional LSTM baseline on the same data
+4. Fine-tune pre-trained BERT with layer-wise freezing
+5. Three-way comparison (LSTM vs Transformer vs BERT),
+register, export to ONNX
 
 ASSESSMENT CRITERIA
 
@@ -3280,7 +3252,7 @@ Can explain why dk scaling is necessary
 ​
 
 MLFP Module 5 — Terrene Open Academy
-76 / 129
+76
 
 THEORY
 
@@ -3322,7 +3294,7 @@ pos
 Positional encoding (odd dimensions)
 
 MLFP Module 5 — Terrene Open Academy
-77 / 129
+77
 
 FOUNDATIONS
 
@@ -3346,7 +3318,7 @@ from 5.1 was our first generative model. Now we
 add adversarial training.
 
 MLFP Module 5 — Terrene Open Academy
-78 / 129
+78
 
 APPLICATIONS
 
@@ -3390,7 +3362,7 @@ run. Data requirements drop 10–100×, training drops from weeks to hours, and 
 in M5.
 
 MLFP Module 5 — Terrene Open Academy
-79 / 129
+79
 
 LESSON 5.5
 GENERATIVE MODELS — GANS AND DIFFUSION
@@ -3400,7 +3372,7 @@ Generative Modelling — Learning to Create New Data
 "What if the model could imagine things it has never seen?"
 
 MLFP Module 5 — Terrene Open Academy
-80 / 129
+80
 
 FOUNDATIONS
 
@@ -3410,16 +3382,16 @@ THE GAME
 TRAINING LOOP
 
 Generator (G): takes random noise, produces fake data
-Discriminator (D): takes data (real or fake), outputs probability of
-"real"
+Discriminator (D): takes data (real or fake), outputs probability
+of "real"
 G wants to fool D. D wants to catch G.
 Both improve through competition
 
-Sample real data batch from dataset
-Sample noise, generate fake data with G
-Train D to distinguish real from fake
-Train G to fool D (maximise D's error on fakes)
-Repeat — alternating optimisation
+1. Sample real data batch from dataset
+2. Sample noise, generate fake data with G
+3. Train D to distinguish real from fake
+4. Train G to fool D (maximise D's error on fakes)
+5. Repeat — alternating optimisation
 
 Analogy: A forger (G) creates fake paintings. An art critic (D)
 tries to detect forgeries. Over time, the forger becomes so
@@ -3438,7 +3410,6 @@ z
 noise
 
 Generator G
-noise → image
 
 fake
 
@@ -3448,13 +3419,15 @@ D(x): 0..1
 
 probability real
 
+noise → image
+
 G(z)
 
 D wants to classify correctly
 G wants D to be fooled
 
 MLFP Module 5 — Terrene Open Academy
-81 / 129
+81
 
 THEORY
 
@@ -3493,7 +3466,7 @@ Theoretical optimum: When pG = pdata , the optimal discriminator is D∗ (x) = 1
 ​
 
 MLFP Module 5 — Terrene Open Academy
-82 / 129
+82
 
 THEORY
 
@@ -3522,7 +3495,7 @@ nn.ReLU(True),
 nn.Tanh())
 
 MLFP Module 5 — Terrene Open Academy
-83 / 129
+83
 
 THEORY
 
@@ -3564,7 +3537,7 @@ generation quality. The critic loss is ≈ −W , so it rises toward
 oscillates meaninglessly.
 
 MLFP Module 5 — Terrene Open Academy
-84 / 129
+84
 
 ADVANCED
 
@@ -3605,18 +3578,18 @@ FID = ∥μr − μg ∥2 + Tr(Σr + Σg − 2(Σr Σg )1/2 )
 Frechet Inception Distance — compares real (r) and generated (g) feature distributions
 
 MLFP Module 5 — Terrene Open Academy
-85 / 129
+85
 
 ADVANCED
 
 DIFFUSION MODELS (BRIEF)
 CORE IDEA: DDPM
 
-Forward process: gradually add Gaussian noise over T steps until
-data becomes pure noise
-Reverse process: learn to denoise step by step, recovering the
+1. Forward process: gradually add Gaussian noise over T steps
+until data becomes pure noise
+2. Reverse process: learn to denoise step by step, recovering the
 original data
-Train a neural network to predict the noise at each step
+3. Train a neural network to predict the noise at each step
 
 WHEN TO USE WHAT
 Method
@@ -3676,7 +3649,7 @@ U-Net ɛθ
 U-Net ɛθ
 
 MLFP Module 5 — Terrene Open Academy
-86 / 129
+86
 
 THEORY
 
@@ -3702,42 +3675,40 @@ Monitor FID during training, not just loss
 Healthy Generator
 
 Mode Collapse
-target
-
-✗
-
 ✗
 
 target
 
+target
+
+✗
 ✗
 diverse samples cover all modes
 
 all samples in one cluster
 
 MLFP Module 5 — Terrene Open Academy
-87 / 129
+87
 
 FOUNDATIONS
 
 EXERCISE 5.5: GENERATIVE MODELS
 TASKS
+1. MLP GAN on full MNIST (60K) — non-saturating loss; read the
+D vs G balance
+2. WGAN-GP critic — compare training stability
+3. Evaluate: FID (LeNet features), mode coverage, entropy,
+nearest-neighbour novelty; register generators
+4. Document: when to use GANs vs VAE vs diffusion
 
 ASSESSMENT CRITERIA
-
-MLP GAN on full MNIST (60K) — non-saturating loss; read the D
-vs G balance
-WGAN-GP critic — compare training stability
-Evaluate: FID (LeNet features), mode coverage, entropy, nearestneighbour novelty; register generators
-Document: when to use GANs vs VAE vs diffusion
-
 The GAN generates recognisable digits
 WGAN-GP demonstrably more stable (loss curves)
 FID computed and compared (same extractor)
 Generation model selection guide understood
 
 MLFP Module 5 — Terrene Open Academy
-88 / 129
+88
 
 FOUNDATIONS
 
@@ -3764,7 +3735,7 @@ your data is not a grid (images) or a sequence
 (text) but a graph (social networks, molecules)?
 
 MLFP Module 5 — Terrene Open Academy
-89 / 129
+89
 
 APPLICATIONS
 
@@ -3810,7 +3781,7 @@ Why this matters for YOU: synthetic data can widen access to scarce data — but
 diversity, not privacy: a model that copies its training images scores an excellent FID. Privacy evidence comes from DP
 guarantees and memorisation tests.
 MLFP Module 5 — Terrene Open Academy
-90 / 129
+90
 
 LESSON 5.6
 GRAPH NEURAL NETWORKS
@@ -3820,7 +3791,7 @@ Graph Feature Learning — Patterns in Connected Data
 "What if the connections matter as much as the data itself?"
 
 MLFP Module 5 — Terrene Open Academy
-91 / 129
+91
 
 FOUNDATIONS
 
@@ -3870,10 +3841,10 @@ GNN — irregular graph
 
 every node has 4 (or 8) fixed neighbours
 
-each node has different number of neighbours (degree show
+each node has different number of neighbours (degree shown)
 
 MLFP Module 5 — Terrene Open Academy
-92 / 129
+92
 
 THEORY
 
@@ -3886,10 +3857,10 @@ where A~ = A + I (add self-loops) and D~ ii = ∑j A~ij
 
 MESSAGE PASSING (INTUITION)
 
-Aggregate: each node collects features from its neighbours
-Transform: apply learnable weight matrix W (l)
-Activate: nonlinear activation (ReLU)
-Repeat for L layers — each layer expands the receptive field
+1. Aggregate: each node collects features from its neighbours
+2. Transform: apply learnable weight matrix W (l)
+3. Activate: nonlinear activation (ReLU)
+4. Repeat for L layers — each layer expands the receptive field
 
 ​
 
@@ -3904,7 +3875,7 @@ their neighbours' opinions. After a few rounds, everyone's
 opinion reflects their local community.
 
 MLFP Module 5 — Terrene Open Academy
-93 / 129
+93
 
 FOUNDATIONS
 
@@ -3925,7 +3896,7 @@ Green arrows are messages flowing into the centre node. After the update, the ce
 L layers and it encodes the L-hop neighbourhood.
 
 MLFP Module 5 — Terrene Open Academy
-94 / 129
+94
 
 THEORY
 
@@ -3956,7 +3927,7 @@ Connects to multi-head attention from 5.4
 Interpretable: attention weights show important connections
 
 MLFP Module 5 — Terrene Open Academy
-95 / 129
+95
 
 ADVANCED
 
@@ -3983,15 +3954,14 @@ Sum the neighbours, add yourself, then an MLP (Xu et al., 2019)
 Sum, not mean or max: mean cannot tell neighbours {a, a}
 from {a}; sum can. Sum + MLP is injective on neighbour
 multisets.
-As expressive as the 1-WL test for graph isomorphism — the
-most a message-passing GNN can be.
-Best for graph-level tasks (molecules, proteins), with a sum
-readout.
+As expressive as the 1-WL test for graph isomorphism —
+the most a message-passing GNN can be.
+Best for graph-level tasks (molecules, proteins), with a
+sum readout.
 
 from torch_geometric.datasets import TUDataset
 from torch_geometric.loader import DataLoader
 from torch_geometric.nn import GINConv, global_add_pool
-
 # MUTAG: 188 molecules, 7 atom features, 2 classes
 ds = TUDataset("data/TUDataset", name="MUTAG")
 loader = DataLoader(ds, batch_size=32, shuffle=True)
@@ -4010,7 +3980,7 @@ x = self.conv2(x, edge_index).relu()
 return self.head(global_add_pool(x, batch))
 
 MLFP Module 5 — Terrene Open Academy
-96 / 129
+96
 
 FOUNDATIONS
 
@@ -4065,19 +4035,19 @@ x = global_mean_pool(x, batch)
 # x is now graph-level embedding
 
 MLFP Module 5 — Terrene Open Academy
-97 / 129
+97
 
 FOUNDATIONS
 
 EXERCISE 5.6: GRAPH NEURAL NETWORKS
 TASKS
 
-Write a GCN layer from scratch; node classification on Cora
+1. Write a GCN layer from scratch; node classification on Cora
 (2,708 papers)
-GAT with masked attention — which citations matter?
-GraphSAGE neighbour sampling (inductive)
-Link prediction on held-out edges (AUC)
-Compare GCN vs GAT vs GraphSAGE; register the best
+2. GAT with masked attention — which citations matter?
+3. GraphSAGE neighbour sampling (inductive)
+4. Link prediction on held-out edges (AUC)
+5. Compare GCN vs GAT vs GraphSAGE; register the best
 
 ASSESSMENT CRITERIA
 
@@ -4087,7 +4057,7 @@ Node embeddings visualised (2-D PCA) and interpreted
 Model chosen on validation, not test, accuracy
 
 MLFP Module 5 — Terrene Open Academy
-98 / 129
+98
 
 FOUNDATIONS
 
@@ -4113,7 +4083,7 @@ have to train from scratch? Pre-trained models
 transfer knowledge.
 
 MLFP Module 5 — Terrene Open Academy
-99 / 129
+99
 
 APPLICATIONS
 
@@ -4155,7 +4125,7 @@ its neighbours. If your business has relationships worth exploiting (customers, 
 discarding that signal.
 
 MLFP Module 5 — Terrene Open Academy
-100 / 129
+100
 
 LESSON 5.7
 TRANSFER LEARNING
@@ -4165,7 +4135,7 @@ Knowledge Transfer — Leveraging Pre-Trained Representations
 "Why learn from scratch when someone already did the hard part?"
 
 MLFP Module 5 — Terrene Open Academy
-101 / 129
+101
 
 FOUNDATIONS
 
@@ -4177,10 +4147,11 @@ to ride a bicycle. You do not relearn balance, steering, or
 traffic rules. You transfer those skills and add car-specific
 knowledge (gear shifting, mirrors).
 
-Pre-train on a large general dataset (ImageNet, BookCorpus)
-Freeze early layers (they learned universal features)
-Fine-tune later layers + new classifier head on your specific task
-Works even with very small target datasets (hundreds of
+1. Pre-train on a large general dataset (ImageNet, BookCorpus)
+2. Freeze early layers (they learned universal features)
+3. Fine-tune later layers + new classifier head on your specific
+task
+4. Works even with very small target datasets (hundreds of
 examples)
 
 Why it works: Early layers learn low-level features (edges,
@@ -4230,19 +4201,18 @@ trained
 5× faster convergence
 
 MLFP Module 5 — Terrene Open Academy
-102 / 129
+102
 
 THEORY
 
 CV TRANSFER LEARNING: RESNET FINE-TUNING
 STRATEGY
 
-Load pre-trained ResNet (ImageNet weights)
-Freeze all layers except the last block
-Replace the final FC layer with new classifier head
-Fine-tune with low learning rate (1e-4 to 1e-5)
+1. Load pre-trained ResNet (ImageNet weights)
+2. Freeze all layers except the last block
+3. Replace the final FC layer with new classifier head
+4. Fine-tune with low learning rate (1e-4 to 1e-5)
 import torchvision.models as models
-
 w = models.ResNet18_Weights.DEFAULT
 resnet = models.resnet18(weights=w)
 
@@ -4266,7 +4236,7 @@ for param in resnet.layer4.parameters():
 param.requires_grad = True
 
 MLFP Module 5 — Terrene Open Academy
-103 / 129
+103
 
 THEORY
 
@@ -4277,7 +4247,8 @@ KEY CONSIDERATIONS
 
 Learning rate: 2e-5 to 5e-5 (BERT paper recommendation)
 Epochs: 2-4 (more risks overfitting on small datasets)
-Warmup: gradual learning rate increase prevents early instability
+Warmup: gradual learning rate increase prevents early
+instability
 Max sequence length: BERT supports up to 512 tokens
 
 from transformers import (
@@ -4285,7 +4256,6 @@ AutoTokenizer,
 AutoModelForSequenceClassification,
 TrainingArguments, Trainer
 )
-
 model_name = "bert-base-uncased"
 tokenizer = AutoTokenizer.from_pretrained(
 model_name)
@@ -4293,25 +4263,25 @@ model = AutoModelForSequenceClassification \
 .from_pretrained(
 model_name,
 num_labels=num_classes)
+
+Inference with the Pipeline API:
+from transformers import pipeline
+
 args = TrainingArguments(
 learning_rate=2e-5,
 num_train_epochs=3,
 per_device_train_batch_size=16,
 warmup_steps=500)
 
-Inference with the Pipeline API:
+clf = pipeline("text-classification",
+model=model, tokenizer=tokenizer)
+clf("Shares rallied after strong earnings")
 
 trainer = Trainer(
 model=model, args=args,
 train_dataset=train_ds,
 eval_dataset=eval_ds)
 trainer.train()
-
-from transformers import pipeline
-
-clf = pipeline("text-classification",
-model=model, tokenizer=tokenizer)
-clf("Shares rallied after strong earnings")
 
 Adapter modules: add small bottleneck layers between
 transformer layers and train only those — ~1% of the
@@ -4347,7 +4317,7 @@ r×d
 backprop only updates A and B (green path)
 
 MLFP Module 5 — Terrene Open Academy
-104 / 129
+104
 
 FOUNDATIONS
 
@@ -4385,7 +4355,7 @@ training from scratch, especially on small datasets. Only tabular data (the most
 — gradient boosting still wins there.
 
 MLFP Module 5 — Terrene Open Academy
-105 / 129
+105
 
 FOUNDATIONS
 
@@ -4397,7 +4367,6 @@ from pathlib import Path
 from kailash_ml import OnnxBridge, InferenceServer
 from shared.mlfp05.ex_7 import (FlatImageAdapter, N_PIXELS,
 attach_onnx_artifact, images_to_records, register_model)
-
 # 1. Export behind a flat-row adapter (2-row trace)
 serving = FlatImageAdapter(model).eval()
 path = Path("transfer_resnet18.onnx")
@@ -4442,18 +4411,19 @@ softmax yourself.
 logits = asyncio.run(serve(images))
 
 MLFP Module 5 — Terrene Open Academy
-106 / 129
+106
 
 FOUNDATIONS
 
 EXERCISE 5.7: TRANSFER LEARNING PIPELINE
 TASKS
 
-From-scratch CNN baseline on CIFAR-10
-Fine-tune ImageNet ResNet-18 (frozen backbone, new head)
-Data efficiency: transfer vs scratch at 10/25/50/100% of the data
-Bottleneck adapters — ~1% of parameters trainable
-Export to ONNX, register, serve with InferenceServer
+1. From-scratch CNN baseline on CIFAR-10
+2. Fine-tune ImageNet ResNet-18 (frozen backbone, new head)
+3. Data efficiency: transfer vs scratch at 10/25/50/100% of the
+data
+4. Bottleneck adapters — ~1% of parameters trainable
+5. Export to ONNX, register, serve with InferenceServer
 
 ASSESSMENT CRITERIA
 
@@ -4464,7 +4434,7 @@ InferenceServer serves correct predictions
 End-to-end pipeline: train → export → serve
 
 MLFP Module 5 — Terrene Open Academy
-107 / 129
+107
 
 FOUNDATIONS
 
@@ -4487,7 +4457,7 @@ interaction with an environment. Actions, rewards,
 policies.
 
 MLFP Module 5 — Terrene Open Academy
-108 / 129
+108
 
 APPLICATIONS
 
@@ -4530,7 +4500,7 @@ Why this matters for YOU: transfer learning is the answer to "we don't have enou
 pre-trained model plus a few thousand in-domain examples often closes the gap at a fraction of the cost and timeline.
 
 MLFP Module 5 — Terrene Open Academy
-109 / 129
+109
 
 LESSON 5.8
 REINFORCEMENT LEARNING
@@ -4540,7 +4510,7 @@ Learning from Interaction — Policies Learned Through Environment Feedback
 "What if the model learned by doing, not by watching?"
 
 MLFP Module 5 — Terrene Open Academy
-110 / 129
+110
 
 FOUNDATIONS
 
@@ -4563,7 +4533,7 @@ Analogy: Supervised learning is learning from a textbook. RL is learning by play
 right move — you try things, see what works, and develop strategy.
 
 MLFP Module 5 — Terrene Open Academy
-111 / 129
+111
 
 FOUNDATIONS
 
@@ -4579,12 +4549,12 @@ Policy (π)
 
 THE RL LOOP
 
-Agent observes state st
-Agent selects action at according to policy π
-Environment transitions to st+1
-Agent receives reward rt+1
-Agent updates policy based on experience
-Repeat until episode ends
+1. Agent observes state st
+2. Agent selects action at according to policy π
+3. Environment transitions to st+1
+4. Agent receives reward rt+1
+5. Agent updates policy based on experience
+6. Repeat until episode ends
 
 Definition
 The learner/decision-maker
@@ -4620,7 +4590,7 @@ state sₜ₊₁
 reward rₜ₊₁
 
 MLFP Module 5 — Terrene Open Academy
-112 / 129
+112
 
 THEORY
 
@@ -4654,8 +4624,6 @@ Q∗ (St+1 , a′ ) ∣ St = s, At = a]
 
 ​
 
-​
-
 a
 
 Optimal expected cumulative reward for taking action a in state s
@@ -4666,7 +4634,7 @@ Q∗ assumes the agent acts optimally from the next state
 onward.
 
 MLFP Module 5 — Terrene Open Academy
-113 / 129
+113
 
 THEORY
 
@@ -4675,13 +4643,7 @@ CORE IDEA
 
 BUSINESS APPLICATION: CUSTOMER CHURN
 
-State: customer features (usage, tenure, complaints)
-Actions: discount offer, personal call, email campaign, no action
-Reward: +1 if customer stays, -cost of action
-Policy: which intervention for which customer profile
-
-Approximate Q∗ (s, a) with a neural network
-Q(s, a; θ).
+Approximate Q∗ (s, a) with a neural network Q(s, a; θ).
 L = E [(r + γ max
 Q(s′ , a′ ; θ− ) − Q(s, a; θ))2 ]
 ′
@@ -4692,17 +4654,24 @@ a
 DQN loss: MSE between prediction and target. θ− = target network
 (frozen copy)
 
-Why RL, not classification? Churn prediction says "this
-customer will leave." RL says "do THIS to prevent them from
-leaving." Action, not just prediction.
-
 KEY INNOVATIONS
 
 Experience replay: store transitions, sample randomly
-Target network: frozen copy of Q-network, updated periodically
+Target network: frozen copy of Q-network, updated
+periodically
 Epsilon-greedy: explore randomly with probability ϵ
 
 state s
+
+State: customer features (usage, tenure, complaints)
+Actions: discount offer, personal call, email campaign, no
+action
+Reward: +1 if customer stays, -cost of action
+Policy: which intervention for which customer profile
+
+Why RL, not classification? Churn prediction says "this
+customer will leave." RL says "do THIS to prevent them from
+leaving." Action, not just prediction.
 
 Q(s, push left)
 
@@ -4721,7 +4690,7 @@ hidden layers (Q-network)
 L = ( r + γ maxₐʹ Q(s', a'; θ⁻) − Q(s, a; θ) )²
 
 MLFP Module 5 — Terrene Open Academy
-114 / 129
+114
 
 THEORY
 
@@ -4785,7 +4754,7 @@ V(s)
 V(s) = 3.7
 
 MLFP Module 5 — Terrene Open Academy
-115 / 129
+115
 
 FOUNDATIONS
 
@@ -4835,8 +4804,16 @@ A2C
 
 PPO
 
+continuous
+
+continuous
+
+both
+
+both
+
 MLFP Module 5 — Terrene Open Academy
-116 / 129
+116
 
 THEORY
 
@@ -4846,8 +4823,8 @@ DDPG: DEEP DETERMINISTIC POLICY GRADIENT
 Off-policy actor-critic for continuous actions
 Deterministic policy: outputs exact action, not distribution
 Uses experience replay and target networks (like DQN)
-Application: Manufacturing control — continuous adjustments to
-temperature, pressure, speed
+Application: Manufacturing control — continuous adjustments
+to temperature, pressure, speed
 
 SAC: SOFT ACTOR-CRITIC
 
@@ -4863,7 +4840,7 @@ perturbations. They explore diverse strategies before
 committing. Critical when the reward landscape is uncertain.
 
 MLFP Module 5 — Terrene Open Academy
-117 / 129
+117
 
 THEORY
 
@@ -4874,12 +4851,6 @@ APPLICATION: RESOURCE ALLOCATION
 
 Train actor and critic synchronously. Use the
 advantage function to reduce gradient variance.
-
-State: current resource usage, demand forecast, budget
-remaining
-Actions: allocate resources across departments
-Reward: utilisation efficiency, SLA compliance
-
 A(st , at ) = rt + γV (st+1 ) − V (st )
 ​
 
@@ -4893,6 +4864,11 @@ A(st , at ) = rt + γV (st+1 ) − V (st )
 
 Advantage = actual return - expected baseline
 
+State: current resource usage, demand forecast, budget
+remaining
+Actions: allocate resources across departments
+Reward: utilisation efficiency, SLA compliance
+
 A2C vs A3C: A3C (Asynchronous) runs multiple workers in
 parallel. A2C synchronises updates. A2C is simpler and often
 performs comparably due to GPU batching.
@@ -4902,7 +4878,7 @@ Negative advantage: action was worse than expected
 Variance reduction via baseline subtraction
 
 MLFP Module 5 — Terrene Open Academy
-118 / 129
+118
 
 THEORY
 
@@ -4921,7 +4897,9 @@ PPO clipped objective — prevents destructively large policy updates
 WHY PPO DOMINATES
 
 PROBABILITY RATIO
-rt (θ) = ππθ θ (a(at ∣st ∣st )t ) — how much the policy changed. If rt = 1,
+rt (θ) = ππθ θ (a(at ∣ts∣st )t ) — how much the policy changed. If rt = 1,
+​
+
 ​
 
 ​
@@ -4984,7 +4962,7 @@ value Vϕ(s)
 Lᶜˡᵛᵓ = E[ min( rₜ Aₜ, clip(rₜ, 1−ε, 1+ε) Aₜ ) ] — clip stops policy from leaping
 
 MLFP Module 5 — Terrene Open Academy
-119 / 129
+119
 
 THEORY
 
@@ -5011,11 +4989,11 @@ done = self._is_terminal()
 return self.state, reward, done, \
 False, {}
 
-Define observation space (what the agent sees)
-Define action space (what the agent can do)
-Implement reward function (what we optimise for)
-Implement transition dynamics (how actions affect state)
-Define termination conditions (when episodes end)
+1. Define observation space (what the agent sees)
+2. Define action space (what the agent can do)
+3. Implement reward function (what we optimise for)
+4. Implement transition dynamics (how actions affect state)
+5. Define termination conditions (when episodes end)
 
 Reward shaping matters most: The reward function is the
 specification of the problem. Sparse rewards (only at episode
@@ -5023,7 +5001,7 @@ end) are hard to learn from. Dense rewards (at every step)
 accelerate learning but can cause reward hacking.
 
 MLFP Module 5 — Terrene Open Academy
-120 / 129
+120
 
 FOUNDATIONS
 
@@ -5031,7 +5009,6 @@ KAILASH BRIDGE: RLTRAINER
 RL TRAINING WITH KAILASH
 SUPPORTED ALGORITHMS
 import kailash_ml as km
-
 # env: a Gymnasium id, a zero-arg factory, or an env
 result = km.rl_train(
 ChurnEnv,
@@ -5074,21 +5051,21 @@ environment. Exercise 5.8 hand-writes DQN and PPO;
 rl_train is the production path.
 
 MLFP Module 5 — Terrene Open Academy
-121 / 129
+121
 
 FOUNDATIONS
 
 EXERCISE 5.8: REINFORCEMENT LEARNING
 TASKS
 
-DQN from scratch on CartPole (replay, target net, ε-greedy) →
+1. DQN from scratch on CartPole (replay, target net, ε-greedy) →
 retail inventory env
-PPO from scratch (actor-critic, GAE, clipping) → ride-hailing
+2. PPO from scratch (actor-critic, GAE, clipping) → ride-hailing
 pricing env
-Five custom Gymnasium envs; DQN on ChurnPrevention, register
-the policy
-Random vs DQN vs PPO: sample efficiency, wall-clock
-Explain how PPO connects to RLHF (bridge to M6)
+3. Five custom Gymnasium envs; DQN on ChurnPrevention,
+register the policy
+4. Random vs DQN vs PPO: sample efficiency, wall-clock
+5. Explain how PPO connects to RLHF (bridge to M6)
 
 ASSESSMENT CRITERIA
 
@@ -5103,7 +5080,7 @@ policy to align with human values. DPO achieves the same
 goal without the reward model."
 
 MLFP Module 5 — Terrene Open Academy
-122 / 129
+122
 
 THEORY
 
@@ -5157,7 +5134,7 @@ a
 ​
 
 MLFP Module 5 — Terrene Open Academy
-123 / 129
+123
 
 FOUNDATIONS
 
@@ -5181,7 +5158,7 @@ becomes fine-tuning. Everything you built in M5 is
 the foundation for production AI systems.
 
 MLFP Module 5 — Terrene Open Academy
-124 / 129
+124
 
 APPLICATIONS
 
@@ -5190,16 +5167,13 @@ Unlike every other lesson, most exercise environments are the applications — s
 operations teams face, with the same state / action / reward shape.
 Telecom — ChurnPrevention (DQN)
 
-Logistics — RetailInventory (DQN)
-
-Ride-hailing — Dynamic Pricing (PPO → SAC)
-
-Cloud Ops — ResourceAllocation (A2C)
-
 A telco retention team picks an intervention per customer per day
 (none / discount / call / upgrade). Reward = retention bonus − churn
 penalty − action cost. DQN learns to spend on customers about to
 churn, not those who would stay anyway.
+
+Ride-hailing — Dynamic Pricing (PPO → SAC)
+
 A platform sets a surge multiplier each hour. Your env picks from 5
 price levels (PPO); a continuous price range is where SAC or a
 Gaussian-policy PPO takes over.
@@ -5210,9 +5184,14 @@ A fund rebalances weights under transaction cost and risk. Your env
 discretises the moves (27 actions); with continuous weights, PPO's
 clip prevents wild reweighting.
 
+Logistics — RetailInventory (DQN)
+
 A supermarket sets daily reorder quantities for a perishable category.
 Reward = sales − holding − stockout − order cost. At thousands of
 SKUs, PPO is the usual choice.
+
+Cloud Ops — ResourceAllocation (A2C)
+
 A platform allocates CPU / memory / I/O across tenants under SLA
 (not one of your envs). A2C's advantage baseline cuts policy-gradient
 variance when reward is noisy.
@@ -5227,7 +5206,7 @@ Why this matters for YOU: RL is the right tool for repeated operational decision
 retention. ROI compounds: a small edge per decision × millions of decisions is material. M6 picks up exactly where this stops.
 
 MLFP Module 5 — Terrene Open Academy
-125 / 129
+125
 
 THEORY
 
@@ -5316,7 +5295,7 @@ E[min(rt At , clip(rt , 1 − ϵ, 1 + ϵ)At )]
 ​
 
 MLFP Module 5 — Terrene Open Academy
-126 / 129
+126
 
 FOUNDATIONS
 
@@ -5366,7 +5345,7 @@ Default strategy: Start with a pre-trained model (5.7). If no pre-trained model 
 architecture by data type, train from scratch with the enhancements from this module.
 
 MLFP Module 5 — Terrene Open Academy
-127 / 129
+127
 
 FOUNDATIONS
 
@@ -5388,13 +5367,13 @@ Diagnose a broken CNN — name the failure, apply the fix
 Train-and-prescribe on Fashion-MNIST with the DL Diagnostics
 toolkit
 
-Autoencoder anomaly detection on sensor telemetry (ROC-AUC)
-CNN from scratch on 8×8 digits (test accuracy)
-GRU forecast that beats a naive last-value baseline (MSE)
-Transformer text classifier on an AG News slice (accuracy)
+1. Autoencoder anomaly detection on sensor telemetry (ROCAUC)
+2. CNN from scratch on 8×8 digits (test accuracy)
+3. GRU forecast that beats a naive last-value baseline (MSE)
+4. Transformer text classifier on an AG News slice (accuracy)
 
 MLFP Module 5 — Terrene Open Academy
-128 / 129
+128
 
 MODULE 5 COMPLETE
 DEEP LEARNING AND MACHINE LEARNING MASTERY IN VISION AND TRANSFER
@@ -5408,6 +5387,6 @@ mastery."
 MLFP — ML Foundations for Professionals — Terrene Open Academy
 Powered by Kailash Python SDK — Terrene Foundation
 MLFP Module 5 — Terrene Open Academy
-129 / 129
+129
 
 

@@ -7,7 +7,7 @@
 #
 # WHAT YOU'LL LEARN:
 #   - Run independent specialists truly concurrently with asyncio.gather
-#   - Prove the latency win: parallel ≈ max(stages), not sum
+#   - Measure the latency win: parallel ≈ max(stages), not sum
 #   - Build an LLM router that picks the right specialist from each
 #     specialist's capability card (and see why Kaizen's Pipeline.router()
 #     needs care)
@@ -135,6 +135,10 @@ question = passages["question"][0]
 
 
 async def run_comparison():
+    # The first pass is not timed. It loads the model and lets Ollama cache
+    # the three prompts. Without it, whichever run goes first pays for that
+    # work and the comparison is unfair.
+    await parallel_analysis(doc, question)
     par = await parallel_analysis(doc, question)
     seq_latency = await sequential_baseline(doc, question)
     return par, seq_latency
@@ -152,18 +156,17 @@ print(f"Entities (top 3): {par_result['entities'][:3]}")
 
 # ── Checkpoint 2 ─────────────────────────────────────────────────────────
 assert par_result["factual_claims"], "Parallel run should produce claims"
-# asyncio.gather overlaps the three specialist calls, so parallel wins WHEN the
-# backend serves concurrent requests in parallel. A single local Ollama daemon
-# serves one request at a time on one model instance, so the three "parallel"
-# calls queue behind each other and the wall-clock lands at — or just above,
-# due to scheduling jitter — the sequential baseline. We therefore assert the
-# parallel path is not MATERIALLY slower (within a 25% jitter band) rather than
-# strictly faster; the real speedup appears once the backend serves requests
-# concurrently (hosted APIs, or Ollama with OLLAMA_NUM_PARALLEL>1).
-assert (
-    par_result["latency_s"] <= seq_latency * 1.25
-), "Parallel run should not be materially slower than sequential"
-print("\n✓ Checkpoint 2 passed — parallel execution verified\n")
+assert seq_latency > 0, "Sequential run should take a measurable time"
+# There is no check on which run is faster, because that depends on the model
+# server and not on your code. asyncio.gather sends the three requests at the
+# same time. A server that answers them at the same time (a hosted API, or
+# Ollama with OLLAMA_NUM_PARALLEL above 1) gives a speedup. An Ollama that
+# answers one request at a time makes them queue, so the speedup is about 1.
+if seq_latency > par_result["latency_s"] * 1.2:
+    print("\nThe server worked on the requests at the same time.")
+else:
+    print("\nNo clear speedup: the server probably answered one request at a time.")
+print("\n✓ Checkpoint 2 passed — both runs measured\n")
 
 
 # ════════════════════════════════════════════════════════════════════════

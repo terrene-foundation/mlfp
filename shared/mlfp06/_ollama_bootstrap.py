@@ -128,7 +128,7 @@ def _running_in_colab() -> bool:
     return "google.colab" in sys.modules
 
 
-def _list_pulled_families(*, timeout_s: float = 2.0) -> set[str]:
+def _list_pulled_families(*, timeout_s: float = 10.0) -> set[str]:
     """Hit /api/tags and return the set of pulled model families (no tag).
 
     Returns ``{"llama3.2", "qwen2.5"}`` for a daemon with
@@ -163,7 +163,7 @@ def preflight_ollama(
     *,
     required_models: list[str] | None = None,
     auto_pull: bool | None = None,
-    timeout_s: float = 2.0,
+    timeout_s: float = 10.0,
 ) -> None:
     """Verify the daemon is reachable and the required models are pulled.
 
@@ -177,9 +177,9 @@ def preflight_ollama(
             (where the bootstrap cell has just installed the binary)
             and ``False`` locally (where pulling is the student's job
             and surprise downloads are unwelcome).
-        timeout_s: HTTP timeout for the reachability check. The default
-            is intentionally short — if the daemon is alive it answers
-            within 100ms.
+        timeout_s: HTTP timeout for the reachability check. A
+            stopped daemon refuses the connection at once, so the wait
+            only matters for a daemon that is busy loading a model.
 
     Raises:
         OllamaUnreachableError: Daemon unreachable, or a required model

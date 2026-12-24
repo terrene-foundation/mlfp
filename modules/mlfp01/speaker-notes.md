@@ -147,12 +147,13 @@ Present the two exercise formats. Local Python files for VS Code live in
 `modules/mlfp01/local/` — best for learners who want the developer experience and
 version control. Self-contained Colab notebooks live in
 `modules/mlfp01/colab-selfcontained/` — nothing to install, no git clone; the
-helpers are inlined and the data downloads automatically. Both formats produce
-identical results and identical checkpoints.
+cell titled "Helper files" saves the course's helper files, and the data
+downloads automatically. Both formats produce identical results and identical checkpoints.
 
 For the local format, `uv sync` installs the environment in seconds; `pip` works
 too. For Colab, learners simply open the notebook link. Check that everyone can
-run the first cell before moving on — this is the last setup moment of the day.
+run the first cell and the cell titled "Helper files" before moving on — this is
+the last setup moment of the day.
 
 **Beginner cue:** "If you are not sure, use Colab. Zero install, and the notebook
 carries everything it needs."

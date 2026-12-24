@@ -126,22 +126,19 @@ Decks export to PDF via `scripts/export-pdf.sh` using decktape. The PDF is the s
 
 Every exercise has exactly two shipping formats — one for local development, one for cloud execution. No third parallel format, no instructor-only variant, no Jupyter-with-git-clone path.
 
-| Format  | Path                                            | Audience   | Purpose                                     |
-| ------- | ----------------------------------------------- | ---------- | ------------------------------------------- |
-| VS Code | `modules/mlfpNN/local/ex_N/*.py`                | Student    | Fill-in-the-blank with `uv sync`            |
-| VS Code | `modules/mlfpNN/solutions/ex_N/*.py`            | Instructor | Source of truth, runnable end-to-end        |
-| Colab   | `modules/mlfpNN/colab-selfcontained/`           | Student    | Zero-install, no git clone, inlined helpers |
-| Colab   | `modules/mlfpNN/colab-selfcontained-solutions/` | Instructor | Same as student with complete cells         |
+| Format  | Path                                            | Audience   | Purpose                                         |
+| ------- | ----------------------------------------------- | ---------- | ----------------------------------------------- |
+| VS Code | `modules/mlfpNN/local/ex_N/*.py`                | Student    | Fill-in-the-blank with `uv sync`                |
+| VS Code | `modules/mlfpNN/solutions/ex_N/*.py`            | Instructor | Source of truth, runnable end-to-end            |
+| Colab   | `modules/mlfpNN/colab-selfcontained/`           | Student    | Zero-install, no git clone, carries its helpers |
+| Colab   | `modules/mlfpNN/colab-selfcontained-solutions/` | Instructor | Same as student with complete cells             |
 
 **Canonical generator**: `scripts/generate_selfcontained_notebook.py`. Run on every exercise edit; never hand-author notebooks. The generator:
 
-1. Walks the `shared.*` import graph to fixpoint (every transitive dependency gets inlined)
-2. Strips every `from shared.*` import form (single-line, inline-paren, multi-line paren)
-3. Dedupes `from __future__ import annotations`
-4. Strips relative imports (`from . import x`) when flattening subpackages
-5. Flattens module-style references (`_plots.X` → `X`) when subpackage leaves are co-located
-6. Rewrites `Path(__file__).parents[N]` → `Path.cwd()` for Colab safety
-7. AST-validates every generated cell before writing
+1. Follows the `shared.*` imports of the exercise until nothing new is found
+2. Writes one cell that saves exact copies of those files next to the notebook
+3. Keeps the exercise's own imports as they are in the script
+4. AST-validates every generated cell before writing
 
 Pre-existing deprecated formats (`colab/`, `colab-instructor/`, `notebooks/`) were removed from the codebase in commit `8696560`. Their reintroduction is BLOCKED.
 
@@ -153,7 +150,7 @@ All cross-exercise infrastructure lives in `shared/`. Individual exercise files 
 
 ### Layout contract
 
-- `shared/__init__.py` — re-exports the small number of universal helpers (`MLFPDataLoader`, `get_device`, `run_profile`). Imports from it resolve via fixpoint walk when inlined.
+- `shared/__init__.py` — re-exports the small number of universal helpers (`MLFPDataLoader`, `get_device`, `run_profile`). Every notebook that uses `shared` carries it and the files it imports.
 - `shared/kailash_helpers.py` — environment setup, device detection, connection manager construction. Imported by nearly every exercise.
 - `shared/data_loader.py` — `MLFPDataLoader` with Drive + local + gdown backends. Auto-detects Colab vs local.
 - `shared/mlfpNN/` — per-module helper directory. One `ex_N.py` per exercise (matches the R10 `solutions/ex_N/` and `local/ex_N/` layout).
@@ -169,7 +166,7 @@ from shared.mlfp05.ex_1 import INPUT_DIM, EPOCHS, load_fashion_mnist, train_vari
 from shared import MLFPDataLoader
 
 # DO NOT — wildcard imports or reaching into sibling exercises
-from shared.mlfp05.ex_1 import *                         # BLOCKED (breaks strip logic)
+from shared.mlfp05.ex_1 import *                         # BLOCKED (hides what is used)
 from shared.mlfp05.ex_2 import helper_from_different_ex  # BLOCKED (cross-exercise coupling)
 ```
 
@@ -180,4 +177,4 @@ R10 permits per-exercise helper files when truly local infrastructure can't live
 - **Solutions**: `_shared.py` — underscore prefix, NOT distributed to students.
 - **Local (student)**: `helpers.py` — same content, rename applied by the exercise-designer agent.
 
-Prefer promoting infrastructure to `shared/mlfpNN/ex_N.py` over a per-exercise helper; the generator only knows how to inline the former.
+Prefer promoting infrastructure to `shared/mlfpNN/ex_N.py` over a per-exercise helper; the generator only copies files from `shared/`.

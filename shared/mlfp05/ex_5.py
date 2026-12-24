@@ -38,11 +38,7 @@ if TYPE_CHECKING:
 LATENT_DIM = 64
 IMG_DIM = 28 * 28
 BATCH_SIZE = 128
-try:
-    _HERE = Path(__file__).resolve()
-    REPO_ROOT = _HERE.parents[2]
-except NameError:
-    REPO_ROOT = Path.cwd()
+REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO_ROOT / "data" / "mlfp05" / "mnist"
 OUTPUT_DIR = Path("outputs") / "ex5_gans"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)

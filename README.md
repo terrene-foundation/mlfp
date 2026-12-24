@@ -81,14 +81,14 @@ A banker and a PhD sit in the same classroom. Both leave having learned somethin
 
 All exercises validated in a fresh `uv venv` with `kailash 2.8.4 + torch 2.11 + full ML stack`:
 
-| Module | Exercises | Status                                       | Notes                                        |
-| ------ | --------- | -------------------------------------------- | -------------------------------------------- |
-| M1     | 8/8       | ✅ PASS                                      | Polars pipelines, no external deps           |
-| M2     | 8/8       | ✅ PASS                                      | Statistics, FeatureStore degrades gracefully |
-| M3     | 8/8       | ✅ PASS                                      | sklearn + XGBoost/LightGBM/CatBoost + SHAP   |
-| M4     | 8/8       | ✅ PASS                                      | Clustering, NLP, recommenders, PyTorch DL    |
-| M5     | 8/8       | ✅ PASS                                      | PyTorch nn.Module (runs in 34s total)        |
-| M6     | —         | Requires API keys (OPENAI_API_KEY, HF_TOKEN) |
+| Module | Exercises | Status                    | Notes                                        |
+| ------ | --------- | ------------------------- | -------------------------------------------- |
+| M1     | 8/8       | ✅ PASS                   | Polars pipelines, no external deps           |
+| M2     | 8/8       | ✅ PASS                   | Statistics, FeatureStore degrades gracefully |
+| M3     | 8/8       | ✅ PASS                   | sklearn + XGBoost/LightGBM/CatBoost + SHAP   |
+| M4     | 8/8       | ✅ PASS                   | Clustering, NLP, recommenders, PyTorch DL    |
+| M5     | 8/8       | ✅ PASS                   | PyTorch nn.Module (runs in 34s total)        |
+| M6     | —         | Not in this check         | Needs Ollama; no API keys                    |
 
 ---
 
@@ -98,7 +98,7 @@ All exercises validated in a fresh `uv venv` with `kailash 2.8.4 + torch 2.11 + 
 git clone https://github.com/terrene-foundation/mlfp.git
 cd mlfp
 uv venv && uv sync
-cp .env.example .env  # API keys for M6 (OPENAI_API_KEY, HF_TOKEN)
+cp .env.example .env  # Settings; no exercise needs an API key
 
 # First exercise (no setup — Polars + Kailash only)
 uv run python modules/mlfp01/solutions/ex_1.py
@@ -139,7 +139,7 @@ loader = MLFPDataLoader()
 df = loader.load("mlfp01", "hdb_resale.parquet")
 ```
 
-Auto-detects environment (local vs Colab) and pulls from Google Drive when needed.
+Reads the `data/` folder when you work inside this repository. Elsewhere, such as in Colab, it downloads each file from this repository on GitHub.
 
 ---
 

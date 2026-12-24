@@ -52,19 +52,19 @@ No module introduces more than 2 new framework packages. Each builds on the prio
 
 ## Three Delivery Formats
 
-| Format               | Setup                                   | Data Loading     | Async             |
-| -------------------- | --------------------------------------- | ---------------- | ----------------- |
-| **Local** (.py)      | `uv sync`                               | gdown from Drive | `asyncio.run()`   |
-| **Jupyter** (.ipynb) | `%pip install kailash-ml`               | gdown from Drive | Top-level `await` |
-| **Colab** (.ipynb)   | First cell installs the `uv.lock` versions of Kailash; then mount Drive | Drive mount path | Top-level `await` |
+| Format               | Setup                                                 | Data Loading         | Async             |
+| -------------------- | ----------------------------------------------------- | -------------------- | ----------------- |
+| **Local** (.py)      | `uv sync`                                             | `data/` folder       | `asyncio.run()`   |
+| **Jupyter** (.ipynb) | `%pip install kailash-ml`                             | `data/` folder       | Top-level `await` |
+| **Colab** (.ipynb)   | First cell installs the `uv.lock` versions of Kailash | Download from GitHub | Top-level `await` |
 
-All formats use `shared/data_loader.py` (MLFPDataLoader) which auto-detects the environment.
+All formats use `shared/data_loader.py` (MLFPDataLoader) which auto-detects the environment. It downloads a file from GitHub when the file is not on the machine.
 
 ---
 
 ## Data Strategy
 
-All datasets live on a shared Google Drive (`mlfp_data`). Emphasis on:
+The course's own datasets are in the `data/` folder of the course repository. Some exercises in Modules 4-6 download a public dataset instead. Emphasis on:
 
 - Complex, messy, real-world data (not toy CSVs)
 - Singapore/APAC relevance where possible
@@ -97,16 +97,15 @@ All datasets live on a shared Google Drive (`mlfp_data`). Emphasis on:
 
 ```bash
 # Clone the repo
-git clone https://github.com/terrene-foundation/ascent.git
-cd ascent
+git clone https://github.com/terrene-foundation/mlfp.git
+cd mlfp
 
 # Set up environment
 uv venv
 uv sync
 
-# Configure API keys (needed for Modules 5-6)
+# Copy the settings (no exercise needs an API key)
 cp .env.example .env
-# Edit .env with your keys
 
 # Verify
 uv run python -c "import kailash_ml; print(f'kailash-ml {kailash_ml.__version__}')"

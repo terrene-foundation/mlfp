@@ -150,7 +150,7 @@ Inherited from kailash-coc-claude-py: ml-specialist, dataflow-specialist, nexus-
 # Data loading — always use the shared loader
 from shared import MLFPDataLoader
 loader = MLFPDataLoader()
-df = loader.load("mlfp01", "hdbprices.csv")
+df = loader.load("mlfp01", "hdb_resale.parquet")
 
 # kailash-ml — use engines, not raw libraries
 from kailash_ml import DataExplorer, TrainingPipeline, AutoMLEngine

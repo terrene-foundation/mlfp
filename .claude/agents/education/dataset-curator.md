@@ -25,7 +25,7 @@ For each dataset, verify:
 - [ ] Has enough rows for meaningful ML (>1,000 for classification/regression)
 - [ ] Contains at least 2-3 data quality issues students must handle
 - [ ] Source is documented and publicly accessible
-- [ ] File is on the shared Google Drive (`mlfp_data` folder ID: `16c3RkGmiwMWbjD7cJKbJx-JRZlgmQdws`)
+- [ ] File is committed under `data/<module>/` as an ordinary git file, not Git LFS (Colab downloads it from GitHub)
 - [ ] Size is reasonable (<100MB per file, <500MB per module)
 
 ## Cross-Module Reuse Policy

@@ -377,7 +377,7 @@ The `shared/` package is the canonical home for helper code. Exercises import FR
 shared/
 ├── __init__.py                  # Re-exports MLFPDataLoader, get_device, run_profile
 ├── kailash_helpers.py           # Env setup, connection managers, common Kailash glue
-├── data_loader.py               # MLFPDataLoader (Drive + local + gdown)
+├── data_loader.py               # MLFPDataLoader (data/ folder, else GitHub download)
 ├── run_profile.py               # Alert / comparison helpers
 ├── mlfp02/                      # Module 2 helpers (polars-native)
 │   ├── __init__.py

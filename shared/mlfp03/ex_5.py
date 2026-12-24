@@ -100,7 +100,7 @@ ANNUAL_APPLICATIONS = 100_000
 # DATA LOADING — Singapore credit scoring dataset
 # ════════════════════════════════════════════════════════════════════════
 # The dataset is loaded through the MLFPDataLoader so it works identically
-# in local (.data_cache) and Colab (Drive + gdown) formats.
+# on your computer (data/ folder) and in Colab (download from GitHub).
 
 # Columns that MUST NOT be model inputs (Lesson 3.1 leakage rule):
 #   customer_id              — a row identifier, not a property of the applicant

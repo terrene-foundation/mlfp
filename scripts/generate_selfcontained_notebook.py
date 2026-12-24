@@ -165,14 +165,13 @@ BASE_PACKAGES = (
     "kailash",
     "polars",
     "plotly",
-    "gdown",
     "python-dotenv",
     "nest-asyncio",
     "httpx",
 )
 
 # Imports that work on every Colab machine without installing anything.
-COLAB_IMPORTS = {"IPython", "PIL", "datasets", "matplotlib", "torch", "torchvision"}
+COLAB_IMPORTS = {"IPython", "PIL", "datasets", "matplotlib", "requests", "torch", "torchvision"}
 
 # Import name -> pip package, for imports that neither of the above provides.
 # tests/test_notebook_generator.py fails when a notebook imports something that

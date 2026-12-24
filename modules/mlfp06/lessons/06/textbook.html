@@ -429,6 +429,7 @@ async def parallel_fan_out(doc: str, question: str) -> float:
 
 
 async def compare(doc: str, question: str) -> None:
+    await parallel_fan_out(doc, question)  # not timed: loads the model
     seq_s = await sequential_baseline(doc, question)
     par_s = await parallel_fan_out(doc, question)
     print(f"sequential {seq_s:5.1f}s | parallel {par_s:5.1f}s | speedup {seq_s / par_s:.2f}x")
@@ -445,8 +446,8 @@ asyncio.run(compare(passages["text"][0], passages["question"][0]))</code></pre>
     "parallel" run lands at roughly the sequential time. The speedup appears
     on a backend that serves requests concurrently — a hosted API, or Ollama
     started with <code>OLLAMA_NUM_PARALLEL</code> greater than 1. Exercise 6.3
-    therefore checks only that parallel is not materially slower; report the
-    speedup you actually measure.
+    therefore does not check which run is faster; report the speedup you
+    actually measure.
   </p>
 </div>
 

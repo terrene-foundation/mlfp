@@ -7,7 +7,7 @@
 #
 # WHAT YOU'LL LEARN:
 #   - Run independent specialists truly concurrently with asyncio.gather
-#   - Prove the latency win: parallel ≈ max(stages), not sum
+#   - Measure whether running agents in parallel saves time
 #   - Build an LLM router that picks the right specialist from each
 #     specialist's capability card (and see why Kaizen's Pipeline.router()
 #     needs care)
@@ -54,6 +54,7 @@ from shared.mlfp06.ex_6 import (
 # depends on another), you can launch all of them simultaneously
 # with asyncio.gather. Total latency collapses from
 #   sum(stages)  →  max(stages)
+# if the model server answers requests at the same time.
 # For 3 specialists at ~2s each: sequential 6s, parallel 2s.
 #
 # LLM routing: when you have many specialists and one incoming query,
@@ -135,6 +136,9 @@ question = passages["question"][0]
 
 
 async def run_comparison():
+    # The first pass is not timed. It loads the model. Without it, whichever
+    # run goes first pays for the loading and the comparison is unfair.
+    await parallel_analysis(doc, question)
     par = await parallel_analysis(doc, question)
     seq_latency = await sequential_baseline(doc, question)
     return par, seq_latency
@@ -143,8 +147,8 @@ async def run_comparison():
 preflight_ollama(required_models=[MODEL])  # fails loudly if Ollama is down
 par_result, seq_latency = asyncio.run(run_comparison())
 
-print(f"Parallel latency:   {par_result['latency_s']:5.1f}s  (~max of stages)")
-print(f"Sequential latency: {seq_latency:5.1f}s  (~sum of stages)")
+print(f"Parallel latency:   {par_result['latency_s']:5.1f}s")
+print(f"Sequential latency: {seq_latency:5.1f}s")
 print(f"Speedup:            {seq_latency / max(par_result['latency_s'], 0.01):.2f}×")
 print(f"\nFactual claims (top 3): {par_result['factual_claims'][:3]}")
 print(f"Themes (top 3): {par_result['themes'][:3]}")
@@ -152,18 +156,17 @@ print(f"Entities (top 3): {par_result['entities'][:3]}")
 
 # ── Checkpoint 2 ─────────────────────────────────────────────────────────
 assert par_result["factual_claims"], "Parallel run should produce claims"
-# asyncio.gather overlaps the three specialist calls, so parallel wins WHEN the
-# backend serves concurrent requests in parallel. A single local Ollama daemon
-# serves one request at a time on one model instance, so the three "parallel"
-# calls queue behind each other and the wall-clock lands at — or just above,
-# due to scheduling jitter — the sequential baseline. We therefore assert the
-# parallel path is not MATERIALLY slower (within a 25% jitter band) rather than
-# strictly faster; the real speedup appears once the backend serves requests
-# concurrently (hosted APIs, or Ollama with OLLAMA_NUM_PARALLEL>1).
-assert (
-    par_result["latency_s"] <= seq_latency * 1.25
-), "Parallel run should not be materially slower than sequential"
-print("\n✓ Checkpoint 2 passed — parallel execution verified\n")
+assert seq_latency > 0, "Sequential run should take a measurable time"
+# There is no check on which run is faster, because that depends on the model
+# server and not on your code. asyncio.gather sends the three requests at the
+# same time. A server that answers them at the same time (a hosted API, or
+# Ollama with OLLAMA_NUM_PARALLEL above 1) gives a speedup. An Ollama that
+# answers one request at a time makes them queue, so the speedup is about 1.
+if seq_latency > par_result["latency_s"] * 1.2:
+    print("\nThe server probably worked on the requests at the same time.")
+else:
+    print("\nNo clear speedup: the server probably answered one request at a time.")
+print("\n✓ Checkpoint 2 passed — both runs measured\n")
 
 
 # ════════════════════════════════════════════════════════════════════════
@@ -344,7 +347,7 @@ fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4))
 
 # Left: latency comparison
 bars = ax1.bar(
-    ["Parallel\n(~max of stages)", "Sequential\n(~sum of stages)"],
+    ["Parallel", "Sequential"],
     [par_result["latency_s"], seq_latency],
     color=["#2ecc71", "#e74c3c"],
     width=0.5,
@@ -462,7 +465,7 @@ print("=" * 70)
 print(
     """
   [x] asyncio.gather for concurrent specialist execution
-  [x] Measured parallel latency ≈ max(stages) vs sequential = sum
+  [x] Measured parallel against sequential latency on your own model server
   [x] An LLM router over capability cards, every decision visible
       (and why Pipeline.router()'s silent first-agent fallback matters)
   [x] Measured why keyword routing is brittle: paraphrases miss it

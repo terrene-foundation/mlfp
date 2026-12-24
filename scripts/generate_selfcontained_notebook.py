@@ -421,7 +421,7 @@ def ollama_bootstrap_cell_source(lesson_id: str) -> str:
         "    while time.monotonic() < deadline and _daemon_up() is None:\n"
         "        time.sleep(0.5)\n"
         "\n"
-        "_tags = _daemon_up(timeout_s=2.0)\n"
+        "_tags = _daemon_up(timeout_s=10.0)\n"
         "if _tags is None:\n"
         "    raise RuntimeError(\n"
         "        f'Ollama daemon not reachable at {_OLLAMA_BASE_URL}. '\n"

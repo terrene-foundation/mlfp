@@ -306,7 +306,8 @@ asyncio.run(check())</code></pre>
   Every number in the card must be <em>measured</em> on the registered
   model, not typed in — Exercise 3.8 writes the card from the same
   evaluation run, and its readiness check fails if the card's AUC differs
-  from the live model's.
+  from the live model's, or if the card was written for another decision
+  threshold.
 </p>
 
 <!-- ═══════════════════════════════════════════════════════ -->
@@ -465,7 +466,7 @@ both = has_default &amp; has_repay         # the model cannot tell: route to a h
       <li>Calibrated: Brier beats the base-rate forecast.</li>
       <li>Conformal coverage within 2 points of 90%.</li>
       <li>The model card exists.</li>
-      <li>The card describes <em>this</em> model (its AUC matches the live model's).</li>
+      <li>The card describes <em>this</em> model (its AUC matches the live model's, and it uses the current decision threshold).</li>
       <li>The card reports race, gender and age fairness.</li>
       <li>Four-fifths rule passes for race and gender.</li>
       <li>Calibrated within every group (gap under 0.02).</li>

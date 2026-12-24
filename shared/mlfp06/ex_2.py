@@ -46,7 +46,6 @@ ADAPTER_BOTTLENECK = 64  # default adapter bottleneck
 
 DATA_DIR = REPO_ROOT / "data" / "mlfp06" / "imdb"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
-CACHE_FILE = DATA_DIR / "imdb_sft_2k.parquet"
 
 
 def load_imdb_sft(
@@ -58,9 +57,12 @@ def load_imdb_sft(
         (full, train, eval) polars DataFrames with columns:
             instruction, response, text, label
     """
-    if CACHE_FILE.exists():
-        print(f"Loading cached IMDB SFT pairs from {CACHE_FILE}")
-        sft_data = pl.read_parquet(CACHE_FILE)
+    # The row count is part of the file name, so asking for another number of
+    # rows does not return the rows saved for this one.
+    cache_file = DATA_DIR / f"imdb_sft_{n_rows}.parquet"
+    if cache_file.exists():
+        print(f"Loading cached IMDB SFT pairs from {cache_file}")
+        sft_data = pl.read_parquet(cache_file)
     else:
         print("Downloading stanfordnlp/imdb from HuggingFace (first run)...")
         from datasets import load_dataset
@@ -89,8 +91,8 @@ def load_imdb_sft(
                 }
             )
         sft_data = pl.DataFrame(rows)
-        sft_data.write_parquet(CACHE_FILE)
-        print(f"Cached {sft_data.height} SFT pairs to {CACHE_FILE}")
+        sft_data.write_parquet(cache_file)
+        print(f"Cached {sft_data.height} SFT pairs to {cache_file}")
 
     n_train = int(sft_data.height * train_frac)
     train_data = sft_data[:n_train]

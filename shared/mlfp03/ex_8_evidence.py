@@ -59,6 +59,15 @@ def ensure_evidence(split: dict[str, Any]) -> None:
             "with it, so its gate below will fail. Run Exercise 8.3 again to measure "
             "the model and write a new card."
         )
+    elif (
+        json.loads(CARD_EVIDENCE_PATH.read_text()).get("decision_threshold")
+        != DECISION_THRESHOLD
+    ):
+        print(
+            f"The model card {CARD_PATH} was written for another decision threshold, "
+            "so its gate below will fail. Run Exercise 8.3 again to measure the model "
+            "at the current threshold and write a new card."
+        )
     if not (ROLLBACK_PATH.exists() and asyncio.run(_has_production_model())):
         print(
             "Not found: the production model and rollback drill of Exercise 8.4. "

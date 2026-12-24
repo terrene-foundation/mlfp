@@ -222,7 +222,7 @@ t_grid = np.linspace(-4, 4, 800)
 t_pdf = ____
 
 fig = go.Figure()
-fig.add_trace(go.Scatter(x=t_grid, y=t_pdf, name="t under H0 (df=219)",
+fig.add_trace(go.Scatter(x=t_grid, y=t_pdf, name=f"t under H0 (df={df_t})",
                          line={"color": "black"}))
 # Two-tailed rejection: |t| > critical
 mask_two = np.abs(t_grid) >= crit_two

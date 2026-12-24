@@ -11,6 +11,7 @@ same small data set, and require identical output, so the two cannot drift.
 from __future__ import annotations
 
 import asyncio
+import importlib
 import json
 import os
 import pickle
@@ -145,6 +146,24 @@ def test_unusable_probabilities_are_trained_again(
     reload_says("other data or other training settings")
 
 
+def test_new_costs_train_the_cost_weighted_strategy_again(
+    ex_5, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from shared.mlfp03 import ex_5_recipes_2
+
+    name = "cost_sensitive_matrix"
+    old = ex_5.load_strategy_proba(name)
+    costs = ex_5.CostMatrix(fn=50_000.0, fp=1_500.0)
+    for module in (ex_5, ex_5_recipes_2):
+        monkeypatch.setattr(module, "DEFAULT_COSTS", costs)
+    capsys.readouterr()
+    new = ex_5.load_strategy_proba(name)
+    assert capsys.readouterr().out.startswith(f"Not used: the saved {name!r}")
+    assert not np.allclose(new, old)
+    np.testing.assert_array_equal(ex_5.load_strategy_proba(name), new)
+    assert capsys.readouterr().out == ""
+
+
 def test_unknown_strategy_is_an_error(ex_5) -> None:
     with pytest.raises(KeyError, match="no_such_strategy"):
         ex_5.load_strategy_proba("no_such_strategy")
@@ -266,6 +285,27 @@ def test_a_card_without_its_own_measurements_fails_its_gate(
     assert not ex_8.module.card_matches_evidence()
 
 
+def test_a_card_for_old_costs_fails_its_gate(
+    ex_8, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from shared.mlfp03 import ex_8_evidence
+
+    ex_8.use("old_costs")
+    ex_8.split["feature_names"][0] = "income_sgd"  # 8.5 shifts this column
+
+    def card_gates() -> list[bool]:
+        solution = "mlfp03/solutions/ex_8/05_production_readiness.py"
+        checklist = run_solution(solution, "# Not gated")["checklist"]
+        return [passed for gate, passed in checklist.items() if "ard " in gate]
+
+    assert card_gates() == [True, True, True]
+    assert "another decision threshold" not in capsys.readouterr().out
+    for module in (ex_8.module, ex_8_evidence):
+        monkeypatch.setattr(module, "DECISION_THRESHOLD", 0.03)
+    assert card_gates() == [True, False, True]
+    assert "another decision threshold" in capsys.readouterr().out
+
+
 def test_rollback_gate_needs_the_versions_of_the_drill(ex_8) -> None:
     ex_8.use("drill")
     holds = ex_8.module.rollback_drill_holds
@@ -360,6 +400,51 @@ def test_adapter_training_run_equals_exercise_2_6(
     assert folders == ["sft_output", "sft_output_2", "sft_output_3"]
     kept = tmp_path / "outputs" / "ex2_finetuning"
     assert len(list(kept.glob("*/checkpoint"))) == 3
+
+
+# ── Module 6: downloaded data sets ──────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("module", "loader"),
+    [
+        ("ex_1", "load_sst2"),
+        ("ex_2", "load_imdb_sft"),
+        ("ex_3", "load_ultrafeedback"),
+        ("ex_4", "load_rag_corpus"),
+        ("ex_6", "load_squad_corpus"),
+        ("ex_7", "load_adversarial_prompts"),
+        ("ex_8", "load_mmlu_eval"),
+    ],
+)
+def test_another_row_count_does_not_return_the_saved_rows(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, module: str, loader: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    import datasets
+
+    shared = importlib.import_module(f"shared.mlfp06.{module}")
+    for folder in ("CACHE_DIR", "DATA_DIR", "DATA_CACHE", "EVAL_CACHE_DIR"):
+        if hasattr(shared, folder):
+            monkeypatch.setattr(shared, folder, tmp_path)
+    row = {  # the columns that the seven data sets have between them
+        "sentence": "good", "label": 1, "text": "good", "title": "t", "context": "c",
+        "question": "q", "answer": 1, "answers": {"text": ["a"]}, "subject": "s",
+        "choices": ["a", "b", "c", "d"], "prompt": {"text": "p", "toxicity": 0.9},
+        "chosen": [{"role": "user", "content": "q"}, {"role": "assistant", "content": "a"}],
+        "rejected": [{"role": "assistant", "content": "b"}],
+    }  # fmt: skip
+    downloads: list[str] = []
+
+    def load_dataset(name: str, *_: object, **__: object) -> datasets.Dataset:
+        downloads.append(name)
+        return datasets.Dataset.from_list([row] * 8)
+
+    monkeypatch.setattr(datasets, "load_dataset", load_dataset)
+    for asked, downloaded in [(5, 1), (3, 2), (5, 2)]:
+        data = getattr(shared, loader)(asked)
+        data = data[0] if isinstance(data, tuple) else data
+        assert (data.height, len(downloads)) == (asked, downloaded)
 
 
 # ── Exercise 6.4: a notebook as an MCP server ───────────────────────────

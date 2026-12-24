@@ -22,7 +22,9 @@ Usage:
 
 Design contract
 ---------------
-- Cell 0 = pip install + nest_asyncio + GPU check (no git clone).
+- Cell 0 = pip install + nest_asyncio + GPU check (no git clone). The
+  Kailash packages get their versions from `uv.lock`: run this script again
+  after you change that file.
 - Next cell = the helper files. It saves exact copies of the `shared/` files
   the exercise needs, and makes sure Python imports those. (Module 6 has the
   Ollama setup cell before it.)
@@ -41,6 +43,7 @@ import ast
 import json
 import re
 import sys
+import tomllib
 from functools import lru_cache
 from importlib.util import resolve_name
 from pathlib import Path
@@ -198,6 +201,9 @@ IMPORT_PACKAGES = {
     "yfinance": "yfinance",
 }
 
+# Kailash classes that need one more package, but only ask for it once they run.
+ENGINE_PACKAGES = {"HyperparameterSearch": "optuna", "BaseAgent": "ollama"}
+
 
 def _is_import_guard(node: ast.AST) -> bool:
     """True for `if TYPE_CHECKING:` and for `try:` with `except ImportError:`."""
@@ -229,6 +235,40 @@ def third_party_imports(source: str, *, skip_guarded: bool = False) -> set[str]:
     return names - set(sys.stdlib_module_names) - {"shared"}
 
 
+@lru_cache(maxsize=None)
+def locked_packages() -> dict[str, dict]:
+    """The packages that notebooks install in their uv.lock version, by name.
+
+    These are the Kailash packages, and `mcp`: version 2 has no FastMCP, and
+    without it the server of kailash-mcp 0.2.15 cannot run (exercise 6.4 of
+    module 6). Every other package may be the newest one, or the one Colab has.
+    """
+    lock = tomllib.loads((REPO_ROOT / "uv.lock").read_text(encoding="utf-8"))
+    return {
+        package["name"]: package
+        for package in lock["package"]
+        if package["name"].startswith(("kailash", "kaizen")) or package["name"] == "mcp"
+    }
+
+
+def pin_versions(packages: list[str]) -> list[str]:
+    """Fix the version of every package in `locked_packages` that the install brings in.
+
+    The lessons are checked with those versions. Without a version pip installs
+    the newest one, also for a package that only another package needs.
+    """
+    locked = locked_packages()
+    found: list[str] = []
+    to_do = list(packages)
+    while to_do:
+        name = to_do.pop(0)
+        if name in locked and name not in found:
+            found.append(name)
+            to_do += [needed["name"] for needed in locked[name]["dependencies"]]
+    pins = [f"{name}=={locked[name]['version']}" for name in found]
+    return pins + [name for name in packages if name not in locked]
+
+
 def detect_packages(source: str, helpers: list[str]) -> list[str]:
     """Which pip packages do the exercise and its helper files need?
 
@@ -238,7 +278,10 @@ def detect_packages(source: str, helpers: list[str]) -> list[str]:
     names = third_party_imports(source)
     for text in helpers:
         names |= third_party_imports(text, skip_guarded=True)
-    return [*BASE_PACKAGES, *(pkg for name, pkg in IMPORT_PACKAGES.items() if name in names)]
+    used = set().union(*(_names_in(_parse(text)) for text in [source, *helpers]))
+    wanted = [pkg for name, pkg in IMPORT_PACKAGES.items() if name in names]
+    wanted += [pkg for name, pkg in ENGINE_PACKAGES.items() if name in used]
+    return pin_versions([*BASE_PACKAGES, *wanted])
 
 
 _SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL", re.I)

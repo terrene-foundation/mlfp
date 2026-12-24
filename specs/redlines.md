@@ -291,7 +291,7 @@ Every exercise ships in exactly TWO formats — VS Code `.py` and self-contained
 
 Cell structure of every generated notebook:
 
-- **Cell 0** — `!pip install` + `nest_asyncio.apply()` + GPU check (no git clone, no FORK_URL)
+- **Cell 0** — `!pip install` (every Kailash package in its `uv.lock` version) + `nest_asyncio.apply()` + GPU check (no git clone, no FORK_URL)
 - **Helper cell** — One folded cell that saves exact copies of the `shared/` files the exercise needs, next to the notebook, and makes Python import those (in M6 it follows the Ollama cell, see Redline 14)
 - **Remaining cells** — The exercise, with the same `from shared.*` imports as its script and `await` at the top level
 

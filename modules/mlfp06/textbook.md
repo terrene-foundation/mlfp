@@ -1023,7 +1023,10 @@ The first two drills use a small synthetic setting that runs on a CPU in seconds
 import itertools
 import torch
 import torch.nn.functional as F
-from shared.mlfp06.ex_3 import dpo_loss
+
+def dpo_loss(policy_chosen, policy_rejected, ref_chosen, ref_rejected, beta=0.1):
+    margin = (policy_chosen - ref_chosen) - (policy_rejected - ref_rejected)
+    return -F.logsigmoid(beta * margin).mean()
 
 torch.manual_seed(0)
 N_PROMPTS, K = 50, 4                       # 50 prompts, 4 candidate responses each

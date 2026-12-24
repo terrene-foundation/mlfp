@@ -22,7 +22,7 @@ Exercises are DIRECTORIES, not single files. Each technique gets its own file wi
 
 ```
 solutions/ex_N/          local/ex_N/              colab-selfcontained/ex_N/          colab-selfcontained-solutions/ex_N/
-  _shared.py        →      helpers.py               (inlined into Cell 1)              (inlined into Cell 1)
+  _shared.py        →      helpers.py               (helper files cell)                (helper files cell)  
   01_technique.py   →      01_technique.py          01_technique.ipynb (student)       01_technique.ipynb (instructor)
   02_technique.py   →      02_technique.py          02_technique.ipynb (student)       02_technique.ipynb (instructor)
 ```

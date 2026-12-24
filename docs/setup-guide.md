@@ -9,7 +9,7 @@ Three ways to run the course materials.
 Best performance, full async support, all Kailash features including Nexus deployment.
 
 ### Requirements
-- Python 3.10+
+- Python 3.13 or later. `uv` downloads it if you do not have it
 - [uv](https://docs.astral.sh/uv/) package manager
 - 4GB+ RAM
 
@@ -75,17 +75,19 @@ Open any `.ipynb` file in `modules/ascent*/notebooks/`.
 No local setup required. Runs in browser with free GPU access.
 
 ### Setup
-1. Open any notebook from `modules/ascent*/colab/` in Google Colab
-2. The first cell handles installation and Drive mounting:
+1. Open any notebook from `modules/mlfp*/colab-selfcontained/` in Google Colab
+2. Run the first cell. It installs the packages that the notebook needs. The Kailash
+   packages have the same versions as in `uv.lock`, because the lessons are checked
+   with those versions. Do not remove the version numbers.
+3. If the notebook reads the course data, run this in a new cell. It connects your
+   Google Drive, which needs the `mlfp_data` folder:
 
 ```python
-# This cell runs automatically in Colab notebooks
-!pip install -q kailash-ml polars plotly gdown
 from google.colab import drive
 drive.mount('/content/drive')
 ```
 
-3. For Modules 5-6 (agents, fine-tuning), add API keys in Colab Secrets:
+4. For Modules 5-6 (agents, fine-tuning), add API keys in Colab Secrets:
    - Click the key icon in the left sidebar
    - Add `OPENAI_API_KEY`, `HF_TOKEN` as needed
 

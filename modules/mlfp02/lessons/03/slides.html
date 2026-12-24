@@ -111,7 +111,7 @@ lo, hi = np.percentile(reps, [2.5, 97.5])
   <p>The percentile method is biased when the sampling distribution is skewed. BCa corrects two things:</p>
   <ul style="font-size: 0.85em;">
     <li><strong>Bias $\hat z_0$</strong> — is the median of the bootstrap distribution equal to $\hat\theta$?</li>
-    <li><strong>Acceleration $\hat a$</strong> — does skewness change with $\theta$? (jackknife)</li>
+    <li><strong>Acceleration $\hat a$</strong> — does the standard error change with $\theta$? (jackknife)</li>
   </ul>
   \[ \alpha_i = \Phi\!\left(\hat z_0 + \frac{\hat z_0 + z_{\alpha_i'}}{1 - \hat a(\hat z_0 + z_{\alpha_i'})}\right) \]
 </section>

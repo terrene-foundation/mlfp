@@ -46,7 +46,6 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 CACHE_DIR = Path("data/mlfp06/rag")
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
-CACHE_FILE = CACHE_DIR / "rag_corpus_1k.parquet"
 
 
 # ════════════════════════════════════════════════════════════════════════
@@ -61,9 +60,12 @@ def load_rag_corpus(sample_size: int = 1000) -> pl.DataFrame:
     The corpus is both the retrieval corpus (via ``text``) and the evaluation
     set (via ``question`` / ``answer``).
     """
-    if CACHE_FILE.exists():
-        print(f"Loading cached RAG corpus from {CACHE_FILE}")
-        return pl.read_parquet(CACHE_FILE)
+    # The row count is part of the file name, so asking for another number of
+    # rows does not return the rows saved for this one.
+    cache_file = CACHE_DIR / f"rag_corpus_{sample_size}.parquet"
+    if cache_file.exists():
+        print(f"Loading cached RAG corpus from {cache_file}")
+        return pl.read_parquet(cache_file)
 
     print("Downloading neural-bridge/rag-dataset-12000 from HuggingFace...")
     from datasets import load_dataset
@@ -80,8 +82,8 @@ def load_rag_corpus(sample_size: int = 1000) -> pl.DataFrame:
         for i, row in enumerate(ds)
     ]
     corpus = pl.DataFrame(rows)
-    corpus.write_parquet(CACHE_FILE)
-    print(f"Cached {corpus.height} documents to {CACHE_FILE}")
+    corpus.write_parquet(cache_file)
+    print(f"Cached {corpus.height} documents to {cache_file}")
     return corpus
 
 
@@ -136,15 +138,19 @@ async def generate_embedding(text: str) -> list[float]:
     return list(vectors[0])
 
 
-async def embed_many(texts: list[str]) -> list[list[float]]:
-    """Embed a batch of texts via a single Ollama embedding call.
+async def embed_many(texts: list[str], batch_size: int = 32) -> list[list[float]]:
+    """Embed many texts, ``batch_size`` of them per call to Ollama.
 
-    The embedding adapter batches internally, which is much faster than
-    one call per text.
+    One call for several texts is much faster than one call per text. But the
+    adapter gives up on a call that takes longer than two minutes, and hundreds
+    of texts in one call can take longer than that without a GPU.
     """
     embedder = make_embedder()
-    vectors = await embedder.embed(texts)
-    return [list(v) for v in vectors]
+    vectors: list[list[float]] = []
+    for start in range(0, len(texts), batch_size):
+        batch = await embedder.embed(texts[start : start + batch_size])
+        vectors.extend(list(v) for v in batch)
+    return vectors
 
 
 def cosine_similarity(a: list[float], b: list[float]) -> float:

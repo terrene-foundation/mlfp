@@ -142,7 +142,7 @@ class PrepareCreditNode(Node):
 
 @register_node()
 class BayesianSearchNode(AsyncNode):
-    """HyperparameterSearch over TrainingPipeline on the dev frame."""
+    """HyperparameterSearch over TrainingPipeline on a sample of the dev frame."""
 
     def get_parameters(self) -> dict[str, NodeParameter]:
         return {
@@ -156,7 +156,7 @@ class BayesianSearchNode(AsyncNode):
     async def async_run(self, **kwargs: Any) -> dict[str, Any]:
         dev = pl.read_parquet(kwargs["dev_path"])
         # Bayesian search is a teaching demo: cap its rows so the run finishes
-        # in minutes on a free Colab / fleet slot, not hours. Same lesson, same mechanics.
+        # in minutes on a free Colab machine, not hours. Same lesson, same mechanics.
         if dev.height > 8000:
             dev = dev.sample(8000, seed=RANDOM_SEED)
         registry, conn = await build_training_registry()

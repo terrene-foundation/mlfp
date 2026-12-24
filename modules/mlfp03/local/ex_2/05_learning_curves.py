@@ -97,6 +97,7 @@ def diagnose(train_curve: np.ndarray, val_curve: np.ndarray) -> str:
             + ("; validation still rising, more data will help" if still_rising else "")
         )
     # TODO: which condition on the final validation score means "converged LOW"?
+    # Count an R² below 0.5 as low.
     if ____:
         return "HIGH BIAS — curves have met at a low score; more data won't help"
     return "GOOD FIT — curves have met at a good score"

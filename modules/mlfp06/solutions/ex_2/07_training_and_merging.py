@@ -422,19 +422,20 @@ def merge_task_arithmetic(base, models, weights):
 def dare_drop_rescale(delta: torch.Tensor, p: float, g: torch.Generator):
     """DARE (Yu et al., 2023): drop entries with prob p, rescale by 1/(1-p).
 
-    The Bernoulli mask must be sampled on the delta's device (a CPU generator
-    on an MPS delta raises "Expected a 'mps' device type for generator").
+    Every call draws a NEW mask from g, so each task and layer drops different
+    entries. g must be on the delta's device (a CPU generator on an MPS delta
+    raises "Expected a 'mps' device type for generator").
     """
-    # Reseed a device-native generator (RNG state does not transfer CPU<->MPS).
-    seed = int(g.initial_seed()) if hasattr(g, "initial_seed") else 42
-    g_dev = torch.Generator(device=delta.device).manual_seed(seed)
-    mask = torch.bernoulli(torch.full_like(delta, 1.0 - p), generator=g_dev)
-    return delta * mask / (1.0 - p), mask
+    mask = torch.bernoulli(torch.full_like(delta, 1.0 - p), generator=g)
+    rescaled = delta * mask / (1.0 - p)
+    return rescaled, mask
 
 
 def merge_dare(base, models, weights, p: float = 0.5):
     """Task-arithmetic merge over DARE-dropped deltas."""
-    g = torch.Generator().manual_seed(42)
+    # One generator for the whole merge: seeding it again for each delta would
+    # drop the same entries from every task.
+    g = torch.Generator(device=next(base.parameters()).device).manual_seed(42)
     merged = copy.deepcopy(base)
     all_deltas = [lora_deltas(m) for m in models]
     kept_fractions = []
@@ -508,10 +509,11 @@ print("✓ Checkpoint 4 passed — trained adapters merged and evaluated on both
 # INTERPRETATION: the merged encoder usually loses a few points on each
 # task versus its dedicated adapter — that gap IS interference: the two
 # deltas push some shared weights in conflicting directions. DARE thins
-# each delta before summing, which cuts the number of conflicting
-# entries roughly in half at p=0.5 while rescaling keeps the expected
-# magnitude unchanged. TIES (04) attacks the same conflicts by sign
-# election instead of random dropping.
+# each delta before summing. At p=0.5 both tasks keep the same entry only
+# about a quarter of the time (0.5 x 0.5), so about a quarter of the
+# conflicts remain, while rescaling keeps the expected update unchanged.
+# TIES (04) attacks the same conflicts by sign election instead of
+# random dropping.
 
 
 # ════════════════════════════════════════════════════════════════════════

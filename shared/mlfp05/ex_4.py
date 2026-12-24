@@ -16,7 +16,6 @@
 from __future__ import annotations
 
 import asyncio
-import math
 from collections import Counter
 from pathlib import Path
 import numpy as np
@@ -58,39 +57,6 @@ BERT_MAX_LEN = 64
 BERT_EPOCHS = 3
 BERT_LR = 2e-5
 BERT_BATCH_SIZE = 32
-
-
-# ════════════════════════════════════════════════════════════════════════
-# Core Attention Function (shared across 01, 02, 05)
-# ════════════════════════════════════════════════════════════════════════
-def scaled_dot_product_attention(
-    q: torch.Tensor,
-    k: torch.Tensor,
-    v: torch.Tensor,
-    mask: torch.Tensor | None = None,
-) -> tuple[torch.Tensor, torch.Tensor]:
-    """Compute scaled dot-product attention.
-
-    Attention(Q, K, V) = softmax( Q K^T / sqrt(d_k) ) V
-
-    Args:
-        q: Query tensor of shape (B, L_q, d_k)
-        k: Key tensor of shape (B, L_k, d_k)
-        v: Value tensor of shape (B, L_k, d_v)
-        mask: Optional mask of shape (B, L_q, L_k). Positions with 0 are
-              masked out (set to -inf before softmax).
-
-    Returns:
-        (output, attention_weights) where output has shape (B, L_q, d_v)
-        and attention_weights has shape (B, L_q, L_k).
-    """
-    d_k = q.size(-1)
-    scores = torch.einsum("bqd,bkd->bqk", q, k) / math.sqrt(d_k)
-    if mask is not None:
-        scores = scores.masked_fill(mask == 0, float("-inf"))
-    weights = F.softmax(scores, dim=-1)
-    out = torch.einsum("bqk,bkd->bqd", weights, v)
-    return out, weights
 
 
 # ════════════════════════════════════════════════════════════════════════

@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import symtable
 import sys
+import tomllib
 from functools import lru_cache
 from importlib import metadata
 from modulefinder import ModuleFinder
@@ -188,11 +189,44 @@ def test_exercise_does_not_rely_on_being_a_file(path: Path) -> None:
 ALL_NOTEBOOKS = sorted(REPO.glob("modules/mlfp0*/colab-selfcontained*/**/*.ipynb"))
 
 
+def install_line(setup: list[str]) -> tuple[str, ...]:
+    """The packages that a notebook's first cell installs, as written there."""
+    return tuple(re.search(r"(?m)^!pip install -q (.+)$", setup[0]).group(1).split())
+
+
+def test_install_lines_fix_every_kailash_version() -> None:
+    """Without a version, pip takes a newer SDK than the lessons are checked with."""
+    lock = tomllib.loads((REPO / "uv.lock").read_text())["package"]
+    versions = {p["name"]: p["version"] for p in lock if "version" in p}
+    needs = {p["name"]: {d["name"] for d in p.get("dependencies", [])} for p in lock}
+    for line in {install_line(parts_of(path)[0]) for path in ALL_NOTEBOOKS}:
+        assert any(package.startswith("kailash==") for package in line), line
+        brought_in: set[str] = set()
+        to_do = {Requirement(package).name for package in line}
+        while to_do:
+            name = to_do.pop()
+            brought_in.add(name)
+            to_do |= needs.get(name, set()) - brought_in
+        fixed = {n for n in brought_in if n.startswith(("kailash", "kaizen")) or n == "mcp"}
+        assert {f"{name}=={versions[name]}" for name in fixed} <= set(line), line
+
+
+@pytest.mark.parametrize(
+    ("used", "package"), [("HyperparameterSearch", "optuna"), ("BaseAgent", "ollama")]
+)
+def test_packages_that_kailash_asks_for_later_are_installed(used: str, package: str) -> None:
+    """Kailash imports these only when the class runs, and does not install them."""
+    users = [p for p in ALL_NOTEBOOKS if re.search(rf"import .*\b{used}\b", parts_of(p)[2])]
+    assert users
+    for path in users:
+        assert package in install_line(parts_of(path)[0]), path
+
+
 @lru_cache(maxsize=None)
 def installed_by(packages: tuple[str, ...]) -> set[str]:
     """The packages and everything they require, in the locked environment."""
     found: set[tuple[str, frozenset[str]]] = set()
-    to_do = [(canonicalize_name(p), frozenset[str]()) for p in packages]
+    to_do = [(canonicalize_name(Requirement(p).name), frozenset[str]()) for p in packages]
     while to_do:
         name, extras = item = to_do.pop()
         if item in found:
@@ -222,8 +256,7 @@ def test_every_import_is_installed_by_the_notebook_or_by_colab() -> None:
         imports = set().union(
             *map(third_party_imports, [*setup, exercise]), *map(helper_imports, files.values())
         )
-        install = re.search(r"(?m)^!pip install -q (.+)$", setup[0])
-        installed = installed_by(tuple(install.group(1).split()))
+        installed = installed_by(install_line(setup))
         for name in imports - COLAB_IMPORTS:
             providers = {canonicalize_name(d) for d in distributions.get(name, [])}
             if not providers & installed:

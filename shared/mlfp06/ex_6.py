@@ -50,7 +50,6 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 CACHE_DIR = Path("data") / "mlfp06" / "squad"
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
-CACHE_FILE = CACHE_DIR / "squad_v2_300.parquet"
 
 
 def load_squad_corpus(n_rows: int = 300) -> pl.DataFrame:
@@ -63,9 +62,12 @@ def load_squad_corpus(n_rows: int = 300) -> pl.DataFrame:
 
     Returns a polars DataFrame with columns: title, text, question, answer.
     """
-    if CACHE_FILE.exists():
-        print(f"Loading cached SQuAD 2.0 from {CACHE_FILE}")
-        return pl.read_parquet(CACHE_FILE)
+    # The row count is part of the file name, so asking for another number of
+    # rows does not return the rows saved for this one.
+    cache_file = CACHE_DIR / f"squad_v2_{n_rows}.parquet"
+    if cache_file.exists():
+        print(f"Loading cached SQuAD 2.0 from {cache_file}")
+        return pl.read_parquet(cache_file)
 
     print("Downloading rajpurkar/squad_v2 from HuggingFace...")
     from datasets import load_dataset
@@ -84,8 +86,8 @@ def load_squad_corpus(n_rows: int = 300) -> pl.DataFrame:
             }
         )
     passages = pl.DataFrame(rows)
-    passages.write_parquet(CACHE_FILE)
-    print(f"Cached {passages.height} SQuAD 2.0 rows to {CACHE_FILE}")
+    passages.write_parquet(cache_file)
+    print(f"Cached {passages.height} SQuAD 2.0 rows to {cache_file}")
     return passages
 
 

@@ -50,9 +50,8 @@ from shared.mlfp06.ex_3 import (
 
 
 # ════════════════════════════════════════════════════════════════════════
-# TASK 2 — Implement dpo_loss() in the student file
-#          (The shared module has the canonical reference, but here you
-#           write it yourself so you understand each term.)
+# TASK 2 — Implement dpo_loss()
+#          You write it yourself so you understand each term.
 # ════════════════════════════════════════════════════════════════════════
 
 print("=" * 70)

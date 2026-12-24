@@ -170,7 +170,7 @@ print(f"  Smallest detectable gap at this n: two-tailed {fmt_money(mde_two)}, "
 # ── Log the tests to ExperimentTracker ───────────────────────────────
 run_id = track_train_run(
     experiment="mlfp02_ex3_06_one_sample_one_tailed",
-    run_name="punggol_tampines_vs_loo_benchmark",
+    run_name="punggol_bukitpanjang_vs_loo_benchmark",
     params={
         "test": "one-sample t",
         "benchmark": "leave-one-out island mean",
@@ -206,7 +206,7 @@ t_grid = np.linspace(-4, 4, 800)
 t_pdf = stats.t.pdf(t_grid, df=df_t)
 
 fig = go.Figure()
-fig.add_trace(go.Scatter(x=t_grid, y=t_pdf, name="t under H0 (df=59)",
+fig.add_trace(go.Scatter(x=t_grid, y=t_pdf, name=f"t under H0 (df={df_t})",
                          line={"color": "black"}))
 # Two-tailed rejection: |t| > critical
 mask_two = np.abs(t_grid) >= crit_two

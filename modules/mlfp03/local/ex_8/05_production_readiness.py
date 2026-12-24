@@ -122,6 +122,7 @@ fair = fairness_summary(
 # Evidence from 8.3: the card and the measurements it was rendered from.
 evidence = json.loads(CARD_EVIDENCE_PATH.read_text()) if CARD_EVIDENCE_PATH.exists() else None
 card_auc = evidence["metrics"]["auc_roc"] if evidence else float("nan")
+card_threshold = evidence.get("decision_threshold") if evidence else None
 card_attributes = {r["attribute"] for r in evidence["fairness_summary"]} if evidence else set()
 
 # Thresholds used by 8.2's monitor (KS cut-off tightened for 33 features).
@@ -185,8 +186,10 @@ checklist = {
     # Hint: card_matches_evidence() checks that the card file is the one 8.3
     # wrote from its saved measurements (do NOT write the card here)
     "Model card is on file, with its own measurements": ____,
-    # Hint: the card's AUC (card_auc) vs the re-measured AUC, within 0.005
-    "Card describes THIS model (|ΔAUC| < 0.005)": ____,
+    # Hint: two checks joined by `and` — the card's AUC (card_auc) is within
+    # 0.005 of the re-measured AUC, and card_threshold equals DECISION_THRESHOLD
+    # (a card written for old costs reports the wrong recall and flag rates)
+    "Card describes THIS model (|ΔAUC| < 0.005, same threshold)": ____,
     "Card reports race, gender and age fairness": card_attributes == {"race", "gender", "age_band"},
     # Hint: di maps attribute → disparate impact; both must be >= 0.8
     "Four-fifths rule: race and gender": ____,

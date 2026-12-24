@@ -175,8 +175,13 @@ Steps:
 }
 
 
-async def run_traced(label: str, task: str) -> dict:
-    """Run one task on a fresh agent and return measured trace statistics."""
+async def run_traced(label: str, task: str, *, _retried: bool = False) -> dict:
+    """Run one task on a fresh agent and return measured trace statistics.
+
+    Small local models occasionally answer without calling any tool. The
+    production mitigation is ONE retry with a firmer tool-use instruction —
+    not a silent pass, and not an infinite loop.
+    """
     agent = build_react_agent()
     t0 = time.perf_counter()
     # TODO: Run the task on `agent` under the Observatory's agent lens
@@ -187,6 +192,13 @@ async def run_traced(label: str, task: str) -> dict:
     # TODO: List the tool names in call order from the trace events
     # Hint: events whose kind is "tool_start" carry the tool name
     tool_sequence = ____
+    if not tool_sequence and not _retried:
+        print(f"  [{label}] no tool call on the first pass — one retry with a firmer instruction")
+        return await run_traced(
+            label,
+            task + "\n\nYou MUST call at least one tool before answering.",
+            _retried=True,
+        )
     answer = "".join(ev.content or "" for ev in trace.events if ev.kind == "token")
     return {
         "label": label,

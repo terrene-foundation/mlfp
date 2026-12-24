@@ -236,16 +236,27 @@ med_rng = np.random.default_rng(42)
 
 
 # TODO: Implement generate_normal_image(rng_local)
-# Create a 64x64 image with: vertical gradient background,
-# two symmetric "lung" ellipses, a central "mediastinum" ellipse,
-# small noise. Return clipped [0, 1].
+# Build a 64x64 float32 image. Brightness runs from 0 to 1, and "a-b" below
+# means a random value from rng_local.uniform(a, b).
+#   background:  brightness rising from 0.1 (top row) to 0.3 (bottom row)
+#   two lungs:   ellipses centred at x=22 and x=42, y=32, half-width 12 and
+#                half-height 18; ADD 0.15-0.25 inside each
+#   mediastinum: ellipse centred at (32, 32), half-width 6, half-height 20;
+#                ADD 0.2-0.35 inside
+#   noise:       normal, mean 0, standard deviation 0.02, on the whole image
+# Return the image clipped to [0, 1].
 def generate_normal_image(rng_local):
     ____
 
 
 # TODO: Implement generate_anomalous_image(rng_local)
-# Start from normal, add 1-3 bright circular blobs (simulated lesions).
-# Return (image, anomaly_mask).
+# Start from a normal image and a mask of zeros. Add 1-3 bright round blobs
+# (simulated lesions). For each blob choose at random:
+#   centre at least 15 pixels from the border, radius r of 3-9 pixels,
+#   strength 0.2-0.5
+# ADD strength * exp(-distance**2 / (2 * (r / 2)**2)) to the image and set the
+# mask to 1 where distance < r.
+# Return (image clipped to [0, 1], mask).
 def generate_anomalous_image(rng_local):
     ____
 

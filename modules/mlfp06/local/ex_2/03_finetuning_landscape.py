@@ -39,9 +39,15 @@ load_dotenv()
 # and constraints (privacy, forgetting, multi-task reuse).
 
 # TODO: Build a list of dicts with keys {name, mechanism, params_pct, when}
-# for all 10 techniques: LoRA, Adapter Layers, Prefix Tuning, Prompt Tuning,
-# Full Fine-Tuning, LLRD, Progressive Freezing, Knowledge Distillation,
-# DP-SGD, EWC. See the theory notes and solution for canonical values.
+# for the 10 techniques below. params_pct is a typical share of the weights
+# that you train, in percent (illustrative; it depends on your settings):
+#   LoRA 0.5, Adapter Layers 3.0, Prefix Tuning 0.1, Prompt Tuning 0.05,
+#   Full Fine-Tuning 100.0, LLRD (layer-wise learning-rate decay) 100.0,
+#   Progressive Freezing 50.0, Knowledge Distillation 100.0,
+#   DP-SGD (private training) 100.0,
+#   EWC (penalty on changing important weights) 100.0
+# mechanism (how it works) and when (when to choose it) are one short phrase
+# each, in your own words.
 techniques = ____
 
 techniques_df = pl.DataFrame(techniques)

@@ -77,6 +77,7 @@ explainer_engine = ModelExplainer(model, X_frame, feature_names=feature_names)
 
 # KernelSHAP cost = background rows × coalition samples × explained rows.
 # Teaching-sized: 50-row background, 100 explained rows.
+rng = np.random.default_rng(42)
 # TODO: seeded 50-row background + 100 explained rows from X_test
 # Hint: rng.choice(X_test.shape[0], size=k, replace=False) for each index set
 bg_idx = ____
@@ -143,8 +144,8 @@ if not engine_ok:
         f"expected a real disagreement between the internal SHAP sum "
         f"({shap_sum}) and model output ({model_out})"
     )
-    print("[ok] Checkpoint 0 — ModelExplainer additivity bug reproduced, "
-          "unit mismatch proven, upstream finding recorded")
+    print("[ok] Checkpoint 0 — ModelExplainer additivity failure reproduced, "
+          "disagreement asserted (>0.1), upstream finding recorded")
 
 # ── Checkpoint 1 — KernelSHAP additivity, in probability space ───────────
 # E[f] + Σφ must equal f(x) = predict_proba — the function we explained.
@@ -221,7 +222,7 @@ print(
     ✓ Ranking agreement (Spearman ρ) between two explainers as a trust
       signal before you ship an explanation
     ✓ ModelExplainer.explain_global / explain_local — the engine surface,
-      including investigating its additivity failure down to the unit level
+      including reproducing its additivity failure and asserting the disagreement
 
   Exercise 6 complete: global (01), permutation (02), local LIME (03),
   interactions (04), fairness (05), and now model-agnostic explanation.

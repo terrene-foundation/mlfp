@@ -22,7 +22,7 @@
 # 5-PHASE R10:
 #   1. Theory     — why Bayesian search beats grid search (usually)
 #   2. Build      — SearchSpace + SearchConfig + TrainingPipeline base
-#   3. Train      — async .search() and the grid baseline on the dev frame
+#   3. Train      — async .search() and the grid baseline on a dev sample
 #   4. Visualise  — search trajectory vs grid, then the test-set verdict
 #   5. Apply      — defaults caught at a fixed review budget, in S$
 # ════════════════════════════════════════════════════════════════════════
@@ -86,7 +86,7 @@ from shared.mlfp03.ex_7 import (
 # THE FAIRNESS RULE for comparing search strategies:
 #   - SELECTION happens on validation data only. TrainingPipeline's
 #     holdout split is seeded, so every trial AND every grid point is
-#     scored on the very same validation rows of the dev frame.
+#     scored on the very same validation rows of one dev sample.
 #   - The VERDICT happens once, on a test frame nobody selected on.
 # Comparing a search's best validation score with a grid's CV score — or
 # letting the search see the reporting rows — measures nothing.
@@ -138,10 +138,11 @@ EVAL_SPEC = EvalSpec(metrics=ENGINE_METRICS, split_strategy="holdout", test_size
 
 dev, test, feature_cols = prepare_credit_frames()
 # Bayesian search is a teaching demo: cap its rows so the run finishes in
-# minutes on a free Colab / fleet slot, not hours (same lesson, same mechanics).
+# minutes on a free Colab machine, not hours (same lesson, same mechanics).
 dev_for_search = dev.sample(min(dev.height, 8000), seed=RANDOM_SEED)
 schema = credit_feature_schema(feature_cols)
-print(f"\nDev frame: {dev.height:,} rows (search + grid)   Test frame: {test.height:,} rows")
+print(f"\nDev frame: {dev.height:,} rows   Test frame: {test.height:,} rows")
+print(f"Search + grid use a sample of {dev_for_search.height:,} dev rows")
 
 
 def lgbm_spec(params: dict[str, Any]) -> ModelSpec:
@@ -154,7 +155,7 @@ def lgbm_spec(params: dict[str, Any]) -> ModelSpec:
 
 
 # ════════════════════════════════════════════════════════════════════════
-# TASK 3 — TRAIN: Bayesian search and grid baseline on the dev frame,
+# TASK 3 — TRAIN: Bayesian search and grid baseline on the dev sample,
 #                 then score both winners once on the test frame
 # ════════════════════════════════════════════════════════════════════════
 
@@ -164,7 +165,7 @@ async def run_search_and_grid() -> dict[str, Any]:
     try:
         pipeline = TrainingPipeline(feature_store=None, registry=registry)
 
-        # 1) Bayesian search — 20 TrainingPipeline.train() calls on `dev`
+        # 1) Bayesian search — one TrainingPipeline.train() call per trial
         searcher = HyperparameterSearch(pipeline=pipeline)
         result = await searcher.search(
             data=dev_for_search,
@@ -176,7 +177,7 @@ async def run_search_and_grid() -> dict[str, Any]:
             experiment_name="credit_default_hp_search",
         )
 
-        # 2) Grid baseline — same engine, same dev frame, same validation rows
+        # 2) Grid baseline — same engine, same dev sample, same validation rows
         grid_scores: list[float] = []
         for i, params in enumerate(GRID):
             g = await pipeline.train(
@@ -189,7 +190,7 @@ async def run_search_and_grid() -> dict[str, Any]:
             grid_scores.append(float(g.metrics["auc"]))
         best_grid = GRID[int(np.argmax(grid_scores))]
 
-        # 3) Re-train each winner once (registered), score on the test frame
+        # 3) Re-train each winner once on `dev` (registered), score on the test frame
         X_test, y_test, _ = to_sklearn_input(
             test, feature_columns=feature_cols, target_column=TARGET_COLUMN
         )
@@ -223,7 +224,7 @@ async def run_search_and_grid() -> dict[str, Any]:
 
 
 print("\n" + "=" * 70)
-print("  Bayesian search (20 trials) vs 4-point grid — validation AUC on dev")
+print(f"  Bayesian search ({search_config.n_trials} trials) vs {len(GRID)}-point grid — validation AUC")
 print("=" * 70)
 out = asyncio.run(run_search_and_grid())
 
@@ -282,7 +283,7 @@ fig.add_hline(
     annotation_text=f"best of {len(GRID)} grid points",
 )
 fig.update_layout(
-    title="Bayesian search vs grid — same validation rows of the dev frame",
+    title="Bayesian search vs grid — same validation rows of the dev sample",
     xaxis_title="Trial number",
     yaxis_title="Validation AUC-ROC",
 )
@@ -371,7 +372,7 @@ print(
   [x] Turned the measured difference into defaults caught and S$
 
   KEY INSIGHT: a search is only "better" if its edge survives on data it
-  never selected on. Best-of-20 always looks better than best-of-4 on the
+  never selected on. Best-of-{search_config.n_trials} always looks better than best-of-{len(GRID)} on the
   validation rows it was chosen on.
 
   Next: 04_model_registry.py — promote the winning model through the

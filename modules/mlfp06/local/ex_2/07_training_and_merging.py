@@ -220,18 +220,16 @@ from transformers import AutoModelForSequenceClassification
 def build_lora_bert(rank: int = RANK, targets=("query", "value")):
     """Freeze -> wrap attention projections with LoRALinear -> unfreeze head."""
     model = AutoModelForSequenceClassification.from_pretrained(FT_MODEL, num_labels=2)
-    for p in model.parameters():
-        p.requires_grad = False
+    # TODO: 1. freeze every parameter of the pretrained model
+    ____
     for layer in model.bert.encoder.layer:
         attn = layer.attention.self
         for name in targets:
-            setattr(
-                attn,
-                name,
-                LoRALinear(getattr(attn, name), rank=rank, alpha=2 * rank),
-            )
-    for p in model.classifier.parameters():
-        p.requires_grad = True
+            # TODO: 2. replace the projection attn.<name> with a LoRALinear
+            # around it, using this rank and alpha = 2 * rank (getattr / setattr)
+            ____
+    # TODO: 3. unfreeze the parameters of model.classifier
+    ____
     return model.to(device)
 
 
@@ -242,14 +240,16 @@ def build_adapter_bert(bottleneck: int = BOTTLENECK):
     for p in model.parameters():
         p.requires_grad = False
     for layer in model.bert.encoder.layer:
-        layer.output = WithAdapter(layer.output, d_model, bottleneck)
+        # TODO: attach an adapter after this layer's output block
+        layer.output = ____
     for p in model.classifier.parameters():
         p.requires_grad = True
     return model.to(device)
 
 
 def count_trainable(model) -> int:
-    return sum(p.numel() for p in model.parameters() if p.requires_grad)
+    # TODO: total number of values in the parameters that can still learn
+    return ____
 
 
 def batches(df: pl.DataFrame, label_col: str | None, batch_size: int = BATCH):
@@ -298,18 +298,17 @@ def train_and_eval(
     Only parameters with requires_grad=True receive gradients — the
     frozen backbone is forward-only.
     """
-    optimizer = torch.optim.AdamW(
-        [p for p in model.parameters() if p.requires_grad], lr=LR
-    )
+    # TODO: AdamW with learning rate LR over the trainable parameters only
+    optimizer = ____
     start = time.perf_counter()
     model.train()
     for batch in batches(
         train_df.sample(fraction=1.0, shuffle=True, seed=0), label_col
     ):
-        loss = model(**batch).loss
-        loss.backward()
-        optimizer.step()
-        optimizer.zero_grad()
+        # TODO: one training step — the model returns .loss when the batch has
+        # labels; then backpropagate, update, and clear the gradients
+        loss = ____
+        ____
     seconds = time.perf_counter() - start
     return evaluate(model, eval_df, label_col), seconds
 
@@ -402,7 +401,9 @@ print(f"Second LoRA (long-review task) accuracy: {len_acc_single:.3f}")
 def lora_deltas(model) -> dict[str, torch.Tensor]:
     """{module path: delta W} for every LoRALinear, in (out, in) layout."""
     return {
-        name: (module.lora.lora_A @ module.lora.lora_B * module.lora.scaling).T.detach()
+        # TODO: A @ B * scaling, transposed to the (out, in) layout of
+        # nn.Linear.weight and detached from the gradient graph
+        name: ____
         for name, module in model.named_modules()
         if isinstance(module, LoRALinear)
     }
@@ -415,7 +416,8 @@ def merge_task_arithmetic(base, models, weights):
     for name, module in merged.named_modules():
         if isinstance(module, nn.Linear) and name.endswith(("query", "value")):
             for lam, deltas in zip(weights, all_deltas):
-                module.weight.data += lam * deltas[name]
+                # TODO: add this task's weighted delta to module.weight.data
+                ____
     return merged
 
 
@@ -428,8 +430,12 @@ def dare_drop_rescale(delta: torch.Tensor, p: float, g: torch.Generator):
     # Reseed a device-native generator (RNG state does not transfer CPU<->MPS).
     seed = int(g.initial_seed()) if hasattr(g, "initial_seed") else 42
     g_dev = torch.Generator(device=delta.device).manual_seed(seed)
-    mask = torch.bernoulli(torch.full_like(delta, 1.0 - p), generator=g_dev)
-    return delta * mask / (1.0 - p), mask
+    # TODO: a 0/1 mask shaped like delta that keeps each entry with
+    # probability 1 - p (torch.bernoulli with generator=g_dev)
+    mask = ____
+    # TODO: the surviving entries, rescaled so the expected delta is unchanged
+    rescaled = ____
+    return rescaled, mask
 
 
 def merge_dare(base, models, weights, p: float = 0.5):
@@ -451,16 +457,17 @@ base_for_merge = AutoModelForSequenceClassification.from_pretrained(
     FT_MODEL, num_labels=2
 ).to(device)
 
-merged_arith = merge_task_arithmetic(base_for_merge, [lora_model, lora_len_model], [1.0, 1.0])
-merged_dare, dare_kept = merge_dare(
-    base_for_merge, [lora_model, lora_len_model], [1.0, 1.0], p=0.5
-)
+# TODO: merge the two trained models into base_for_merge both ways, each task
+# with weight 1.0; DARE uses p=0.5 and also returns the kept fraction
+merged_arith = ____
+merged_dare, dare_kept = ____
 print(f"DARE kept fraction: {dare_kept:.3f} (target ~0.50 at p=0.5)")
 
 
 def eval_merged(merged, task_model, eval_df, label_col) -> float:
     """Evaluate the merged ENCODER with the task's own classifier head."""
-    merged.classifier = copy.deepcopy(task_model.classifier)
+    # TODO: give the merged encoder a copy of this task's trained head
+    merged.classifier = ____
     return evaluate(merged, eval_df, label_col)
 
 

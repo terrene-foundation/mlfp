@@ -48,12 +48,12 @@ from shared.mlfp05.ex_4 import (
     get_viz,
     load_ag_news,
     prepare_dataloaders,
-    scaled_dot_product_attention,
     setup_engines,
     text_to_indices,
     evaluate_accuracy,
     train_model,
 )
+from shared.mlfp05.ex_4_attention import scaled_dot_product_attention
 
 print(f"Using device: {DEVICE}")
 

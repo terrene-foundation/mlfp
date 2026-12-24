@@ -100,7 +100,9 @@ y_idx = np.array(
 # Standardise (same discipline as 6.1) and append the intercept
 X_mean = X_raw.mean(axis=0)
 X_std = X_raw.std(axis=0)
-X = np.column_stack([np.ones(len(y_idx)), (X_raw - X_mean) / X_std])
+# TODO: The design matrix: a column of ones, then the standardised features.
+# Hint: np.column_stack([np.ones(len(y_idx)), ...]) with (X_raw - X_mean) / X_std
+X = ____
 n_feat = X.shape[1]
 
 # ── Checkpoint 1 ─────────────────────────────────────────────────────
@@ -114,21 +116,24 @@ print("\n✓ Checkpoint 1 passed — multinomial frame built\n")
 # TASK 3 — TRAIN: Multinomial MLE from scratch + oracle agreement
 # ════════════════════════════════════════════════════════════════════════
 
-beta0 = np.zeros(n_feat * (K - 1))
-result = minimize(
-    neg_log_likelihood_multinomial,
-    beta0,
-    args=(X, y_idx, K),
-    jac=multinomial_gradient,
-    method="L-BFGS-B",
-    options={"maxiter": 500},
-)
+# TODO: Starting values: one zero per FREE coefficient. The reference class is
+# fixed at 0, so only K - 1 classes have coefficients, n_feat each.
+# Hint: np.zeros(...)
+beta0 = ____
+# TODO: Minimise the multinomial negative log-likelihood with its gradient.
+# Hint: minimize(neg_log_likelihood_multinomial, beta0, args=(X, y_idx, K),
+#       jac=..., method="L-BFGS-B", options={"maxiter": 500})
+result = ____
 assert result.success, f"Multinomial optimisation failed: {result.message}"
 
 B_hat = np.zeros((n_feat, K))
-B_hat[:, 1:] = result.x.reshape(n_feat, K - 1)
-P_hat = softmax_rows(X @ B_hat)
-y_pred = P_hat.argmax(axis=1)
+# TODO: Put the fitted values in columns 1 to K-1 (column 0 stays at zero).
+# Hint: result.x is flat; reshape it to (n_feat, K - 1)
+B_hat[:, 1:] = ____
+# TODO: Class probabilities for every row, then the most likely class.
+# Hint: softmax_rows(<logits>) with logits X @ B_hat; .argmax(axis=1)
+P_hat = ____
+y_pred = ____
 acc_scratch = float((y_pred == y_idx).mean())
 base_rate = float(np.bincount(y_idx).max() / len(y_idx))
 
@@ -163,8 +168,10 @@ print("-" * 42)
 for j, feat in enumerate(["intercept", *MULTINOMIAL_FEATURES]):
     if feat == "intercept":
         continue
-    or_4 = float(np.exp(B_hat[j, 1]))
-    or_5 = float(np.exp(B_hat[j, 2]))
+    # TODO: Odds ratios of class 1 (4-room) and class 2 (5-room) for feature j.
+    # Hint: exp of the coefficient; B_hat is indexed [feature, class]
+    or_4 = float(____)
+    or_5 = float(____)
     print(f"{feat:<18} {or_4:>10.3f} {or_5:>10.3f}")
 print(
     "\n  OR > 1: one SD more of the feature multiplies the odds of that\n"
@@ -178,7 +185,9 @@ ovr_probs = np.zeros_like(P_hat)
 for k in range(K):
     from shared.mlfp02.ex_6 import neg_log_likelihood_logistic, neg_ll_gradient
 
-    y_bin = (y_idx == k).astype(np.float64)
+    # TODO: The one-vs-rest target: 1.0 for rows of class k, 0.0 for the rest.
+    # Hint: compare y_idx with k, then .astype(np.float64)
+    y_bin = ____
     res_k = minimize(
         neg_log_likelihood_logistic,
         np.zeros(n_feat),
@@ -284,7 +293,10 @@ print("\n✓ Checkpoint 3 passed — visualisation saved\n")
 print("=== APPLICATION: Listing with missing floor area ===")
 new_listing_raw = np.array([[620_000.0, 10.0, 75.0, 12.5]])  # price, storey, lease, km
 new_std = (new_listing_raw - X_mean) / X_std
-p_new = softmax_rows(np.column_stack([[1.0], new_std]) @ B_hat)[0]
+# TODO: Class probabilities for this one listing.
+# Hint: np.column_stack([[1.0], new_std]) adds the intercept; multiply by B_hat,
+#       apply softmax_rows, and take row 0
+p_new = ____
 print(
     f"  Listing: $620K, storey ~10, lease 75y, 12.5 km from CBD\n"
     f"  Suggestion: "

@@ -258,19 +258,33 @@ def bca_interval(
     SciPy leaves out every user in turn and copies the data each time, which
     takes many minutes for hundreds of thousands of users. Without user i, a
     mean is ``(total - x_i) / (n - 1)``, so here one line gives all of them.
+
+    Raises ValueError when the data gives no usable bias or acceleration.
     """
     observed = treatment.mean() - control.mean()
     below = (np.mean(boot_diffs < observed) + np.mean(boot_diffs <= observed)) / 2
     bias = stats.norm.ppf(below)
 
     cubes = squares = 0.0
-    for values, sign in ((treatment, 1.0), (control, -1.0)):
-        n = len(values)
-        without_one = sign * (values.sum() - values) / (n - 1)
-        effect = (n - 1) * (without_one.mean() - without_one)
-        cubes += np.sum(effect**3) / n**3
-        squares += np.sum(effect**2) / n**2
-    acceleration = cubes / (6 * squares**1.5)
+    with np.errstate(divide="ignore", invalid="ignore"):  # checked just below
+        for values, sign in ((treatment, 1.0), (control, -1.0)):
+            n = len(values)
+            without_one = sign * (values.sum() - values) / (n - 1)
+            effect = (n - 1) * (without_one.mean() - without_one)
+            cubes += np.sum(effect**3) / n**3
+            squares += np.sum(effect**2) / n**2
+        acceleration = cubes / (6 * squares**1.5)
+    if not np.isfinite(acceleration):
+        raise ValueError(
+            "No BCa interval: each group needs at least two users, and the values "
+            "must not all be the same."
+        )
+    if not np.isfinite(bias):
+        raise ValueError(
+            "No BCa interval: every resampled difference is on the same side of the "
+            "observed difference. Check that boot_diffs holds treatment minus control "
+            "and that you passed treatment first, then control."
+        )
 
     tail = (1 - level) / 2
     z = bias + stats.norm.ppf([tail, 1 - tail])

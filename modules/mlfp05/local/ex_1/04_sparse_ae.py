@@ -200,15 +200,34 @@ wafer_rng = np.random.default_rng(42)
 
 
 # TODO: Implement generate_wafer_base(rng_local) -> np.ndarray (64x64)
-# Create a circular wafer mask, add die grid pattern inside, add edge ring,
-# add small noise. Return clipped [0, 1] image.
+# Start from a float32 image of zeros. Brightness runs from 0 to 1, and
+# "a-b" below means a random value from rng_local.uniform(a, b).
+#   wafer:  a disc at the centre, radius 0.42 * IMG_SIZE, brightness 0.28-0.32
+#   dies:   6x6 squares of brightness 0.57-0.63 with a 1-pixel gap, starting at
+#           pixel 5 and stopping 5 pixels before the border; draw only those
+#           whose centre is within (radius - 3) of the wafer centre
+#   edge:   the outer 2 pixels of the wafer, brightness 0.25
+#   noise:  normal, mean 0, standard deviation 0.01, on the whole image
+# Return the image clipped to [0, 1].
 def generate_wafer_base(rng_local):
     ____
 
 
 # TODO: Implement generate_defective_wafer(rng_local) -> (image, mask, defect_type)
-# Start from base wafer, add one of: scratch, particle, edge_chip, hotspot
-# Return (clipped_image, defect_location_mask, defect_type_string)
+# Start from a base wafer and a mask of zeros, choose ONE type at random, draw
+# it, and set the mask to 1 on the same pixels. Whole-number ranges below
+# include both ends.
+#   "scratch":   a straight line 20-44 pixels long at a random angle, its middle
+#                within 10 pixels of the centre, about 2-4 pixels wide,
+#                brightness 0.7-0.9
+#   "particle":  3-9 discs of radius 1-3, at least 10 pixels from the border,
+#                brightness 0.75-0.95
+#   "edge_chip": one disc of radius 4-9 centred on the wafer edge at a random
+#                angle, brightness 0.05-0.15
+#   "hotspot":   radius r of 5-11, middle within 15 pixels of the centre;
+#                SUBTRACT strength * exp(-distance**2 / (2 * (r / 2)**2)) with
+#                strength 0.2-0.4; the mask covers distance < r
+# Return (image clipped to [0, 1], mask, defect type as a string)
 def generate_defective_wafer(rng_local):
     ____
 

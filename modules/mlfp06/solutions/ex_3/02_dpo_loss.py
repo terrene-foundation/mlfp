@@ -29,10 +29,10 @@ from __future__ import annotations
 
 import polars as pl
 import torch
+import torch.nn.functional as F
 
 from shared.mlfp06.ex_3 import (
     OUTPUT_DIR,
-    dpo_loss,
     show_beta_sensitivity,
     show_dpo_loss_curve_by_margin,
 )
@@ -86,13 +86,39 @@ print(
 
 
 # ════════════════════════════════════════════════════════════════════════
-# TASK 2 — Implement dpo_loss() (already in shared/mlfp06/ex_3.py)
-#          Verify its behaviour on synthetic log-probabilities
+# TASK 2 — Implement dpo_loss() and verify its behaviour on synthetic
+#          log-probabilities
 # ════════════════════════════════════════════════════════════════════════
 
 print("=" * 70)
-print("TASK 2: Verify DPO loss on synthetic log-probs")
+print("TASK 2: Implement and verify DPO loss")
 print("=" * 70)
+
+
+def dpo_loss(
+    policy_chosen_logps: torch.Tensor,
+    policy_rejected_logps: torch.Tensor,
+    ref_chosen_logps: torch.Tensor,
+    ref_rejected_logps: torch.Tensor,
+    beta: float = 0.1,
+) -> torch.Tensor:
+    """Compute the DPO loss from scratch.
+
+    Args:
+        policy_chosen_logps:   log P_policy(y_w | x)   [batch]
+        policy_rejected_logps: log P_policy(y_l | x)   [batch]
+        ref_chosen_logps:      log P_ref(y_w | x)      [batch]
+        ref_rejected_logps:    log P_ref(y_l | x)      [batch]
+        beta:                  Temperature controlling preference strength.
+
+    Returns:
+        Scalar DPO loss (averaged over batch).
+    """
+    chosen_log_ratio = policy_chosen_logps - ref_chosen_logps
+    rejected_log_ratio = policy_rejected_logps - ref_rejected_logps
+    logits = beta * (chosen_log_ratio - rejected_log_ratio)
+    return -F.logsigmoid(logits).mean()
+
 
 torch.manual_seed(42)
 batch_size = 16

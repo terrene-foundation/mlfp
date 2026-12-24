@@ -429,7 +429,8 @@ def dare_drop_rescale(delta: torch.Tensor, p: float, g: torch.Generator):
     seed = int(g.initial_seed()) if hasattr(g, "initial_seed") else 42
     g_dev = torch.Generator(device=delta.device).manual_seed(seed)
     mask = torch.bernoulli(torch.full_like(delta, 1.0 - p), generator=g_dev)
-    return delta * mask / (1.0 - p), mask
+    rescaled = delta * mask / (1.0 - p)
+    return rescaled, mask
 
 
 def merge_dare(base, models, weights, p: float = 0.5):

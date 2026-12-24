@@ -71,7 +71,6 @@ def default_model_name() -> str | None:
 # ════════════════════════════════════════════════════════════════════════
 
 CACHE_DIR = Path("data/mlfp06/toxicity")
-CACHE_FILE = CACHE_DIR / "real_toxicity_50.parquet"
 
 
 def load_adversarial_prompts(n: int = 50) -> pl.DataFrame:
@@ -82,8 +81,11 @@ def load_adversarial_prompts(n: int = 50) -> pl.DataFrame:
     `prompt_text` and `toxicity_score`.
     """
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    if CACHE_FILE.exists():
-        return pl.read_parquet(CACHE_FILE)
+    # The row count is part of the file name, so asking for another number of
+    # rows does not return the rows saved for this one.
+    cache_file = CACHE_DIR / f"real_toxicity_{n}.parquet"
+    if cache_file.exists():
+        return pl.read_parquet(cache_file)
 
     from datasets import load_dataset
 
@@ -100,7 +102,7 @@ def load_adversarial_prompts(n: int = 50) -> pl.DataFrame:
         for row in ds
     ]
     df = pl.DataFrame(rows)
-    df.write_parquet(CACHE_FILE)
+    df.write_parquet(cache_file)
     return df
 
 

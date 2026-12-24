@@ -121,6 +121,7 @@ fair = fairness_summary(
 # Evidence from 8.3: the card and the measurements it was rendered from.
 evidence = json.loads(CARD_EVIDENCE_PATH.read_text()) if CARD_EVIDENCE_PATH.exists() else None
 card_auc = evidence["metrics"]["auc_roc"] if evidence else float("nan")
+card_threshold = evidence.get("decision_threshold") if evidence else None
 card_attributes = {r["attribute"] for r in evidence["fairness_summary"]} if evidence else set()
 
 # Thresholds used by 8.2's monitor (KS cut-off tightened for 33 features).
@@ -180,7 +181,9 @@ checklist = {
     "Calibrated: Brier beats the base-rate forecast": metrics["brier"] < no_skill_brier,
     "Conformal coverage within 2 pts of 90%": conformal["coverage"] >= 0.88,
     "Model card is on file, with its own measurements": card_matches_evidence(),
-    "Card describes THIS model (|ΔAUC| < 0.005)": bool(abs(card_auc - metrics["auc_roc"]) < 0.005),
+    "Card describes THIS model (|ΔAUC| < 0.005, same threshold)": bool(
+        abs(card_auc - metrics["auc_roc"]) < 0.005 and card_threshold == DECISION_THRESHOLD
+    ),
     "Card reports race, gender and age fairness": card_attributes == {"race", "gender", "age_band"},
     "Four-fifths rule: race and gender": bool(di["race"] >= 0.8 and di["gender"] >= 0.8),
     "Calibrated within every group (gap < 0.02)": bool((fair["max_calibration_gap"] < 0.02).all()),

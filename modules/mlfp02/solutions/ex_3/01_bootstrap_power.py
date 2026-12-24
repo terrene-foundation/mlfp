@@ -211,8 +211,9 @@ print(
 # bias (the bootstrap distribution may not be centred at the observed
 # statistic) and acceleration (the SE may vary with the parameter value).
 # For symmetric, well-behaved statistics like the mean, all three agree.
-# For medians, ratios, or skewed data, BCa gives narrower and more
-# accurate intervals.
+# For medians, ratios, or skewed data, BCa shifts the interval to follow
+# the skew and is usually more accurate. That does not make it narrower:
+# on skewed data it is often a little wider.
 
 # ── Checkpoint 2 ─────────────────────────────────────────────────────
 assert len(boot_diffs) == N_BOOTSTRAP, "Should have N_BOOTSTRAP resamples"

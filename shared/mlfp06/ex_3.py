@@ -3,9 +3,9 @@
 """
 Shared infrastructure for MLFP06 Exercise 3 — DPO Preference Alignment.
 
-Contains: UltraFeedback loading, DPO loss helper, GRPO advantage helper,
-visualisation utilities, output paths. Technique-specific code does NOT
-belong here.
+Contains: UltraFeedback loading, GRPO advantage helper, visualisation
+utilities, output paths. Technique-specific code does NOT belong here: the
+DPO loss is what Exercise 3.2 asks the student to write, so it lives there.
 """
 from __future__ import annotations
 
@@ -42,7 +42,6 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 DATA_CACHE = Path("data") / "mlfp06" / "ultrafeedback"
 DATA_CACHE.mkdir(parents=True, exist_ok=True)
-CACHE_FILE = DATA_CACHE / "ultrafeedback_2k.parquet"
 
 ADAPTER_OUTPUT_DIR = OUTPUT_DIR / "dpo_output"
 
@@ -57,9 +56,12 @@ def load_ultrafeedback(n_samples: int = 2000) -> pl.DataFrame:
 
     Columns: prompt, chosen, rejected. Cached as parquet after first load.
     """
-    if CACHE_FILE.exists():
-        print(f"Loading cached preference pairs from {CACHE_FILE}")
-        return pl.read_parquet(CACHE_FILE)
+    # The row count is part of the file name, so asking for another number of
+    # rows does not return the rows saved for this one.
+    cache_file = DATA_CACHE / f"ultrafeedback_{n_samples}.parquet"
+    if cache_file.exists():
+        print(f"Loading cached preference pairs from {cache_file}")
+        return pl.read_parquet(cache_file)
 
     print("Downloading UltraFeedback Binarized from HuggingFace (first run)...")
     from datasets import load_dataset
@@ -92,8 +94,8 @@ def load_ultrafeedback(n_samples: int = 2000) -> pl.DataFrame:
     rows = [_extract(r) for r in ds]
     rows = [r for r in rows if r["prompt"] and r["chosen"] and r["rejected"]]
     pref_data = pl.DataFrame(rows)
-    pref_data.write_parquet(CACHE_FILE)
-    print(f"Cached {pref_data.height} preference pairs to {CACHE_FILE}")
+    pref_data.write_parquet(cache_file)
+    print(f"Cached {pref_data.height} preference pairs to {cache_file}")
     return pref_data
 
 
@@ -103,36 +105,6 @@ def split_preferences(
     """Split preference pairs into train/eval."""
     n_train = int(pref_data.height * train_frac)
     return pref_data[:n_train], pref_data[n_train:]
-
-
-# ════════════════════════════════════════════════════════════════════════
-# DPO LOSS — canonical implementation (re-used across technique files)
-# ════════════════════════════════════════════════════════════════════════
-
-
-def dpo_loss(
-    policy_chosen_logps: torch.Tensor,
-    policy_rejected_logps: torch.Tensor,
-    ref_chosen_logps: torch.Tensor,
-    ref_rejected_logps: torch.Tensor,
-    beta: float = 0.1,
-) -> torch.Tensor:
-    """Compute the DPO loss from scratch.
-
-    Args:
-        policy_chosen_logps:   log P_policy(y_w | x)   [batch]
-        policy_rejected_logps: log P_policy(y_l | x)   [batch]
-        ref_chosen_logps:      log P_ref(y_w | x)      [batch]
-        ref_rejected_logps:    log P_ref(y_l | x)      [batch]
-        beta:                  Temperature controlling preference strength.
-
-    Returns:
-        Scalar DPO loss (averaged over batch).
-    """
-    chosen_log_ratio = policy_chosen_logps - ref_chosen_logps
-    rejected_log_ratio = policy_rejected_logps - ref_rejected_logps
-    logits = beta * (chosen_log_ratio - rejected_log_ratio)
-    return -F.logsigmoid(logits).mean()
 
 
 # ════════════════════════════════════════════════════════════════════════

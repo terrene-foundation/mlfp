@@ -87,7 +87,7 @@ cv = StratifiedKFold(n_splits=3, shuffle=True, random_state=42)
 N_SELECT = 12
 
 # Search on a seeded subsample (wrapper searches are O(d²) fits); the FINAL
-# evaluation of every selected set runs on the full frame.
+# evaluation of every selected set runs on a larger sample: 20,000 rows.
 rng = np.random.default_rng(42)
 search_idx = rng.choice(len(y), size=min(8000, len(y)), replace=False)
 X_search, y_search = X[search_idx], y[search_idx]
@@ -127,7 +127,7 @@ overlap_fb = ____
 print(f"\n  forward ∩ backward: {len(overlap_fb)} of {N_SELECT} features agree")
 print("[ok] Checkpoint 1 — three wrapper answers on the table")
 
-# ── VISUALISE — overlap + full-frame CV AUC of each set ──────────────────
+# ── VISUALISE — overlap + CV AUC of each set on 20,000 rows ──────────────
 # Final scoring on a seeded 20k-row evaluation subsample of the train split —
 # large enough that CV AUC differences of ~0.005 are real, small enough to run.
 eval_idx = rng.choice(len(y), size=min(20000, len(y)), replace=False)
@@ -147,7 +147,7 @@ sets = {"forward": fwd_set, "backward": bwd_set, "RFE": rfe_set}
 aucs = {name: cv_auc(cols) for name, cols in sets.items()}
 aucs[f"all {len(feature_cols)} (reference)"] = cv_auc(feature_cols)
 
-print("\n  5-fold CV AUC on the evaluation subsample (the honest scoreboard):")
+print(f"\n  5-fold CV AUC on {len(y_eval):,} sampled rows (the honest scoreboard):")
 for name, auc in aucs.items():
     print(f"    {name:<22} AUC {auc:.4f}  ({len(sets.get(name, feature_cols))} features)")
 
@@ -162,7 +162,7 @@ fig.add_trace(
     )
 )
 fig.update_layout(
-    title="Three wrappers, three answers — the full-frame CV scoreboard",
+    title=f"Three wrappers, three answers — CV scoreboard on {len(y_eval):,} rows",
     yaxis_title="5-fold CV AUC",
     yaxis_range=[0.5, 1.0],
 )
@@ -196,7 +196,7 @@ print(
     ✓ Forward selection vs backward elimination — direction changes the answer
     ✓ How both differ from RFE's importance-pruning (out-of-sample score
       vs fitted importances)
-    ✓ Searching on a subsample but SCORING the final sets on the full frame
+    ✓ Searching on 8,000 rows but SCORING the final sets on 20,000 rows
     ✓ Reading method disagreement as governance information
 
   Next: 08_correlation_and_automated_generation.py — the correlation-

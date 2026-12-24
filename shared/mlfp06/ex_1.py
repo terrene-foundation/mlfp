@@ -64,7 +64,6 @@ REFERENCE_PRICE_USD_PER_MTOK: float = 0.50
 
 CACHE_DIR = Path("data/mlfp06/sst2")
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
-CACHE_FILE = CACHE_DIR / "sst2_200.parquet"
 
 
 def load_sst2(n_rows: int = 200) -> pl.DataFrame:
@@ -72,8 +71,11 @@ def load_sst2(n_rows: int = 200) -> pl.DataFrame:
 
     Columns: text (str), label (positive|negative), label_id (0|1)
     """
-    if CACHE_FILE.exists():
-        return pl.read_parquet(CACHE_FILE)
+    # The row count is part of the file name, so asking for another number of
+    # rows does not return the rows saved for this one.
+    cache_file = CACHE_DIR / f"sst2_{n_rows}.parquet"
+    if cache_file.exists():
+        return pl.read_parquet(cache_file)
 
     from datasets import load_dataset
 
@@ -90,7 +92,7 @@ def load_sst2(n_rows: int = 200) -> pl.DataFrame:
         for row in ds
     ]
     df = pl.DataFrame(rows)
-    df.write_parquet(CACHE_FILE)
+    df.write_parquet(cache_file)
     return df
 
 

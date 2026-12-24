@@ -82,8 +82,8 @@ def fresh_model() -> TriageCNN:
 
 optimiser_builders: dict[str, callable] = {
     "SGD lr=0.01": lambda p: optim.SGD(p, lr=0.01),
-    # TODO: fill each builder — the key names the optimiser and its settings
-    # (AdamW also uses weight_decay=1e-4)
+    # TODO: fill each builder — the key names the optimiser. SGD uses lr=0.01
+    # and momentum=0.9; AdamW also uses weight_decay=1e-4
     "SGD+momentum": lambda p: ____,
     "Adam lr=1e-3": lambda p: ____,
     "AdamW lr=1e-3": lambda p: ____,

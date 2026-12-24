@@ -142,7 +142,7 @@ class PrepareCreditNode(Node):
 
 @register_node()
 class BayesianSearchNode(AsyncNode):
-    """HyperparameterSearch over TrainingPipeline on the dev frame."""
+    """HyperparameterSearch over TrainingPipeline on a sample of the dev frame."""
 
     def get_parameters(self) -> dict[str, NodeParameter]:
         return {
@@ -155,12 +155,16 @@ class BayesianSearchNode(AsyncNode):
 
     async def async_run(self, **kwargs: Any) -> dict[str, Any]:
         dev = pl.read_parquet(kwargs["dev_path"])
+        # Bayesian search is a teaching demo: cap its rows so the run finishes
+        # in minutes on a free Colab machine, not hours. Same lesson, same mechanics.
+        if dev.height > 8000:
+            dev = dev.sample(8000, seed=RANDOM_SEED)
         registry, conn = await build_training_registry()
         try:
             searcher = HyperparameterSearch(
                 pipeline=TrainingPipeline(feature_store=None, registry=registry)
             )
-            # TODO: run the async Bayesian search on the dev frame
+            # TODO: run the async Bayesian search on the dev sample
             # Hint: same engine method you used in 03_hyperparameter_search.py
             result = await searcher.____(
                 data=dev,
@@ -211,7 +215,7 @@ class TrainFinalNode(AsyncNode):
         }
 
     async def async_run(self, **kwargs: Any) -> dict[str, Any]:
-        dev = pl.read_parquet(kwargs["dev_path"])
+        dev = pl.read_parquet(kwargs["dev_path"])  # full dev frame for the final model
         registry, conn = await build_training_registry()
         try:
             result = await TrainingPipeline(feature_store=None, registry=registry).train(

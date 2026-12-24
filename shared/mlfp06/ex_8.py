@@ -67,7 +67,6 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 EVAL_CACHE_DIR = Path("data/mlfp06/mmlu")
 EVAL_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-EVAL_CACHE_FILE = EVAL_CACHE_DIR / "mmlu_100.parquet"
 
 
 # ════════════════════════════════════════════════════════════════════════
@@ -86,9 +85,12 @@ def load_mmlu_eval(n_rows: int = 100) -> pl.DataFrame:
     Returns:
         A polars DataFrame with at most ``n_rows`` shuffled MMLU questions.
     """
-    if EVAL_CACHE_FILE.exists():
-        print(f"Loading cached MMLU from {EVAL_CACHE_FILE}")
-        return pl.read_parquet(EVAL_CACHE_FILE)
+    # The row count is part of the file name, so asking for another number of
+    # rows does not return the rows saved for this one.
+    cache_file = EVAL_CACHE_DIR / f"mmlu_{n_rows}.parquet"
+    if cache_file.exists():
+        print(f"Loading cached MMLU from {cache_file}")
+        return pl.read_parquet(cache_file)
 
     print("Downloading cais/mmlu from HuggingFace...")
     from datasets import load_dataset
@@ -111,8 +113,8 @@ def load_mmlu_eval(n_rows: int = 100) -> pl.DataFrame:
             }
         )
     eval_data = pl.DataFrame(rows)
-    eval_data.write_parquet(EVAL_CACHE_FILE)
-    print(f"Cached {eval_data.height} MMLU rows to {EVAL_CACHE_FILE}")
+    eval_data.write_parquet(cache_file)
+    print(f"Cached {eval_data.height} MMLU rows to {cache_file}")
     return eval_data
 
 

@@ -884,7 +884,7 @@ Audience: working professionals; instructors must scaffold for both novices and 
 - `strategy="bayesian"` uses Optuna's TPE sampler; the other strategies are grid, random and successive_halving.
 - There is no cross-validation inside the search: each trial scores one holdout, so the winner is re-checked once on the untouched test frame.
 - Bayesian search usually finds good settings in fewer trials than random search because it concentrates trials where past trials scored well; how much it helps depends on the problem.
-- Exercise 3.7 compares 20 Bayesian trials with a 4-point grid on the same dev frame and validation rows.
+- Exercise 3.7 compares 20 Bayesian trials with a 4-point grid on the same 8,000-row sample of the dev frame, scored on the same validation rows.
 - Connects to nested CV: the inner loop of nested CV is hyperparameter search.
 - If beginners look confused: "Bayesian search is like a chess player who remembers every move they tried and only considers the promising ones next."
   **Transition**: "Once you find the best model, you must track it."

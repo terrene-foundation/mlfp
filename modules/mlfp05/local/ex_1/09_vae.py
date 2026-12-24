@@ -242,16 +242,22 @@ print("=" * 70)
 N_PATIENTS = 10_000
 patient_rng = np.random.default_rng(42)
 
-# TODO: Generate correlated patient features:
-# age ~ Normal(52, 15), clipped [21, 90]
-# gender ~ Binomial(1, 0.48)
-# bmi depends on age + gender + noise
-# systolic_bp depends on age + bmi + noise
-# diastolic_bp ~ 0.6 * systolic + noise
-# cholesterol depends on age + bmi + noise
-# hba1c depends on age + bmi + exponential noise
-# glucose ~ 18 * hba1c + noise
-# diagnosis ~ logistic(age, bmi, cholesterol, hba1c)
+# TODO: Generate correlated patient features. Every random draw comes from
+# patient_rng with size N_PATIENTS, in the order below. N(0, s) means normal
+# noise with mean 0 and standard deviation s. Clip to the range in brackets,
+# then convert each column with .astype(np.float32).
+#   age           normal, mean 52, standard deviation 15        [21, 90]
+#   gender        binomial, 1 trial, probability 0.48           (no clip)
+#   bmi           22 + 0.05*(age-40) + 1.2*gender + N(0, 3.5)   [16, 45]
+#   systolic_bp   100 + 0.4*(age-40) + 0.8*(bmi-24) + N(0, 12)  [85, 200]
+#   diastolic_bp  0.6*systolic_bp + N(0, 8)                     [55, 120]
+#   cholesterol   150 + 0.5*(age-40) + 1.5*(bmi-24) + N(0, 30)  [100, 350]
+#   hba1c         5.0 + 0.01*(age-40) + 0.05*(bmi-24)
+#                 + exponential noise with scale 0.4            [4, 14]
+#   glucose       18*hba1c + N(0, 15)                           [60, 300]
+#   diagnosis     binomial, 1 trial, probability 1 / (1 + exp(-logit)), where
+#                 logit = -6 + 0.03*(age-40) + 0.08*(bmi-24)
+#                         + 0.005*(cholesterol-200) + 0.5*(hba1c-5.5)
 age = ____
 gender = ____
 bmi = ____

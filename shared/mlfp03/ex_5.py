@@ -346,8 +346,13 @@ def _current_split() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, fl
 
 
 def _fingerprint(name: str) -> str:
-    """A short code that changes with the split, the strategy or its settings."""
-    digest = hashlib.sha256(f"{name} v{RECIPE_VERSION}".encode())
+    """A short code for what the saved probabilities were made with.
+
+    It changes with the strategy name, RECIPE_VERSION, DEFAULT_COSTS (one
+    strategy trains on them) and the split. It cannot see any other training
+    setting: raise RECIPE_VERSION when you change one.
+    """
+    digest = hashlib.sha256(f"{name} v{RECIPE_VERSION} {DEFAULT_COSTS}".encode())
     for part in _current_split()[:4]:
         digest.update(f"{part.dtype} {part.shape}".encode())
         digest.update(part.tobytes())

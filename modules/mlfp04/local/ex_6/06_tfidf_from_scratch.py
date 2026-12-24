@@ -98,7 +98,9 @@ print(f"Corpus: {N_DOCS:,} AG News documents (deduplicated subset)")
 
 def tokenize(doc: str) -> list[str]:
     """Lowercase tokens of 2+ word characters, stop words removed."""
-    return [t for t in TOKEN_RE.findall(doc.lower()) if t not in STOP_SET]
+    # TODO: find every token of the lowercased document, then drop stop words.
+    # Hint: TOKEN_RE.findall(...) returns a list; STOP_SET holds the stop words
+    return ____
 
 
 def build_count_matrix(
@@ -114,11 +116,10 @@ def build_count_matrix(
     df_counter: Counter[str] = Counter()
     for counts in per_doc:
         df_counter.update(counts.keys())  # each doc contributes 1 per term
-    vocab = sorted(
-        t
-        for t, df_t in df_counter.items()
-        if df_t >= min_df and df_t / len(documents) <= max_df
-    )
+    # TODO: the sorted list of terms that survive both pruning rules in the
+    # docstring: min_df is a number of documents, max_df a share of them.
+    # Hint: loop over df_counter.items(), which gives (term, document count)
+    vocab = ____
     index = {t: j for j, t in enumerate(vocab)}
     counts_matrix = np.zeros((len(documents), len(vocab)), dtype=np.float64)
     for row, counts in enumerate(per_doc):
@@ -126,7 +127,8 @@ def build_count_matrix(
             col = index.get(term)
             if col is not None:
                 counts_matrix[row, col] = n
-    df = (counts_matrix > 0).sum(axis=0)
+    # TODO: document frequency — for each column, how many rows are above zero
+    df = ____
     return vocab, counts_matrix, df
 
 
@@ -135,14 +137,20 @@ print(f"Vocabulary: {len(vocab):,} terms (min_df=3, max_df=0.95)")
 print(f"Count matrix: {C.shape} — {int((C > 0).sum()):,} non-zero entries")
 
 # Step 3 — sklearn's smoothed IDF and the TF-IDF weighting
-idf_scratch = np.log((1 + N_DOCS) / (1 + df)) + 1
-X_scratch = C * idf_scratch[np.newaxis, :]
+# TODO: the smoothed IDF from the theory section, one value per term, then
+# the count matrix with every column multiplied by its IDF.
+# Hint: np.log works on the whole df array; C is (docs, terms)
+idf_scratch = ____
+X_scratch = ____
 
 # Step 4 — L2 normalise each document row (empty rows would divide by zero;
 # guard them even though this corpus has none after dedup + stop-wording)
-row_norms = np.linalg.norm(X_scratch, axis=1, keepdims=True)
+# TODO: the L2 length of every row, kept as a (docs, 1) column
+# Hint: np.linalg.norm(..., axis=..., keepdims=True)
+row_norms = ____
 row_norms[row_norms == 0.0] = 1.0
-X_scratch = X_scratch / row_norms
+# TODO: scale every row to length 1
+X_scratch = ____
 
 
 # ════════════════════════════════════════════════════════════════════════
@@ -164,7 +172,8 @@ print(f"Max |from_scratch - sklearn| over {X_ref.size:,} weights: {max_diff:.3e}
 
 # Textbook variant on the SAME counts — see what smoothing changes
 tf_textbook = C / C.sum(axis=1, keepdims=True).clip(min=1)
-idf_textbook = np.log(N_DOCS / df)
+# TODO: the textbook IDF from the theory section (no smoothing, no + 1)
+idf_textbook = ____
 for term in ("market", "olympics"):
     j = vocab.index(term)
     print(
@@ -176,8 +185,8 @@ for term in ("market", "olympics"):
 # ── Checkpoint 1 ─────────────────────────────────────────────────────
 assert vocab_matches, "Task 3: from-scratch vocabulary must equal sklearn's exactly"
 assert max_diff < 1e-9, f"Task 3: TF-IDF weights must match sklearn to 1e-9 (got {max_diff:.2e})"
-nonzero = row_norms.flatten()
-assert np.allclose(nonzero[nonzero > 0], 1.0), "Task 3: rows must be unit L2 norm"
+nonzero_norms = np.linalg.norm(X_scratch, axis=1)
+assert np.allclose(nonzero_norms[nonzero_norms > 0], 1.0), "Task 3: rows must be unit L2 norm"
 print("\n[ok] Checkpoint 1 passed — from-scratch TF-IDF == sklearn to 1e-9\n")
 
 
@@ -194,9 +203,12 @@ print(f"Query: {QUERY} (in vocab: {query_set})")
 query_vec = np.zeros(len(vocab))
 for term in query_set:
     query_vec[vocab.index(term)] = 1.0
-query_vec = query_vec * idf_scratch
-query_vec = query_vec / np.linalg.norm(query_vec)
-tfidf_scores = X_scratch @ query_vec
+# TODO: weight the query by IDF, then scale it to length 1
+query_vec = ____
+query_vec = ____
+# TODO: one cosine score per document. Both sides have length 1, so the
+# cosine is just a matrix-vector product.
+tfidf_scores = ____
 
 
 def bm25_document_scores(query_terms: list[str], k1: float = 1.2, b: float = 0.75) -> np.ndarray:

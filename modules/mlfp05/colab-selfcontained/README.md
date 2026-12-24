@@ -12,15 +12,6 @@ Open any notebook in Google Colab. **No git clone, no FORK_URL, no sys.path setu
 6. Fill in the `____` blanks in subsequent cells
 7. Run the exercise end-to-end
 
-## What's different from `modules/mlfp05/colab/`
-
-| Feature              | `colab/`                        | `colab-selfcontained/`         |
-| -------------------- | ------------------------------- | ------------------------------ |
-| Needs git fork?      | Yes                             | No                             |
-| Needs FORK_URL edit? | Yes                             | No                             |
-| Size                 | ~30KB                           | ~130KB                         |
-| Best for             | Persistent work across sessions | Quick single-session exercises |
-
 ## Blanks to fill in
 
 Student version has `____` placeholders in model definitions, training loops, and visualisations. Fill them in and run the cell to see your result.

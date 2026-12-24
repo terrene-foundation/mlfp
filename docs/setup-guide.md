@@ -14,6 +14,8 @@ Best performance, full async support, all Kailash features including Nexus deplo
 - Python 3.13. `uv` downloads it if you do not have it
 - [uv](https://docs.astral.sh/uv/) package manager
 - 4GB+ RAM
+- About 9 GB of free disk space for the course files and the Python packages. Module 6 needs
+  more, because it also downloads language models
 
 ### Setup
 
@@ -81,7 +83,12 @@ No local setup required. Runs in browser with free GPU access.
 
 ### Setup
 
-1. Open any notebook from `modules/mlfp*/colab-selfcontained/` in Google Colab
+1. Open a notebook in Google Colab:
+   - Go to [colab.research.google.com](https://colab.research.google.com) and sign in with a Google account.
+   - Choose File → Open notebook, and then the GitHub tab.
+   - Type `terrene-foundation/mlfp` in the search field and press Enter.
+   - Choose a notebook from a `modules/mlfp*/colab-selfcontained/` folder. For example,
+     `modules/mlfp01/colab-selfcontained/ex_1.ipynb` is the first exercise.
 2. Run the first cell. It installs the packages that the notebook needs. The Kailash
    packages have the same versions as in `uv.lock`, because the lessons are checked
    with those versions. Do not remove the version numbers.

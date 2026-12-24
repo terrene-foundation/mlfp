@@ -1,113 +1,36 @@
 # MLFP05 Quiz — Deep Learning Mastery
 
-The MLFP05 quiz certifies that a learner can **build**, **debug**, and **prescribe fixes** for deep networks. It is designed for a free Colab T4 session and a single 90-minute sitting.
+In this quiz you **build** deep networks, **diagnose** one that does not learn, and **fix** another one. You need a free Colab T4 graphics card and about 90 minutes.
 
-## Structure
+## Questions
 
-Five questions, each scored pass / fail. Four of them test **build** (you write the model); one of them tests **prescribe** (you fix a broken model using the DL Diagnostics toolkit taught in Lesson 5 and summarised on deck slides 5C–5J).
+There are five questions. Each one is pass or fail.
 
-| #   | Skill                         | Dataset          | Threshold                         | Time      |
-| --- | ----------------------------- | ---------------- | --------------------------------- | --------- |
-| 1   | MLP from scratch              | MNIST            | test accuracy ≥ 0.95              | 10 min    |
-| 2   | Convolutional classifier      | MNIST            | test accuracy ≥ 0.97              | 15 min    |
-| 3   | LSTM on sequential signal     | synthetic halves | test accuracy ≥ 0.85              | 10 min    |
-| 4   | Diagnose a broken CNN         | MNIST            | name **Sigmoid saturation** + fix | 10 min    |
-| 5   | Train-and-prescribe — iterate | Fashion-MNIST    | 2 HEALTHY verdicts + test ≥ 0.82  | 30–45 min |
+| #   | What you do                       | Dataset             | You pass when                                                         | Time      |
+| --- | --------------------------------- | ------------------- | --------------------------------------------------------------------- | --------- |
+| 1   | Build a multi-layer perceptron    | MNIST               | test accuracy ≥ 0.95                                                  | 10 min    |
+| 2   | Build a convolutional classifier  | MNIST               | test accuracy ≥ 0.97                                                  | 15 min    |
+| 3   | Build an LSTM for a sequence      | generated sequences | test accuracy ≥ 0.85                                                  | 10 min    |
+| 4   | Find out why a CNN does not learn | MNIST               | your text names the cause, what it does, and a replacement            | 10 min    |
+| 5   | Improve a network until it passes | Fashion-MNIST       | `dead_neurons` and `loss_trend` are HEALTHY, and test accuracy ≥ 0.82 | 30–45 min |
 
-Total: **5 / 5** required for a course pass; 4 / 5 earns a conditional pass with instructor review.
+- **5 of 5**: you pass.
+- **4 of 5**: you pass on condition that your instructor reviews the question you failed.
 
-## How Grading Works
-
-Every question ends with a grading cell that calls a `check_qN(...)` function from
-`quiz_harness.py`. Each checker returns a `(passed, ...)` tuple and prints a message
-explaining why. The final cell in the notebook aggregates the five checkers into a
-submission summary so both learner and instructor see the same score.
-
-Q1, Q2, Q3 grade on an accuracy threshold after a capped number of epochs (3 for Q2,
-5 for Q1 and Q3). Q4 grades on a keyword match against the learner's free-text
-answer — the learner must name the cause and its mechanism (Sigmoid activations
-saturating so the gradient vanishes before the first conv layer) and a
-non-saturating replacement (ReLU / GELU / LeakyReLU / SiLU). Q5 grades on the output of
-kailash-ml's `DLDiagnostics.report()` — `dead_neurons` and `loss_trend` must be
-**HEALTHY** and test accuracy must be **≥ 0.82** on Fashion-MNIST after 3 epochs.
-`gradient_flow` is printed but advisory: the output layer of a 10-way softmax
-head trips the library's "exploding" cut-offs even on healthy runs.
-
-### Measured calibration (seed 0, 3 epochs, kailash-ml 2.2.2)
-
-| Model                                          | test_acc | gradient_flow        | dead_neurons     | loss_trend | Result |
-| ---------------------------------------------- | -------- | -------------------- | ---------------- | ---------- | ------ |
-| Q4 `Q4BrokenCNN` (Sigmoid ×4), MNIST           | 0.114    | CRITICAL — vanishing | WARNING, 83% sat | WARNING    | —      |
-| Q4 same CNN with GELU, MNIST                   | 0.989    | CRITICAL — advisory  | HEALTHY, 8%      | HEALTHY    | —      |
-| Q5 starter (ReLU, LR 0.1, no warmup)           | 0.100    | CRITICAL — exploding | WARNING, 100%    | HEALTHY    | FAIL   |
-| Q5 TARGET (GELU+LN+Kaiming, LR 5e-4, wu 300)   | 0.867    | CRITICAL — advisory  | HEALTHY, 0%      | HEALTHY    | PASS   |
-| Q5 starter, LR 5e-4 + warmup 300 only          | 0.859    | CRITICAL — advisory  | HEALTHY, 41%     | HEALTHY    | PASS   |
-| Q5 starter, Kaiming + LR 5e-4 + warmup 300     | 0.871    | CRITICAL — advisory  | WARNING, 55%     | HEALTHY    | FAIL   |
-
-Reading the table: the starter fails on accuracy and dead_neurons, not on
-loss_trend (with 3 epochs the library can only detect overfitting). ReLU
-layers zero roughly half their inputs by design, so ReLU-based Q5 answers sit
-near the 50% dead_neurons line and can flip between runs; the robust fix is a
-non-saturating, non-zeroing activation (GELU / LeakyReLU / SiLU).
+Questions 4 and 5 use the DL Diagnostics tools. The first part of the Module 5 slide deck, before Lesson 5.1, explains them.
 
 ## How to Run
 
-Learners open `mlfp05_quiz.ipynb` in Google Colab:
+1. Open `mlfp05_quiz.ipynb` in [Google Colab](https://colab.research.google.com): **File → Upload notebook**.
+2. Choose **Runtime → Change runtime type → T4 GPU**.
+3. Run the first three cells. They install the packages and load the quiz functions. You do not need any other file.
+4. Work through the questions from top to bottom.
+5. In question 5, change your model and train it again as often as you need.
+6. Run the last cell. It prints your score.
+7. Save the notebook with its results in your copy of the course repository. Then commit and push it.
 
-1. **Runtime → Change runtime type → T4 GPU** (free tier is sufficient).
-2. Run the setup cells. The notebook is self-contained: cell 0 installs
-   `kailash-ml` and friends, cell 1 carries `quiz_harness.py` inline — no git
-   clone and no `FORK_URL` to edit.
-3. Work through Q1 → Q5 top to bottom. Re-run Q5 Cell 2 as many times as needed
-   until `check_q5_pass` reports PASS.
-4. The final submission cell prints the aggregate score; learners commit and
-   push the completed notebook to their fork.
+## How Grading Works
 
-Instructors open `mlfp05_quiz_solutions.ipynb`, which is identical in structure
-but has all blanks filled in and the target Q5 architecture pre-wired.
+After each question, a cell checks your work. It prints PASS or FAIL and the reason. The checks are in `quiz_harness.py`, and the notebook has a copy of them. Do not change the cells marked DO NOT EDIT.
 
-## How to Grade a Submission
-
-1. Clone the learner's fork and open the submitted `mlfp05_quiz.ipynb` in a
-   Colab T4 session (or `.venv/bin/jupyter lab` locally).
-2. Run all cells. Every grading cell prints `PASS` or `FAIL` with the measured
-   accuracy or verdict severity. Total time on T4: ~8 minutes.
-3. The submission summary cell at the end prints `score: N/5`.
-4. Spot-check Q5 iteration count: the DL Diagnostics dashboard (printed
-   inline) reveals whether the learner iterated systematically or guessed
-   at random. Iteration history lives in notebook output so it survives
-   the submission intact.
-5. If any checker reports FAIL, read the inline hint. The checkers each point
-   at the specific deck slide (5C–5J) that explains the prescription.
-
-## Files
-
-| File                          | Audience   | What it does                                                                 |
-| ----------------------------- | ---------- | ---------------------------------------------------------------------------- |
-| `quiz_harness.py`             | both       | Reusable data loaders, training helpers, and `check_qN` grading functions.   |
-| `mlfp05_quiz.ipynb`           | learner    | Student notebook with blanks. Self-contained: harness inlined in cell 1.     |
-| `mlfp05_quiz_solutions.ipynb` | instructor | Identical structure, all blanks filled in.                                   |
-| `README.md`                   | instructor | This file.                                                                   |
-
-## Thresholds Source of Truth
-
-| Checker         | Source constant                | Rationale                                                                                  |
-| --------------- | ------------------------------ | ------------------------------------------------------------------------------------------ |
-| `check_q1`      | 0.95 (MNIST MLP)               | Textbook 2-layer MLP hits 0.97 in 5 epochs; 0.95 leaves room for off-by-one mistakes.      |
-| `check_q2`      | 0.97 (MNIST CNN)               | A 2-conv CNN hits 0.99 after 3 epochs; 0.97 rejects architectures that collapse dims.      |
-| `check_q3`      | 0.85 (halves task)             | A BoW MLP scores 0.50 on this task; a correctly-wired LSTM scores 0.95+.                   |
-| `check_q4`      | keyword match                  | 2 of {sigmoid, saturat*, vanish*} + one of {ReLU, GELU, SiLU, ELU} family.                 |
-| `check_q5_pass` | `Q5_TEST_ACC_THRESHOLD = 0.82` | TARGET architecture reliably hits 0.87 in 3 epochs on Fashion-MNIST; 0.82 leaves headroom. |
-
-All thresholds live in `quiz_harness.py` as named constants so they can be
-audited and updated in one place.
-
-## Editing the Harness
-
-Both notebooks carry `quiz_harness.py` inline in cell 1 so they run in Colab
-without a clone. After any edit to `quiz_harness.py`, re-inline it:
-
-```bash
-.venv/bin/python scripts/sync_quiz_notebooks.py modules/mlfp05/quiz          # rewrite cell 1
-.venv/bin/python scripts/sync_quiz_notebooks.py modules/mlfp05/quiz --check  # drift check only
-```
+In question 5, `gradient_flow` is only information. It can stay CRITICAL when your model is good.

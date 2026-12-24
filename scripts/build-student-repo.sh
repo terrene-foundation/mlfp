@@ -18,6 +18,16 @@ TARGET="${1:?Usage: $0 [--sync] <target-directory>}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SOURCE="$(cd "$SCRIPT_DIR/.." && pwd)"
 
+if [ $# -gt 1 ]; then
+    echo "Error: give one target directory."
+    exit 1
+fi
+# --sync deletes files, so the target must be a student repository.
+if [ "$SYNC_MODE" = true ] && { ! grep -qs '^name = "mlfp"' "$TARGET/pyproject.toml" || [ -e "$TARGET/scripts" ]; }; then
+    echo "Error: $TARGET is not a student repository. Build it first, without --sync."
+    exit 1
+fi
+
 if [ "$SYNC_MODE" = false ] && [ -d "$TARGET" ] && [ "$(ls -A "$TARGET" 2>/dev/null)" ]; then
     echo "Error: $TARGET exists and is not empty. Use --sync to update an existing repo."
     exit 1
@@ -28,6 +38,8 @@ echo "  Source: $SOURCE"
 echo "  Target: $TARGET"
 
 mkdir -p "$TARGET"
+# An absolute path, because `cd` can go elsewhere if CDPATH is set.
+TARGET="$(CDPATH= cd -- "$TARGET" && pwd -P)"
 
 # ── Data (custom datasets only — standard ones auto-download) ──
 echo "Syncing data/..."
@@ -64,9 +76,11 @@ for module_dir in "$SOURCE"/modules/mlfp*/; do
     # solutions/ — reference solutions (students can consult after attempting)
     [ -d "$module_dir/solutions" ] && rsync -a --delete --exclude='__pycache__' "$module_dir/solutions/" "$dest/solutions/"
 
-    # quiz/ — graded assessments (exclude *_solutions.ipynb + quiz_harness_solutions)
-    [ -d "$module_dir/quiz" ] && rsync -a --delete \
+    # quiz/ — graded assessments. NEVER ship the answers: *_solutions.ipynb and
+    # INSTRUCTOR.md (answers, passing configurations, grading guide).
+    [ -d "$module_dir/quiz" ] && rsync -a --delete --delete-excluded \
         --exclude='*_solutions.ipynb' \
+        --exclude='INSTRUCTOR.md' \
         --exclude='_solutions/' \
         --exclude='__pycache__' \
         "$module_dir/quiz/" "$dest/quiz/"
@@ -81,7 +95,7 @@ for module_dir in "$SOURCE"/modules/mlfp*/; do
     #   - grading_harness.py / _*.py  instructor-only grading internals (how the
     #                     grader builds secret held-out inputs)
     if [ -d "$module_dir/assessment" ]; then
-        rsync -a --delete \
+        rsync -a --delete --delete-excluded \
             --exclude='__pycache__' \
             --exclude='solution.py' \
             --exclude='grader.py' \
@@ -130,18 +144,20 @@ if [ -f "$SOURCE/README-student.md" ]; then
 fi
 
 # ── Clean artifacts ──
-find "$TARGET" -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true
-find "$TARGET" -name ".DS_Store" -delete 2>/dev/null || true
-find "$TARGET" -name "*.pyc" -delete 2>/dev/null || true
+# Search from inside the target: its own path may contain a name such as
+# .claude, and that must not match.
+cd "$TARGET"
+find . -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true
+find . -name ".DS_Store" -delete 2>/dev/null || true
+find . -name "*.pyc" -delete 2>/dev/null || true
 
 # ── Safety scrub: stray secrets / COC artifacts / built models must never ship ──
 # (.env.example is intentionally kept as a template; only real .env is scrubbed.)
-find "$TARGET" -name ".env" -delete 2>/dev/null || true
-find "$TARGET" -name "*.onnx" -delete 2>/dev/null || true
-find "$TARGET" -path "*/.claude/*" -delete 2>/dev/null || true
-find "$TARGET" -type d -name ".claude" -exec rm -rf {} + 2>/dev/null || true
-find "$TARGET" -type d -name ".coc" -exec rm -rf {} + 2>/dev/null || true
-find "$TARGET" -type d -name ".kailash_ml" -exec rm -rf {} + 2>/dev/null || true
+find . -name ".env" -delete 2>/dev/null || true
+find . -name "*.onnx" -delete 2>/dev/null || true
+find . -type d -name ".claude" -exec rm -rf {} + 2>/dev/null || true
+find . -type d -name ".coc" -exec rm -rf {} + 2>/dev/null || true
+find . -type d -name ".kailash_ml" -exec rm -rf {} + 2>/dev/null || true
 
 # ── Summary ──
 echo ""
@@ -149,7 +165,7 @@ echo "=== Student repo $([ "$SYNC_MODE" = true ] && echo "synced" || echo "built
 echo "Location: $TARGET"
 echo ""
 echo "Modules:"
-for mod_dir in "$TARGET"/modules/mlfp*/; do
+for mod_dir in modules/mlfp*/; do
     mod=$(basename "$mod_dir")
     exercises=$(find "$mod_dir/local" -name "*.py" 2>/dev/null | wc -l | tr -d ' ')
     notebooks=$(find "$mod_dir/colab-selfcontained" -name "*.ipynb" 2>/dev/null | wc -l | tr -d ' ')

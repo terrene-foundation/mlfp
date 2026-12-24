@@ -170,8 +170,8 @@ BASE_PACKAGES = (
     "httpx",
 )
 
-# Imports that work on every Colab machine without installing anything.
-COLAB_IMPORTS = {"IPython", "PIL", "datasets", "matplotlib", "requests", "torch", "torchvision"}
+# Imports that every notebook program has without installing anything.
+COLAB_IMPORTS = {"IPython"}
 
 # Import name -> pip package, for imports that neither of the above provides.
 # tests/test_notebook_generator.py fails when a notebook imports something that
@@ -186,26 +186,33 @@ IMPORT_PACKAGES = {
     "kaizen_agents": "kaizen-agents",
     "bertopic": "bertopic",
     "catboost": "catboost",
+    "datasets": "datasets",
     "gymnasium": "gymnasium",
     "hdbscan": "hdbscan",
     "imblearn": "imbalanced-learn",
     "lime": "lime",
+    "matplotlib": "matplotlib",
     "mcp": "mcp",
     "mlxtend": "mlxtend",
     "peft": "peft",
     "safetensors": "safetensors",
     "shap": "shap",
     "torch_geometric": "torch-geometric",
+    "torchvision": "torchvision",
     "transformers": "transformers",
     "yfinance": "yfinance",
 }
 
-# Kailash classes that need one more package, but only ask for it once they run.
-ENGINE_PACKAGES = {"HyperparameterSearch": "optuna", "BaseAgent": "ollama"}
+# Classes and functions that need one more package, but only ask for it once they
+# run. The first two are from Kailash; load_hf is in shared/data_loader.py.
+ENGINE_PACKAGES = {"HyperparameterSearch": "optuna", "BaseAgent": "ollama", "load_hf": "datasets"}
 
 
 def _is_import_guard(node: ast.AST) -> bool:
-    """True for `if TYPE_CHECKING:` and for `try:` with `except ImportError:`."""
+    """True for `if TYPE_CHECKING:`, `try:` with `except ImportError:`, and a
+    function in ENGINE_PACKAGES, whose package is only installed if it is used."""
+    if isinstance(node, ast.FunctionDef):
+        return node.name in ENGINE_PACKAGES
     if isinstance(node, ast.If):
         return "TYPE_CHECKING" in ast.unparse(node.test)
     return isinstance(node, ast.Try) and any(
@@ -216,8 +223,8 @@ def _is_import_guard(node: ast.AST) -> bool:
 def third_party_imports(source: str, *, skip_guarded: bool = False) -> set[str]:
     """Top-level names of the packages that `source` imports, at any depth.
 
-    `skip_guarded` leaves out imports the code can do without: type-only ones,
-    and those in a `try:` that handles ImportError.
+    `skip_guarded` leaves out imports the code can do without: see
+    `_is_import_guard`.
     """
     names: set[str] = set()
     to_do: list[ast.AST] = [ast.parse(_strip_magics(source))]
@@ -228,7 +235,7 @@ def third_party_imports(source: str, *, skip_guarded: bool = False) -> set[str]:
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
             names.add(node.module.split(".")[0])
         elif skip_guarded and _is_import_guard(node):
-            to_do += node.orelse
+            to_do += getattr(node, "orelse", [])
         else:
             to_do += ast.iter_child_nodes(node)
     return names - set(sys.stdlib_module_names) - {"shared"}

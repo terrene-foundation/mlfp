@@ -138,15 +138,19 @@ async def generate_embedding(text: str) -> list[float]:
     return list(vectors[0])
 
 
-async def embed_many(texts: list[str]) -> list[list[float]]:
-    """Embed a batch of texts via a single Ollama embedding call.
+async def embed_many(texts: list[str], batch_size: int = 32) -> list[list[float]]:
+    """Embed many texts, ``batch_size`` of them per call to Ollama.
 
-    The embedding adapter batches internally, which is much faster than
-    one call per text.
+    One call for several texts is much faster than one call per text. But the
+    adapter gives up on a call that takes longer than two minutes, and hundreds
+    of texts in one call can take longer than that without a GPU.
     """
     embedder = make_embedder()
-    vectors = await embedder.embed(texts)
-    return [list(v) for v in vectors]
+    vectors: list[list[float]] = []
+    for start in range(0, len(texts), batch_size):
+        batch = await embedder.embed(texts[start : start + batch_size])
+        vectors.extend(list(v) for v in batch)
+    return vectors
 
 
 def cosine_similarity(a: list[float], b: list[float]) -> float:

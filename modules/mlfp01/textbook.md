@@ -38,7 +38,7 @@ Those are the concrete skills. Underneath them sits a more important outcome: yo
 
 **Practically, you will need:**
 
-- A computer with Python 3.11+ installed, or a Google account so you can run the exercises on Colab. No paid subscriptions are required.
+- A computer with Python 3.13 (the setup installs it), or a Google account so you can run the exercises on Colab. No paid subscriptions are required.
 - The `mlfp` repository checked out locally, or the module-1 exercise notebook on Colab.
 - The ability to run one command in a terminal: `uv sync` (or `pip install -e .` if you prefer). If that sentence was terrifying, skip the local option and go straight to Colab — everything in this chapter runs there.
 - A willingness to type code into a file or a cell and press Enter. You cannot learn programming by reading alone; every worked example in this chapter is designed for you to copy, run, and modify.

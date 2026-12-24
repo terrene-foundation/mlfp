@@ -9,7 +9,7 @@
 ML Foundations for Professionals (MLFP) is an open-source ML engineering course from [Terrene Open Academy](https://terrene.foundation), powered by the [Kailash Python SDK](https://github.com/terrene-foundation/kailash-py). It takes working professionals from their first line of Python to production-grade ML systems with language models and agentic workflows — every step backed by rigorous mathematical derivations.
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/Python-3.13%2B-green.svg)](https://python.org)
+[![Python](https://img.shields.io/badge/Python-3.13-green.svg)](https://python.org)
 [![Data](https://img.shields.io/badge/Data-Polars%20Native-orange.svg)](https://pola.rs)
 
 ---
@@ -88,6 +88,7 @@ Modules 5 and 6 train larger models. Use a graphics card for them, because some 
 ## Quick Start
 
 ```bash
+git lfs install  # Git LFS downloads the PDF files
 git clone https://github.com/terrene-foundation/mlfp.git
 cd mlfp
 uv venv && uv sync
@@ -154,8 +155,8 @@ mlfp/
       speaker-notes.md            MASTER speaker notes (markdown)
       textbook.md                 MASTER textbook chapter (markdown, ~4000 lines)
       index.html                  Module landing page with lesson TOC
-      solutions/ex_1-8.py         Exercise solutions (instructor reference)
-      local/ex_1-8.py             Scaffolded fill-in-the-blank (learner)
+      solutions/                  Exercise solutions (instructor reference)
+      local/                      Scaffolded fill-in-the-blank (learner)
       colab-selfcontained/        Colab notebooks (student, self-contained)
       colab-selfcontained-solutions/ Colab notebooks (instructor, self-contained)
       assessment/                 End-of-module test

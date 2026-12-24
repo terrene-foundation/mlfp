@@ -132,7 +132,7 @@ You start with ready-made tools from `kailash-ml` and meet the other packages wh
 | --------------------------------- | ----------------------------------------------------------- | ---------------------------------------- |
 | `kailash-ml`                      | Data profiling, training, tracking and monitoring of models | 1.6 to 5.8, and 6.8                      |
 | `kailash-dataflow`                | Database storage                                            | 2.8 (behind the feature store), 3.7, 3.8 |
-| `kailash` (Core SDK)              | Workflows and database connections                          | Connections from 3.1; workflows in 3.7   |
+| `kailash` (Core SDK)              | Workflows, database connections and access control          | Connections from 3.1; workflows in 3.7; access tokens and rate limits in 6.8 |
 | `kailash-kaizen`, `kaizen-agents` | LLM calls, structured output and agents                     | 6.1, 6.3 to 6.8                          |
 | `kailash-align`                   | Fine-tuning and alignment of language models                | 6.2, 6.3, 6.8                            |
 | `kailash-mcp`                     | Tools that agents can call through MCP                      | 6.6                                      |
@@ -157,15 +157,15 @@ Every exercise comes in two formats with the same tasks and hints.
 
 | Format                      | Where                                 | What you need                                    |
 | --------------------------- | ------------------------------------- | ------------------------------------------------ |
-| **VS Code** (`.py`)         | `modules/mlfpNN/local/`               | Python 3.13 or later, and the installation below |
+| **VS Code** (`.py`)         | `modules/mlfpNN/local/`               | The installation below, and a graphics card for some exercises in Modules 5 and 6 |
 | **Google Colab** (`.ipynb`) | `modules/mlfpNN/colab-selfcontained/` | A browser and a Google account                   |
 
-The Colab notebooks install their own packages and bring their helper files with them. Choose a T4 graphics card in Colab for Modules 5 and 6. Without one, training is slow.
+The Colab notebooks install their own packages and bring their helper files with them. In Modules 5 and 6, some exercises take hours without a graphics card. In Colab, choose a T4 graphics card for these modules. If your own computer has no graphics card, use Colab for them.
 
 To read and to teach, each module has:
 
-- a slide deck, a textbook chapter and notes, as web pages for each lesson and as PDF files in `modules/mlfpNN/readings/`;
-- for instructors, speaker notes with timing for each slide, and complete solutions in both formats.
+- a slide deck and a textbook chapter, as web pages for each lesson and as PDF files in `modules/mlfpNN/readings/`;
+- for instructors, speaker notes with timing for each slide, also as web pages and a PDF file, and complete solutions in both formats.
 
 ## Data
 
@@ -203,10 +203,15 @@ The full instructions and grading rubrics are in [`docs/assessment/`](assessment
 
 ## Installation
 
-You need this only for the VS Code format. First install [uv](https://docs.astral.sh/uv/), a free tool that manages Python packages. It also downloads Python 3.13 if you do not have it.
+You need this only for the VS Code format. First install these free tools:
+
+- [Git](https://git-scm.com/downloads), which downloads the course;
+- [Git LFS](https://git-lfs.com), which Git needs to download the PDF files;
+- [uv](https://docs.astral.sh/uv/), which installs the Python packages. It also downloads Python 3.13 if you do not have it.
 
 ```bash
 # Get the course
+git lfs install
 git clone https://github.com/terrene-foundation/mlfp.git
 cd mlfp
 

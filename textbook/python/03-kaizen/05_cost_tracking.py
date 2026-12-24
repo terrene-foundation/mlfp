@@ -91,7 +91,8 @@ assert math.isclose(delegate.budget_remaining, 1.0 - 0.0105)
 # Note: use a new Delegate for each task if you need this figure to be
 # accurate. When you call run() again on the same Delegate, it adds the
 # token total of the whole session again, not only the new tokens. The
-# estimate is then higher than the real cost.
+# estimate is then higher than the real cost. But a new Delegate starts at
+# zero, so keep your own total for all tasks (section 6).
 
 reused = Delegate(
     model=DEMO_MODEL,
@@ -105,7 +106,8 @@ assert math.isclose(reused.consumed_usd, 0.0315), "Two runs cost only $0.0210"
 # ── 3. BudgetExhausted event ────────────────────────────────────────
 # The budget is compared with the cost of the runs that have FINISHED.
 # So the run that crosses the limit still completes, and may cost more than
-# the budget. The next run is refused before the model is called.
+# the budget. The next run of the same Delegate is refused before the model
+# is called.
 
 adapter = ScriptedAdapter(prompt_tokens=1000, completion_tokens=500)
 small = Delegate(model=DEMO_MODEL, adapter=adapter, budget_usd=0.01)
@@ -155,28 +157,42 @@ zero_budget = Delegate(model=DEMO_MODEL, adapter=adapter, budget_usd=0.0)
 refused = asyncio.run(collect(zero_budget, "Hello"))
 assert isinstance(refused[0], BudgetExhausted)
 
-# ── 6. Production pattern: budget per request ───────────────────────
-# In production, create a new Delegate, with its own budget, per request.
-# Limit the size of a single run with max_turns, because the budget is only
-# checked between runs.
+# ── 6. Production pattern: keep your own total ──────────────────────
+# In production, create a new Delegate per request. Each one starts at zero
+# and runs once, so its budget_usd would never refuse a request. Keep your own
+# total for all requests, and check it before each one.
+#
+# This is a help, not a hard limit. The request that crosses the limit still
+# completes, and so do requests that run at the same time. Limit the size of a
+# single run with max_turns. A real app keeps the total in a database, because
+# a variable is lost when the program stops.
+
+TOTAL_BUDGET_USD = 0.003
+total_spent_usd = 0.0
 
 
 async def handle_request(prompt: str) -> str:
-    """Answer one request with its own budget."""
+    """Answer one request, unless the total budget is used up."""
+    global total_spent_usd
+    if total_spent_usd >= TOTAL_BUDGET_USD:
+        return "The total budget is used up"
     request_delegate = Delegate(
         model=DEMO_MODEL,
         adapter=ScriptedAdapter(prompt_tokens=200, completion_tokens=100),
-        budget_usd=0.50,
         max_turns=5,
     )
+    answer = "No answer"
     async for event in request_delegate.run(prompt):
-        if isinstance(event, BudgetExhausted):
-            return "Request exceeded cost limit"
         if isinstance(event, TurnComplete):
-            return event.text
-    return "No answer"
+            answer = event.text
+    total_spent_usd += request_delegate.consumed_usd
+    return answer
 
 
-assert asyncio.run(handle_request("Hello")) == "Done."
+# Each request costs an estimated $0.0021. The second one crosses the limit
+# and still completes. The third one is refused.
+answers = [asyncio.run(handle_request("Hello")) for _ in range(3)]
+assert answers == ["Done.", "Done.", "The total budget is used up"]
+assert math.isclose(total_spent_usd, 0.0042)
 
 print("PASS: 03-kaizen/05_cost_tracking")

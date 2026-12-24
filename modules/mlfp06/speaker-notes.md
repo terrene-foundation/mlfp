@@ -1100,7 +1100,7 @@ The deck opens with a 15-slide Observatory section (slides 6–20): six diagnost
 
 - A ConstraintEnvelopeConfig defines the boundaries of what a role can do: five canonical dimensions — Financial, Operational, Temporal, Data Access, Communication — plus a confidentiality clearance and a delegation-depth cap.
 - Say the default out loud, plainly: "The installed PACT (0.14) is fail-OPEN for roles with no envelope and for addresses not in the org: verify_action auto-approves them with 'No envelope constraints — action permitted'. The envelope is what CREATES the deny path. Attach an envelope to every role with engine.set_role_envelope(...) before you rely on any denial."
-- Monotonic tightening: "Child envelopes must be ≤ parent on every dimension. They can only add restrictions, never loosen. This prevents privilege escalation."
+- Monotonic tightening: "Child envelopes must be ≤ parent on every dimension. They can only add restrictions, never loosen. That is the rule you design to. validate_tightening checks most of it, but it does not compare the action limits per hour and per day, and it misses most limits that the child leaves empty. Check those yourself."
 - One API trap: "RoleEnvelope.validate_tightening is KEYWORD-ONLY. Call it positionally and you get TypeError, not MonotonicTighteningError — and inside pytest.raises that TypeError escapes."
 - "If beginners look confused": "An operating envelope is like a job description with hard limits. The agent can do anything within the envelope, but nothing outside it."
 - "If experts look bored": "The lattice of envelopes forms a partial order under tightening. The framework catches violations at construction time via validate_tightening — structural, not runtime, enforcement."

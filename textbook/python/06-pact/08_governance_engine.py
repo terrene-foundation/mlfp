@@ -184,7 +184,8 @@ low_cost_verdict = engine.verify_action(
 )
 assert low_cost_verdict.allowed is True
 
-# Above requires_approval_above_usd (5000) the action waits for a human.
+# Above requires_approval_above_usd (5000) the answer is "held". The engine
+# does not ask anyone: do not run the action until a person has approved it.
 held_verdict = engine.verify_action("D1-R1-T1-R1", "provision", {"cost": 6000.0})
 assert held_verdict.level == "held"
 assert held_verdict.allowed is False

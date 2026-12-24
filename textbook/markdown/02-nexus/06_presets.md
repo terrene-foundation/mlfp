@@ -50,7 +50,7 @@ A factory can also return nothing. The metrics middleware, for example, is added
 | `app.plugins`                     | --                                                                    | `dict`                    | Installed plugins by name                             |
 | `NexusEngine.builder()`           | --                                                                    | `NexusEngineBuilder`      | Start building a NexusEngine                          |
 | `.preset(p)`                      | `p: Preset`                                                           | builder                   | Set preset on builder                                 |
-| `.bind(addr)`                     | `addr: str`                                                           | builder                   | Set bind address                                      |
+| `.bind(addr)`                     | `addr: str`                                                           | builder                   | Set the port. A firewall must limit who can connect   |
 | `.config(**kwargs)`               | keyword args                                                          | builder                   | Set Nexus config                                      |
 | `.build()`                        | --                                                                    | `NexusEngine`             | Build the engine                                      |
 | `.enterprise(config)`             | `EnterpriseMiddlewareConfig`                                          | builder                   | Set enterprise config                                 |
@@ -181,6 +181,8 @@ assert engine.bind_addr == "0.0.0.0:8080"
 
 The builder pattern provides fluent configuration for production deployments.
 
+> **Security warning:** the engine uses only the **port** of `bind()`. In this version the server listens on every network interface (`0.0.0.0`), even if you ask for `127.0.0.1`. Use a firewall to keep the port private.
+
 ### Step 6: EnterpriseMiddlewareConfig
 
 ```python
@@ -269,7 +271,7 @@ assert "double" in engine.nexus._workflows
 
 2. **NexusConfig Defaults**: Create a `NexusConfig()` with no arguments. Print all default values. Which settings are development-friendly? Which are security-conscious?
 
-3. **Engine Builder**: Build a `NexusEngine` with the `ENTERPRISE` preset, a bind address of `"0.0.0.0:443"`, and `rate_limit_rpm=1000`. Use `enforced_limit()` from Step 6 to find the limit the server really uses. Then change your code so that it is 1000.
+3. **Engine Builder**: Build a `NexusEngine` with the `ENTERPRISE` preset, the port 443, and `rate_limit_rpm=1000`. Use `enforced_limit()` from Step 6 to find the limit the server really uses. Then change your code so that it is 1000.
 
 ## Key Takeaways
 

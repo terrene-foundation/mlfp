@@ -67,6 +67,10 @@
 app = Nexus(api_port=8000, enable_durability=False)
 register_sse_endpoint(app)</code></pre>
 
+  <div class="warning">
+    <strong>Security warning:</strong> by default, <code>/events/stream</code> has no login check. Anyone who can reach the port can read every event, and the event in Step 2 carries a user name. So install <code>NexusAuthPlugin</code> before you call <code>app.start()</code>, and keep personal data out of your events. Chapter 6 explains the plugin in Step 4.
+  </div>
+
   <h3>Step 2: Publish Events</h3>
   <pre><code class="language-python">from nexus.events import EventBus, NexusEvent, NexusEventType
 
@@ -144,6 +148,7 @@ assert events_delivered(start_the_bus=True) == 1</code></pre>
     <li>SSE format: <code>data: {json}\n\n</code> with 15s keepalive.</li>
     <li>Optional <code>?event_type=</code> query parameter for server-side filtering.</li>
     <li>EventBus stores bounded history and drops the oldest events first.</li>
+    <li>The endpoint has no login check until you install <code>NexusAuthPlugin</code>.</li>
   </ul>
 
   <div class="nav">

@@ -205,6 +205,21 @@ assert send(saas_app, "GET", "/metrics").status_code == 200  # Open to everyone
 # Block that port with a firewall, or do not publish it from your container.
 assert saas_app._mcp_server.auth_provider is None
 
+# This server has enable_auth=True. It still lists its tools for a visitor who
+# sends no login.
+auth_app = Nexus(
+    api_port=8003, mcp_port=3003, enable_auth=True, enable_durability=False
+)
+
+
+@auth_app.handler("hello", description="Say hello")
+async def hello() -> dict:
+    return {"message": "Hello!"}
+
+
+tool_list = asyncio.run(auth_app._mcp_server._handle_list_tools({}, request_id=1))
+assert [tool["name"] for tool in tool_list["result"]["tools"]] == ["hello"]
+
 # ── 9. NexusEngine builder pattern ─────────────────────────────────
 # NexusEngine wraps Nexus with enterprise middleware and a fluent
 # builder API. This matches kailash-rs NexusEngine for cross-SDK
@@ -236,6 +251,10 @@ engine = (
 assert isinstance(engine, NexusEngine)
 assert isinstance(engine.nexus, Nexus)
 assert engine.bind_addr == "0.0.0.0:8080"
+
+# WARNING: the engine uses only the PORT of bind(). In this version the server
+# listens on every network interface (0.0.0.0), even if you ask for 127.0.0.1.
+# Use a firewall to keep the port private.
 
 # ── 11. EnterpriseMiddlewareConfig ─────────────────────────────────
 # For more control, pass an explicit EnterpriseMiddlewareConfig to the
@@ -317,7 +336,7 @@ engine.register("double", wb.build(name="double"))
 assert "double" in engine.nexus._workflows
 
 # ── 13. Zero-config NexusEngine ────────────────────────────────────
-# The simplest NexusEngine: no preset, default bind address.
+# The simplest NexusEngine: no preset, default port.
 
 simple = NexusEngine.builder().config(enable_durability=False).build()
 assert isinstance(simple, NexusEngine)

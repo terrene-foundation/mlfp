@@ -154,6 +154,10 @@ engine = (
 assert isinstance(engine.nexus, Nexus)
 assert engine.bind_addr == "0.0.0.0:8080"</code></pre>
 
+  <div class="warning">
+    <strong>Security warning:</strong> the engine uses only the <strong>port</strong> of <code>bind()</code>. In this version the server listens on every network interface (<code>0.0.0.0</code>), even if you ask for <code>127.0.0.1</code>. Use a firewall to keep the port private.
+  </div>
+
   <h3>Step 6: EnterpriseMiddlewareConfig</h3>
   <pre><code class="language-python">from nexus.engine import EnterpriseMiddlewareConfig
 

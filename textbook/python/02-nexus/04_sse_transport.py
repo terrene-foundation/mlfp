@@ -42,6 +42,39 @@ register_sse_endpoint(app)
 # The endpoint is now registered on the HTTP transport.
 # It will be available at GET /events/stream when the server starts.
 # But it sends no events until you also start the EventBus: see section 11.
+#
+# SECURITY: by default, /events/stream has no login check. Anyone who can reach
+# the port can read every event, and the event in section 5 carries a user
+# name. So install NexusAuthPlugin before you call app.start(), and keep
+# personal data out of your events. Section 8 of 06_presets.py explains the
+# plugin. With it, a request without a login token gets a 401 answer.
+
+import asyncio
+import secrets
+
+import httpx
+
+from nexus.auth import JWTConfig, NexusAuthPlugin
+
+protected = Nexus(api_port=8001, enable_durability=False)
+register_sse_endpoint(protected)
+protected.add_plugin(
+    NexusAuthPlugin.basic_auth(jwt=JWTConfig(secret=secrets.token_urlsafe(32)))
+)
+
+
+async def read_events_without_token() -> int:
+    """Ask for the events inside this process, and return the status code."""
+    transport = httpx.ASGITransport(app=protected.fastapi_app)
+    async with httpx.AsyncClient(
+        transport=transport, base_url="http://localhost"
+    ) as client:
+        # An open stream never ends, so give up after 10 seconds
+        async with asyncio.timeout(10):
+            return (await client.get("/events/stream")).status_code
+
+
+assert asyncio.run(read_events_without_token()) == 401
 
 # ── 3. EventBus SSE URL ───────────────────────────────────────────
 # The EventBus class has a static method that returns the canonical
@@ -135,7 +168,6 @@ assert isinstance(history_filtered, list)
 # predicate that matches the event_type value.
 
 # Verify subscribe and subscribe_filtered exist on EventBus
-import asyncio
 
 # subscribe() returns an asyncio.Queue for all events
 q_all = bus.subscribe()
@@ -189,6 +221,7 @@ assert events_delivered(start_the_bus=True) == 1
 # - SSE format: "data: {json}\n\n" with 15s keepalive
 # - Optional ?event_type= query param for server-side filtering
 # - EventBus stores bounded history (default 256 events)
+# - The endpoint has no login check until you install NexusAuthPlugin
 # - NOTE: We don't call app.start() because it blocks
 
 print("PASS: 02-nexus/04_sse_transport")

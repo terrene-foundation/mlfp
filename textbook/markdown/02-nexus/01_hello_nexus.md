@@ -134,6 +134,8 @@ Presets provide one-line middleware configuration. The `"lightweight"` preset ad
 
 > **Important:** `app.start()` is not called in this tutorial because it blocks the process, listening for incoming requests. In production, `start()` is the final call.
 
+> **Security warning:** `app.start()` opens the HTTP and MCP ports to every machine that can reach yours, without a login check. Before you use it in production, add the login check and block the MCP port, as Chapter 6 shows in Step 4.
+
 ## Common Mistakes
 
 | Mistake                                           | Problem                                           | Fix                                                               |

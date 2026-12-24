@@ -60,9 +60,9 @@ With a budget, Delegate estimates cost from the start of the model name. Some of
 
 These are rough figures for budgets, not billing data. Chapter 4 has the full table.
 
-> **The budget is not a hard limit:** Delegate adds up the cost only after a run ends, so one run can spend more than `budget_usd`. The budget only stops the next run. To cap real spending, also set a limit in your provider account.
+> **The budget is not a hard limit:** Delegate adds up the cost only after a run ends, so one run can spend more than `budget_usd`. The budget only stops the next run of the same Delegate. To cap real spending, also set a limit in your provider account.
 
-> **Use a new Delegate for each task.** When you reuse one, every run adds the tokens of all earlier runs again. The estimate becomes too high, and the Delegate may refuse a run too early.
+> **Use a new Delegate for each task.** When you reuse one, every run adds the tokens of all earlier runs again. The estimate becomes too high, and the Delegate may refuse a run too early. But a new Delegate starts at zero, so its budget does not know what earlier tasks cost. Keep your own total, as in the script [05_cost_tracking.py](../../python/03-kaizen/05_cost_tracking.py).
 
 ## Key API
 

@@ -152,7 +152,7 @@ All cross-exercise infrastructure lives in `shared/`. Individual exercise files 
 
 - `shared/__init__.py` — re-exports the small number of universal helpers (`MLFPDataLoader`, `get_device`, `run_profile`). Every notebook that uses `shared` carries it and the files it imports.
 - `shared/kailash_helpers.py` — environment setup, device detection, connection manager construction. Imported by nearly every exercise.
-- `shared/data_loader.py` — `MLFPDataLoader` with Drive + local + gdown backends. Auto-detects Colab vs local.
+- `shared/data_loader.py` — `MLFPDataLoader`. Reads the repository's `data/` folder, then `.data_cache/`, then downloads the file from GitHub. In Colab it reads a connected Drive folder first, if there is one.
 - `shared/mlfpNN/` — per-module helper directory. One `ex_N.py` per exercise (matches the R10 `solutions/ex_N/` and `local/ex_N/` layout).
 - `shared/mlfp06/diagnostics/` — the only current subpackage (the LLM Observatory). Future modules MAY add subpackages when a feature needs >500 LOC of shared code.
 

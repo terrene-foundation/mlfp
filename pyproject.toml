@@ -70,8 +70,8 @@ dependencies = [
     "mlxtend>=0.23",
     # Visualization
     "plotly>=5.18",
-    # Data loading from Google Drive
-    "gdown>=5.0",
+    # Data download from GitHub, when the data/ folder is not there
+    "requests>=2.31",
     # Environment
     "python-dotenv>=1.0",
     "onnxscript>=0.6.2",

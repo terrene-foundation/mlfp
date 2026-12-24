@@ -9,6 +9,7 @@ Three ways to run the course materials.
 Best performance, full async support, all Kailash features including Nexus deployment.
 
 ### Requirements
+
 - Python 3.13 or later. `uv` downloads it if you do not have it
 - [uv](https://docs.astral.sh/uv/) package manager
 - 4GB+ RAM
@@ -16,8 +17,8 @@ Best performance, full async support, all Kailash features including Nexus deplo
 ### Setup
 
 ```bash
-git clone https://github.com/terrene-foundation/ascent.git
-cd ascent
+git clone https://github.com/terrene-foundation/mlfp.git
+cd mlfp
 
 # Create virtual environment and install dependencies
 uv venv
@@ -28,7 +29,7 @@ uv sync --extra full
 
 # Configure environment
 cp .env.example .env
-# Edit .env with your API keys (needed for Modules 5-6)
+# You can use this file as it is. No exercise needs an API key.
 
 # Verify installation
 uv run python -c "
@@ -45,8 +46,8 @@ print(f'polars {pl.__version__}')
 # Run a local Python exercise
 uv run python modules/mlfp01/local/01_polars_fundamentals.py
 
-# Run tests to validate your solutions
-uv run pytest tests/test_module1.py -v
+# Check that the exercise files are complete (takes a few seconds)
+uv run pytest tests/test_student_exercises.py -v
 ```
 
 ---
@@ -66,7 +67,9 @@ uv run jupyter notebook
 ```
 
 ### Running
-Open any `.ipynb` file in `modules/ascent*/notebooks/`.
+
+Open any `.ipynb` file in `modules/mlfp*/colab-selfcontained/`. In the first cell, delete the
+line that starts with `!pip install`: `uv sync` has already installed those packages.
 
 ---
 
@@ -75,41 +78,47 @@ Open any `.ipynb` file in `modules/ascent*/notebooks/`.
 No local setup required. Runs in browser with free GPU access.
 
 ### Setup
+
 1. Open any notebook from `modules/mlfp*/colab-selfcontained/` in Google Colab
 2. Run the first cell. It installs the packages that the notebook needs. The Kailash
    packages have the same versions as in `uv.lock`, because the lessons are checked
    with those versions. Do not remove the version numbers.
-3. If the notebook reads the course data, run this in a new cell. It connects your
-   Google Drive, which needs the `mlfp_data` folder:
-
-```python
-from google.colab import drive
-drive.mount('/content/drive')
-```
-
-4. For Modules 5-6 (agents, fine-tuning), add API keys in Colab Secrets:
-   - Click the key icon in the left sidebar
-   - Add `OPENAI_API_KEY`, `HF_TOKEN` as needed
+3. Run the other cells from top to bottom. You do not need any other file:
+   - The cell "Helper files" saves the course's helper files next to the notebook.
+   - The exercise downloads its own data. You do not need to connect Google Drive.
+   - In Module 6, one more cell installs Ollama and downloads the language models that
+     the notebook uses. Ollama is a free program that runs language models on the
+     machine you work on. You do not need an API key.
 
 ### Limitations
-- No Nexus deployment (Module 4 exercise 6 is local-only)
-- Colab free tier: CPU only (GPU exercises are bonus)
+
+- Module 6 exercise 8 starts a web server. In Colab, only the notebook itself can reach it.
+- On the free tier you can choose a graphics card (Runtime → Change runtime type → T4 GPU),
+  but Colab does not always have one free. Without it, Module 5 trains slowly.
 - Session timeout after inactivity
 
 ---
 
 ## Environment Variables
 
-Required for Modules 5-6 only:
+No module needs an API key. These settings are in `.env.example`, with values that work:
 
-| Variable | Module | Purpose |
-|----------|--------|---------|
-| `OPENAI_API_KEY` | 5, 6 | Kaizen agents, RAG |
-| `DEFAULT_LLM_MODEL` | 5, 6 | Model selection |
-| `HF_TOKEN` | 6 | Align fine-tuning |
-| `GROQ_API_KEY` | 5 (optional) | Alternative LLM provider |
+| Variable             | Module | Purpose                                             |
+| -------------------- | ------ | --------------------------------------------------- |
+| `TOPIC_EMBED_MODEL`  | 4      | Model that compares texts in the BERTopic exercise  |
+| `OLLAMA_BASE_URL`    | 6      | Address of the Ollama program                       |
+| `OLLAMA_CHAT_MODEL`  | 6      | Language model that answers prompts                 |
+| `OLLAMA_EMBED_MODEL` | 6      | Model that turns texts into numbers for searching   |
+| `SFT_BASE_MODEL`     | 6      | Small model that you train further in Exercises 2-3 |
 
-Modules 1-4 require no API keys.
+For Module 6 on your own computer, install [Ollama](https://ollama.com/download) and
+start it. Then download the models once:
+
+```bash
+ollama pull llama3.2:3b
+ollama pull qwen2.5:0.5b
+ollama pull nomic-embed-text
+```
 
 ---
 
@@ -117,6 +126,4 @@ Modules 1-4 require no API keys.
 
 **polars import error**: Ensure you're using the virtual environment (`uv run` or `source .venv/bin/activate`).
 
-**Data download fails**: The data loader caches files in `.data_cache/`. Delete this directory and retry. Check your internet connection.
-
-**Colab Drive mount fails**: Ensure the mlfp_data shared folder is accessible. You may need to "Add shortcut to My Drive" from the shared link.
+**Data download fails**: The data loader downloads missing files from GitHub into the folder `.data_cache/`. Check your internet connection. Then run the cell again.

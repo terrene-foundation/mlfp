@@ -28,7 +28,7 @@ Thumbs.db
 # Jupyter
 .ipynb_checkpoints/
 
-# Data cache (downloaded from Drive)
+# Data cache (downloaded from GitHub)
 .data_cache/
 
 # Auto-downloaded datasets (torchvision/torch_geometric fetch on first run)

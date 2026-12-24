@@ -8,13 +8,14 @@ import logging
 from pathlib import Path
 
 import polars as pl
+import requests
 
 logger = logging.getLogger(__name__)
 
-# Google Drive shared folder containing all MLFP datasets
-_DRIVE_FOLDER_ID = "16c3RkGmiwMWbjD7cJKbJx-JRZlgmQdws"
+# The data/ folder of the public course repository
+_DOWNLOAD_URL = "https://raw.githubusercontent.com/terrene-foundation/mlfp/main/data"
 
-# Module subfolders on the shared Drive
+# Module subfolders of the data folder
 _MODULES = {
     "mlfp01",
     "mlfp02",
@@ -37,64 +38,39 @@ def _is_colab() -> bool:
 
 
 def _colab_data_root() -> Path:
-    """Return the Drive-mounted mlfp_data path in Colab."""
+    """The class data folder, for someone who has connected Google Drive in Colab."""
     return Path("/content/drive/MyDrive/mlfp_data")
 
 
-def _local_cache_dir() -> Path:
-    """Return local cache directory for downloaded files."""
-    cache = Path.cwd() / ".data_cache"
-    cache.mkdir(exist_ok=True)
-    return cache
-
-
-def _download_from_drive(module: str, filename: str, dest: Path) -> Path:
-    """Download a file from the shared Google Drive using gdown."""
-    import gdown
-
-    dest_dir = dest / module
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    dest_file = dest_dir / filename
-
-    if dest_file.exists():
-        logger.debug("Using cached file: %s", dest_file)
-        return dest_file
-
-    # gdown can download from a folder by file path
-    url = f"https://drive.google.com/drive/folders/{_DRIVE_FOLDER_ID}"
-    logger.info("Downloading %s/%s from Google Drive...", module, filename)
-
-    # Download the specific file from the shared folder
+def _download(module: str, filename: str, cache: Path) -> Path:
+    """Download a file from the public course repository into the cache folder."""
+    url = f"{_DOWNLOAD_URL}/{module}/{filename}"
+    logger.info("Downloading %s", url)
     try:
-        gdown.download_folder(
-            url=url,
-            output=str(dest),
-            quiet=True,
-            remaining_ok=True,
-        )
-    except TypeError:
-        # Older gdown versions don't support remaining_ok
-        gdown.download_folder(
-            url=url,
-            output=str(dest),
-            quiet=True,
+        response = requests.get(url, timeout=60)
+        if response.status_code == 404:
+            raise FileNotFoundError(
+                f"The course has no data file {module}/{filename} ({url})"
+            )
+        response.raise_for_status()
+    except requests.RequestException as problem:
+        raise ConnectionError(
+            f"Could not download {module}/{filename} ({type(problem).__name__}). "
+            "Check your internet connection, then run this again."
+        ) from None
+    if response.content.startswith(b"version https://git-lfs"):
+        raise RuntimeError(
+            f"{url} is only a Git LFS pointer, a short text without the data. "
+            "Tell your instructor: the course must store this file in another way."
         )
 
-    if not dest_file.exists():
-        # Try direct download if folder download didn't isolate the file
-        for candidate in dest.rglob(filename):
-            if candidate.is_file():
-                if candidate != dest_file:
-                    candidate.rename(dest_file)
-                return dest_file
-
-        msg = (
-            f"File not found after download: {module}/{filename}. "
-            f"Check that it exists in the mlfp_data shared Drive."
-        )
-        raise FileNotFoundError(msg)
-
-    return dest_file
+    path = cache / module / filename
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Save under another name first, so that a stopped download leaves no broken file.
+    part = path.with_name(path.name + ".part")
+    part.write_bytes(response.content)
+    part.replace(path)
+    return path
 
 
 def _read_file(path: Path) -> pl.DataFrame:
@@ -136,31 +112,49 @@ class MLFPDataLoader:
     """Load MLFP course datasets with automatic source resolution.
 
     Resolution order:
-    1. Colab: Drive mount at /content/drive/MyDrive/mlfp_data/
-    2. Local repo data/ directory (committed datasets)
-    3. Google Drive download via gdown (cached in .data_cache/)
+    1. Colab: the Drive folder /content/drive/MyDrive/mlfp_data/, if there is one.
+       Elsewhere: the data/ folder of the course repository, if you are inside it.
+    2. A file downloaded earlier, in .data_cache/
+    3. A download from the public course repository into .data_cache/
 
     Usage:
         loader = MLFPDataLoader()
-        df = loader.load("mlfp01", "hdbprices.csv")
+        df = loader.load("mlfp01", "hdb_resale.parquet")
 
     Shortcut:
-        df = MLFPDataLoader.mlfp01("hdbprices.csv")
+        df = MLFPDataLoader.mlfp01("hdb_resale.parquet")
     """
 
     def __init__(self, cache_dir: Path | str | None = None):
-        self._colab = _is_colab()
-        if self._colab:
-            self._root = _colab_data_root()
-        else:
-            self._local_data = _repo_data_dir()
-            self._cache = Path(cache_dir) if cache_dir else _local_cache_dir()
+        self._cache = Path(cache_dir) if cache_dir else Path.cwd() / ".data_cache"
+        self._repo_data = None if _is_colab() else _repo_data_dir()
+        own_folder = _colab_data_root() if _is_colab() else self._repo_data
+        self._folders = [own_folder, self._cache] if own_folder else [self._cache]
+
+    def _find(self, module: str, filename: str) -> Path:
+        """Return the path of a data file, and download the file if needed."""
+        if module not in _MODULES:
+            raise ValueError(
+                f"Unknown module '{module}'. Available: {sorted(_MODULES)}"
+            )
+
+        for folder in self._folders:
+            path = folder / module / filename
+            if path.exists():
+                return path
+        # The repository has all files of its modules, so a download cannot help.
+        if self._repo_data and (self._repo_data / module).is_dir():
+            raise FileNotFoundError(
+                f"File not found: {module}/{filename} (not in {self._repo_data / module})"
+            )
+        return _download(module, filename, self._cache)
 
     def load_raw(self, module: str, filename: str) -> Path:
         """Return the file path without reading into memory.
 
         Use this for image directories, audio files, or any data that torch/HF
-        loads directly rather than via polars.
+        loads directly rather than via polars. A missing file is downloaded
+        first. A directory cannot be downloaded: it must be on this machine.
 
         Args:
             module: Module subfolder (e.g., "mlfp05")
@@ -169,26 +163,7 @@ class MLFPDataLoader:
         Returns:
             Path to the local file or directory.
         """
-        if module not in _MODULES:
-            raise ValueError(
-                f"Unknown module '{module}'. Available: {sorted(_MODULES)}"
-            )
-
-        if self._colab:
-            path = self._root / module / filename
-        else:
-            if self._local_data:
-                local_path = self._local_data / module / filename
-                if local_path.exists():
-                    return local_path
-            path = self._cache / module / filename
-
-        if not path.exists():
-            raise FileNotFoundError(
-                f"Raw data not found: {module}/{filename}. "
-                f"Run 'python scripts/fetch-real-data.py' to download."
-            )
-        return path
+        return self._find(module, filename)
 
     @staticmethod
     def load_hf(
@@ -224,64 +199,24 @@ class MLFPDataLoader:
 
         Args:
             module: Module subfolder (e.g., "mlfp01", "mlfp_assessment")
-            filename: File name within the module folder (e.g., "hdbprices.csv")
+            filename: File name within the module folder (e.g., "hdb_resale.parquet")
 
         Returns:
             polars DataFrame with the loaded data.
         """
-        if module not in _MODULES:
-            raise ValueError(
-                f"Unknown module '{module}'. Available: {sorted(_MODULES)}"
-            )
-
-        if self._colab:
-            path = self._root / module / filename
-            if not path.exists():
-                raise FileNotFoundError(
-                    f"File not found: {path}. "
-                    f"Ensure mlfp_data is accessible in your Google Drive."
-                )
-        else:
-            # Check repo-local data/ first, then fall back to Drive download
-            if self._local_data:
-                module_dir = self._local_data / module
-                local_path = module_dir / filename
-                if local_path.exists():
-                    path = local_path
-                    logger.info(
-                        "Loading %s/%s from local data/ (%s)", module, filename, path
-                    )
-                    return _read_file(path)
-                # Bundled data is present for this module but the file is absent
-                # → it is genuinely missing. Raise immediately instead of falling
-                # back to a Drive download that would hang offline (and pulls the
-                # whole folder online just to discover the file is not there).
-                if module_dir.is_dir():
-                    raise FileNotFoundError(
-                        f"File not found: {module}/{filename} "
-                        f"(not in local data/{module}/)."
-                    )
-            path = _download_from_drive(module, filename, self._cache)
-
+        path = self._find(module, filename)
         logger.info("Loading %s/%s (%s)", module, filename, path)
         return _read_file(path)
 
     def list_files(self, module: str) -> list[str]:
-        """List available data files in a module folder."""
+        """List the data files of a module that are already on this machine."""
         if module not in _MODULES:
             raise ValueError(
                 f"Unknown module '{module}'. Available: {sorted(_MODULES)}"
             )
 
-        if self._colab:
-            root = self._root / module
-        else:
-            root = self._cache / module
-
-        if not root.exists():
-            return []
-
-        return sorted(f.name for f in root.iterdir() if f.is_file())
+        roots = [folder / module for folder in self._folders]
+        return sorted({f.name for root in roots for f in root.glob("*") if f.is_file()})
 
     # -- Module shortcuts --
 

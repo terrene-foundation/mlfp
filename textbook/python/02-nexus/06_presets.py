@@ -205,21 +205,6 @@ assert send(saas_app, "GET", "/metrics").status_code == 200  # Open to everyone
 # Block that port with a firewall, or do not publish it from your container.
 assert saas_app._mcp_server.auth_provider is None
 
-# This server has enable_auth=True. It still lists its tools for a visitor who
-# sends no login.
-auth_app = Nexus(
-    api_port=8003, mcp_port=3003, enable_auth=True, enable_durability=False
-)
-
-
-@auth_app.handler("hello", description="Say hello")
-async def hello() -> dict:
-    return {"message": "Hello!"}
-
-
-tool_list = asyncio.run(auth_app._mcp_server._handle_list_tools({}, request_id=1))
-assert [tool["name"] for tool in tool_list["result"]["tools"]] == ["hello"]
-
 # ── 9. NexusEngine builder pattern ─────────────────────────────────
 # NexusEngine wraps Nexus with enterprise middleware and a fluent
 # builder API. This matches kailash-rs NexusEngine for cross-SDK

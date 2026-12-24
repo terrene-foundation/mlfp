@@ -195,10 +195,12 @@ assert not isinstance(CreditModelTools(), AgentInfusionProtocol)
 # result back, repeat. Always set budget_usd, but do not treat it as a hard
 # limit. Delegate adds up the estimated cost only AFTER a whole run ends.
 # One run can call the model many times, so it can cost more than the
-# budget. The next run is then refused.
+# budget. The next run of the same Delegate is then refused.
 #
 # Use a new Delegate for each task. When you reuse one, every run adds the
-# tokens of all earlier runs again, so the estimate becomes too high.
+# tokens of all earlier runs again, so the estimate becomes too high. But a
+# new Delegate starts at zero, so its budget does not know what earlier tasks
+# cost. Keep your own total (see 03-kaizen/05_cost_tracking.py, section 6).
 #
 # So also set a small max_turns, and set a spending limit in your account
 # with the model provider.

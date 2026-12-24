@@ -57,9 +57,13 @@ from kaizen_agents import GovernedSupervisor
 #   GovernedSupervisor    runs the work and tracks the budget
 #
 # This stops an agent that tries to:
-#   - read data above its clearance level
-#   - use a tool or spend money outside its envelope
+#   - read data above its clearance level, if you call check_access() first
+#   - use a tool that its envelope does not allow
+#   - run one action that costs more than its envelope allows
 #   - change its own limits
+#
+# It does not limit the total cost. The engine looks at one action at a time,
+# and uses the cost that you declare. So keep your own total.
 
 # ── 2. Organization structure ───────────────────────────────────────
 # PACT addresses use D (department), T (team) and R (role). Every D and T
@@ -124,7 +128,8 @@ engine.set_role_envelope(
 
 # ── 4. PactGovernedAgent — check first, then run ────────────────────
 # Register each tool with its expected cost in USD. The engine compares
-# that cost with the envelope before the tool runs.
+# that cost with the envelope before the tool runs. It does not measure the
+# real cost, and it does not add up the costs of several actions.
 #
 # A cost above 80% of max_spend_usd is only "flagged". The agent then runs the
 # tool, although the engine has not checked the later limits. So keep
@@ -148,7 +153,7 @@ try:
 except AttributeError:
     pass  # Expected: an agent cannot raise its own posture
 
-# ── 5. The three answers: run, wait, stop ───────────────────────────
+# ── 5. The three answers: run, ask a person, stop ───────────────────
 
 calls: list[str] = []
 

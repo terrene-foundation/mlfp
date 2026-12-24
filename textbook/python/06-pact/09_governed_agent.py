@@ -195,8 +195,9 @@ def agent_perform_action(
 ) -> str:
     """Simulate an agent checking governance before acting.
 
-    In production, PactGovernedAgent does this automatically.
-    Here we show the manual pattern for understanding.
+    PactGovernedAgent makes a similar check before each tool runs, but it is
+    less strict: when an action is "flagged", it only logs a warning and then
+    runs the tool. This function refuses a flagged action.
     """
     # Step 1: Quick check against context (no engine call needed)
     if action not in context.allowed_actions:

@@ -130,6 +130,8 @@ from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
 
+# Only for this demo: anyone can put any name in the "x-user" header, so it does
+# not prove who is asking. In a real app, take the user from a checked login.
 def personal_page(request: Request) -> JSONResponse:
     """Each person must see only their own name."""
     return JSONResponse(

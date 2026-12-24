@@ -126,6 +126,10 @@ app_prod = Nexus(
     <strong>Note:</strong> <code>app.start()</code> is not called in this tutorial because it blocks the process. In production, <code>start()</code> is the final call after all handlers are registered.
   </div>
 
+  <div class="warning">
+    <strong>Security warning:</strong> <code>app.start()</code> opens the HTTP and MCP ports to every machine that can reach yours, without a login check. Before you use it in production, add the login check and block the MCP port, as Chapter 6 shows in Step 4.
+  </div>
+
   <h2>Common Mistakes</h2>
   <table>
     <tr><th>Mistake</th><th>Problem</th><th>Fix</th></tr>

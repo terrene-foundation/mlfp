@@ -325,8 +325,10 @@ print("\n[x] Checkpoint 1 passed — 6 envelopes, each with all 5 dimensions\n")
 # Monotonic tightening: a child envelope is ALWAYS <= the envelope of
 # its delegator on every dimension. Budget down, allowed-action set
 # subset, clearance down, data paths subset, communication channels
-# subset. PACT's `RoleEnvelope.validate_tightening()` checks EVERY
-# dimension in one call — no hand-rolled integer comparisons.
+# subset. PACT's `RoleEnvelope.validate_tightening()` checks most limits
+# in one call — no hand-rolled integer comparisons. It does not compare
+# the action limits per hour and per day, and it does not notice most
+# limits that the child leaves empty. Check those yourself.
 #
 # Data paths must match exactly, so each head below lists the
 # same folders as its agents. A child with "/data/raw" would fail under

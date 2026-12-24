@@ -244,8 +244,7 @@ assert dry_result.success is True
 # ── 12. Sensitive data and time limits ────────────────────────────────
 # data_clearance and timeout_seconds are settings that the supervisor stores.
 # In this version it does not filter your context, and it does not stop a slow
-# callback. (timeout_seconds sets how long a held decision may stay open. It is
-# cut to 300 seconds.)
+# callback. Nothing in this version acts on timeout_seconds.
 
 
 async def slow_executor(spec, inputs):

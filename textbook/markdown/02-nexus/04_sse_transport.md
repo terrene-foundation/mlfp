@@ -58,6 +58,8 @@ register_sse_endpoint(app)
 
 This adds `GET /events/stream` to the HTTP transport. The endpoint streams events from the EventBus in SSE format.
 
+> **Security warning:** by default, `/events/stream` has no login check. Anyone who can reach the port can read every event, and the event in Step 4 carries a user name. So install `NexusAuthPlugin` before you call `app.start()`, and keep personal data out of your events. Chapter 6 explains the plugin in Step 4.
+
 ### Step 2: EventBus SSE URL
 
 ```python
@@ -194,6 +196,7 @@ assert events_delivered(start_the_bus=True) == 1
 - SSE format: `data: {json}\n\n` with 15-second keepalive comments.
 - Optional `?event_type=` query parameter enables server-side filtering.
 - EventBus stores bounded history (default 256 events) with LRU eviction.
+- The endpoint has no login check until you install `NexusAuthPlugin`.
 
 ## Next Chapter
 

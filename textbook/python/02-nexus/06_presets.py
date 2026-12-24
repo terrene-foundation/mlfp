@@ -237,6 +237,10 @@ assert isinstance(engine, NexusEngine)
 assert isinstance(engine.nexus, Nexus)
 assert engine.bind_addr == "0.0.0.0:8080"
 
+# WARNING: the engine uses only the PORT of bind(). In this version the server
+# listens on every network interface (0.0.0.0), even if you ask for 127.0.0.1.
+# Use a firewall to keep the port private.
+
 # ── 11. EnterpriseMiddlewareConfig ─────────────────────────────────
 # For more control, pass an explicit EnterpriseMiddlewareConfig to the
 # builder. The engine passes the CORS origins and the metrics switch on to
@@ -317,7 +321,7 @@ engine.register("double", wb.build(name="double"))
 assert "double" in engine.nexus._workflows
 
 # ── 13. Zero-config NexusEngine ────────────────────────────────────
-# The simplest NexusEngine: no preset, default bind address.
+# The simplest NexusEngine: no preset, default port.
 
 simple = NexusEngine.builder().config(enable_durability=False).build()
 assert isinstance(simple, NexusEngine)

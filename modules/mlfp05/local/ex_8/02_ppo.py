@@ -200,7 +200,7 @@ def compute_gae(
     truncation is treated like a real termination. Full PPO
     implementations bootstrap both cases with V(s_next); with 1024-step
     rollouts the bias this introduces is small on CartPole. It is not
-    small everywhere: 05_ppo_continuous.py needs V(s_next) to learn at all.
+    small everywhere: 05_ppo_continuous.py learns much worse without V(s_next).
     """
     advantages = [0.0] * len(rewards)
     gae = 0.0

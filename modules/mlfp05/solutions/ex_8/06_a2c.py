@@ -177,7 +177,7 @@ def collect_rollout(env, model, n_steps: int):
 
 
 def compute_gae(rewards, values, dones, gamma=0.99, lam=0.95):
-    """GAE — identical to PPO's. The algorithms share credit assignment;
+    """GAE — identical to 02_ppo.py's. The algorithms share credit assignment;
     they differ in what the UPDATE is allowed to do with it."""
     advantages = [0.0] * len(rewards)
     gae, next_value = 0.0, 0.0

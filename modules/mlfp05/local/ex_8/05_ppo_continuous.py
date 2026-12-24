@@ -13,7 +13,7 @@
 #     carries the exploration noise; log_prob comes from Normal
 #   - Reuse the PPO loop from 02_ppo.py with a new distribution
 #   - Tell "the clock stopped the episode" (truncated) from "the task
-#     ended" (terminated), and see why PPO fails here without it
+#     ended" (terminated), and see why PPO learns much worse here without it
 #   - Train PPO on Pendulum-v1 (a Box action space) and verify the run
 #     beats a measured random-policy baseline
 #   - Visualise the exploration noise collapsing as the policy gains
@@ -93,17 +93,17 @@ torch.manual_seed(SEED)
 #   Clipped surrogate: unchanged.  Entropy bonus: dropped (coef 0.0) — on
 #   a continuous dial the spread IS the entropy term, and paying a bonus for
 #   it pins the dial in the noisy regime. We also scale rewards by 0.1 for
-#   the critic (a units change, not a reward hack): Pendulum's -1000-scale
+#   the critic (a units change, not a reward hack): Pendulum's large
 #   returns would otherwise dominate the value loss.
 #
-# TIME LIMIT IS NOT FAILURE: a Pendulum episode never fails. The clock simply
-# stops it after 200 steps ("truncated"). 02_ppo.py treated a time limit like
-# a real end ("terminated") and used V = 0 there. On CartPole that did little
-# harm. Here it breaks learning: every episode ends this way, and the critic
-# cannot see the clock, so the same state is worth a large negative number
-# early in an episode and 0 at its end. With V = 0 the policy of this lesson
-# stayed at the random baseline. So we use V(next_state) when the clock stops
-# an episode, and also at the end of each rollout.
+# TIME LIMIT IS NOT FAILURE: in CartPole, a fallen pole really ends the task
+# ("terminated"). Reaching 500 steps only stops the clock ("truncated").
+# Pendulum never fails: the clock stops every episode after 200 steps.
+# 02_ppo.py counted the future after both ends as 0 (V = 0). On CartPole that
+# did little harm. Here the critic cannot see the clock, so the same state is
+# worth a large negative number early in an episode and 0 at its end. In our
+# tests, V = 0 made learning much worse. So we use V(next_state) when the
+# clock stops an episode, and also at the end of each rollout.
 #
 # EXPLORATION, MEASURED: log_std starts at -0.5 (std ~ 0.6 — wide swings of
 # the dial) and should SHRINK as the policy converges on a confident mean
@@ -261,7 +261,7 @@ GAMMA, LAM, CLIP_EPS, LR = 0.95, 0.95, 0.2, 1e-3
 # second (20 steps), so the policy need not look further ahead. LR falls to
 # almost 0 during training: large late steps can destroy a good policy.
 REWARD_SCALE = 0.1  # critic/GAE see scaled rewards; REPORTED returns are raw
-# Pendulum's rewards are large and negative (a swing-up costs ~-1000).
+# Pendulum's rewards are large and negative (down to about -16 per step).
 # Scaling by 0.1 keeps the critic's MSE in a sane numeric range without
 # changing the ordering of policies — a units change, not a reward hack.
 # No entropy bonus here (coef 0.0): for a continuous dial the exploration
@@ -656,7 +656,7 @@ print(
   [x] PPO's machinery is distribution-agnostic: same clipped ratio,
       with Normal in the place of Categorical
   [x] A time limit is not a failure: GAE uses V(next_state) when only
-      the clock stopped the episode. With 0 instead, nothing is learned
+      the clock stopped the episode. With 0 instead, it learns much worse
 
   BUILD + TRAIN:
   [x] GaussianActorCritic: tanh-squashed mean torque in [-{ACT_LIMIT}, {ACT_LIMIT}],
@@ -676,15 +676,15 @@ print(
   APPLY:
   [x] HVAC damper framing: "better than naive?" + "stopped
       experimenting?" answered by measured curves, not assurances
-  [x] Stated limit: the std schedule is the governance artefact — when
-      it has not collapsed, the policy has not finished learning
+  [x] Stated limit: a falling std alone proves nothing. Look at the
+      reward curve too: std can also shrink without learning
 
   KEY INSIGHT: For continuous actions only ONE object of PPO changes:
   the distribution. The policy-gradient theorem does not care whether
   actions are buttons or dials. But a shortcut that was harmless on one
-  task (V = 0 at a time limit) can stop all learning on the next one, so
-  compare with a random baseline every time. What
-  changes is what you must GOVERN: with a dial, the exploration noise
-  itself is a first-class, measurable quantity.
+  task (V = 0 at a time limit) can badly hurt learning on the next one, so
+  compare with a random baseline every time. What changes is what you
+  must GOVERN: with a dial, the exploration noise itself is a
+  first-class, measurable quantity.
 """
 )

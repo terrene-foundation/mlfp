@@ -8,7 +8,6 @@ tool contracts and the agent config. The grader calls your executors with its
 own inputs and reads your agent's envelope — canned outputs fail.
 
     python starter.py               # (you) build + smoke-test
-    python grader.py starter.py     # (instructor) grade an attempt
 
 No LLM is involved in this task.
 """

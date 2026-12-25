@@ -1,76 +1,48 @@
-# MLFP03 — Module Assessment: Supervised Machine Learning
+# MLFP03 — End-of-Module Assessment: Supervised Machine Learning
 
-This is the consolidated, auto-graded assessment for **Module 3 — Supervised
-Machine Learning for Building and Deploying Models**. It covers the full
-supervised lifecycle on a single Southeast-Asia e-commerce dataset: feature
-engineering and selection, a multi-algorithm bake-off, honest evaluation under
-class imbalance with interpretability, and a production registry + drift +
-deploy pipeline.
+Four practical coding tasks for one Singapore lender: prepare the model inputs,
+choose a model, turn its scores into decisions, and review it for release.
+There is no multiple choice. Each task states a goal, the data and the
+acceptance criteria. How you get there is up to you.
 
-Everything is **framework-first** (kailash-ml engines) and **polars-native**.
+**Duration**: 3 hours · **Total**: 100 marks · **Open book**: documentation is
+allowed; AI assistants are **not** allowed.
 
-## Format
-
-- **Total**: 100 marks across 4 tasks
-- **Duration**: 3 hours
-- **Conditions**: open-book, **no AI assistants**
-- **Dataset**: `data/mlfp03/ecommerce_customers.parquet` (50,000 customers).
-  The tasks derive a documented `premium_response` target (premium-membership
-  upsell, ~25% positive — a realistic 3:1 class imbalance), because the native
-  `churned` column is a near-deterministic function of recency and unusable for
-  modelling practice.
+**Data**: `data/mlfp02/sg_credit_scoring.parquet`, 100,000 loan applications.
+Of these, 12.9% ended in default.
 
 ## Tasks
 
-| Task | Title | Weight | Focus |
-| ---- | ----- | ------ | ----- |
-| **Task 1** | Feature Engineering & Leakage-Free Selection | 20 | Engineer exact features; rank them with `FeatureEngineer`, fit on the train split only (a leaky all-rows fit loses marks) |
-| **Task 2** | The Model Zoo | 20 | Train and compare six algorithms through `TrainingPipeline` |
-| **Task 3** | Evaluation, Class Imbalance & Interpretability | 30 | Baseline vs `class_weight="balanced"`; per-class recall via `km.diagnose`; SHAP via `ModelExplainer` |
-| **Task 4** | Production Pipeline — Registry, Drift, Deploy | 30 | `TrainingPipeline` → `ModelRegistry` (promote to production) → `DriftMonitor` |
+| Task                               | Marks | What you write                                         | Spec lessons       |
+| ---------------------------------- | ----- | ------------------------------------------------------ | ------------------ |
+| 1 — Application-time model inputs  | 20    | `build_model_inputs()`                                 | 3.1, 3.2           |
+| 2 — Model selection you can defend | 20    | `select_and_fit()`                                     | 3.2, 3.3, 3.4, 3.7 |
+| 3 — Decisions priced in dollars    | 30    | `build_decision_model()`                               | 3.2, 3.5, 3.7, 3.8 |
+| 4 — The release review             | 30    | `explain()`, `fairness_report()` and `drift_alerts()` | 3.6, 3.8           |
 
-## What you submit
+Each task directory contains:
 
-Each task folder contains:
+- `problem.md`: the scenario, the functions to write, the acceptance criteria
+  and the rules;
+- `starter.py`: data loading and the function signatures. You complete it and
+  submit it.
 
-- `problem.md` — the scenario, exact contract, performance target, and rules
-- `starter.py` — the file you complete (implement `solve()`)
+## How grading works
 
-Edit **`starter.py`** in each task folder and submit the four completed starter
-files to the portal. Do not rename `solve()` or change its return contract.
+A grader runs your functions on data that you have not seen, and compares the
+results with its own. It does not trust any number that your code reports
+about itself. Unfinished starters score 0. Hard-coded answers fail most checks.
 
-## How each task works
+`problem.md` lists the acceptance criteria and explains how the marks are given.
 
-Each `starter.py` exposes a single `solve()` function with a strict,
-deterministic return contract documented in that task's `problem.md`. Read the
-contract carefully — every metric key, column name, and threshold is checked.
+The solutions and graders are for instructors only. They are in the private
+repository `terrene-foundation/mlfp-instructor`.
 
-- All randomness is seeded; given a correct implementation your output is
-  reproducible.
-- Tasks that use async engines wrap everything inside `solve()` — you call
-  `solve()` normally; no event loop required from the caller.
-- Keep the provided helper blocks (the derived-target code, the holdout split,
-  the drift shift) **exactly as written** — they define the ground truth your
-  output is checked against.
+## How to work
 
-## Grading
-
-Submissions are graded automatically against an independent reference
-implementation that re-derives the expected values from the data. Marks are
-awarded on **outcomes** (held-out ROC-AUC floors, minority-class recall lift,
-correct model count, registry promotion, drift detected on the shifted batch but
-not the clean one) — not on code style. A task's marks are awarded only when
-every one of its checks passes.
-
-The automated graders are withheld. Focus on meeting each `problem.md` contract
-and clearing the stated performance target.
-
-## Environment
-
-```bash
-# from the repo root
-.venv/bin/python modules/mlfp03/assessment/task_1/starter.py
-```
-
-Requires the MLFP environment (`kailash-ml`, `polars`, `lightgbm`, `shap`) and
-the `shared` package on the path — both already configured in the course `.venv`.
+1. Read `task_N/problem.md` in full.
+2. Look at the data before you use it.
+3. Write the functions in `task_N/starter.py`. Run the file to check your work:
+   `uv run python modules/mlfp03/assessment/task_1/starter.py`
+4. Submit your four completed `starter.py` files. Do not rename the functions
+   or change what they take and return.

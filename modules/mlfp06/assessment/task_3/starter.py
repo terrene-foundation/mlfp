@@ -8,7 +8,6 @@ response contract, and the acceptance criteria. The grader drives your app
 in-process with tokens it mints itself — a canned handler fails.
 
     python starter.py               # (you) build + smoke-test in-process
-    python grader.py starter.py     # (instructor) grade an attempt
 
 No LLM is involved in this task.
 """

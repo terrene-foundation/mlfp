@@ -8,7 +8,6 @@ each means. The grader builds its own ward of patients with planted
 pathologies — a fixed answer, or "healthy" for everything, fails.
 
     python starter.py               # (you) smoke-test on example patients
-    python grader.py starter.py     # (instructor) grade an attempt
 """
 from __future__ import annotations
 

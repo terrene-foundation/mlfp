@@ -19,13 +19,17 @@ SHIPPED = [
     "modules/mlfp05/readings/deck.pdf",
     "modules/mlfp05/quiz/README.md",
     "modules/mlfp05/quiz/mlfp05_quiz.ipynb",
+    "modules/mlfp05/assessment/README.md",
     "modules/mlfp05/assessment/a/problem.md",
 ]
 WITHHELD = [
     "modules/mlfp05/quiz/INSTRUCTOR.md",
     "modules/mlfp05/quiz/mlfp05_quiz_solutions.ipynb",
+    "modules/mlfp05/assessment/INSTRUCTOR.md",
+    "modules/mlfp05/assessment/grading_harness.py",
     "modules/mlfp05/assessment/a/solution.py",
-    "modules/mlfp05/assessment/a/grading_harness.py",
+    "modules/mlfp05/assessment/a/grader.py",
+    "modules/mlfp05/assessment/a/_data.py",
 ]
 
 pytestmark = pytest.mark.skipif(shutil.which("rsync") is None, reason="needs rsync")
@@ -90,3 +94,17 @@ def test_cdpath_does_not_change_the_target(source: Path, tmp_path: Path) -> None
     assert build(source, "student", cwd=work, CDPATH=str(other)) == 0
     check(work / "student")
     assert (other / "student" / ".env").exists()
+
+
+@pytest.mark.parametrize("name", WITHHELD)
+def test_git_does_not_publish_an_answer_file(name: str, tmp_path: Path) -> None:
+    """Instructors copy the answers into the course; `git add` must skip them."""
+    shutil.copy(SCRIPT.parent.parent / ".gitignore", tmp_path)
+    (tmp_path / name).parent.mkdir(parents=True)
+    (tmp_path / name).write_text("x")
+    subprocess.run(["git", "init", "-q", tmp_path], check=True)
+    subprocess.run(["git", "-C", tmp_path, "add", "-A"], check=True)
+    listed = subprocess.run(
+        ["git", "-C", tmp_path, "ls-files"], check=True, capture_output=True, text=True
+    ).stdout.split()
+    assert listed == [".gitignore"]

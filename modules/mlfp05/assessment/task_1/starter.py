@@ -8,7 +8,6 @@ criteria. The grader scores your RETURNED model on held-out data it splits
 itself — an untrained network or a constant predictor fails.
 
     python starter.py               # (you) train + smoke-test your model
-    python grader.py starter.py     # (instructor) grade an attempt
 """
 from __future__ import annotations
 

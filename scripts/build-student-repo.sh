@@ -76,6 +76,9 @@ for module_dir in "$SOURCE"/modules/mlfp*/; do
     # solutions/ — reference solutions (students can consult after attempting)
     [ -d "$module_dir/solutions" ] && rsync -a --delete --exclude='__pycache__' "$module_dir/solutions/" "$dest/solutions/"
 
+    # The answers and graders are in the private repository mlfp-instructor.
+    # Instructors copy them into this folder, so the lists below still matter.
+
     # quiz/ — graded assessments. NEVER ship the answers: *_solutions.ipynb and
     # INSTRUCTOR.md (answers, passing configurations, grading guide).
     [ -d "$module_dir/quiz" ] && rsync -a --delete --delete-excluded \
@@ -85,13 +88,14 @@ for module_dir in "$SOURCE"/modules/mlfp*/; do
         --exclude='__pycache__' \
         "$module_dir/quiz/" "$dest/quiz/"
 
-    # assessment/ — ship the WORK artifacts only (problem.md + starter.py).
-    # Students complete the starters, zip, and submit to the external grading
+    # assessment/ — ship the WORK artifacts only (README.md, problem.md,
+    # starter.py and data). Students complete the starters, zip, and submit to
+    # the external grading
     # portal. NEVER ship answer keys or anything that reveals them:
     #   - solution.py     reference answer
     #   - grader.py       re-derives the answer from data (leaks the formula)
     #   - exam.py         the fully-solved module exam
-    #   - README.md       self-grade instructions referencing the withheld grader
+    #   - INSTRUCTOR.md   what the graders check
     #   - grading_harness.py / _*.py  instructor-only grading internals (how the
     #                     grader builds secret held-out inputs)
     if [ -d "$module_dir/assessment" ]; then
@@ -102,7 +106,7 @@ for module_dir in "$SOURCE"/modules/mlfp*/; do
             --exclude='grading_harness.py' \
             --exclude='_*.py' \
             --exclude='exam.py' \
-            --exclude='README.md' \
+            --exclude='INSTRUCTOR.md' \
             --exclude='*solution*' \
             --exclude='.claude/' \
             --exclude='.kailash_ml/' \

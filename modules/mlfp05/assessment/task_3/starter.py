@@ -9,7 +9,6 @@ fresh seeds and scores your RETURNED model against its own naive forecast —
 an untrained net or a constant predictor fails.
 
     python starter.py               # (you) train + smoke-test your model
-    python grader.py starter.py     # (instructor) grade an attempt
 """
 from __future__ import annotations
 

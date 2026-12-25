@@ -27,37 +27,16 @@ Each task directory contains:
 - `starter.py`: data loading, the function signatures and a local runner. You
   complete it and submit it.
 
-Instructors also hold `solution.py` (the reference) and `grader.py`. These are
-not given to students.
-
 ## How grading works
 
-Every grader computes its own ground truth from the raw data. **No number
-that a submission reports about itself is trusted.** In particular:
+A grader runs your functions on data that you have not seen, and compares the
+results with its own. It does not trust any number that your code reports
+about itself. Unfinished starters score 0. Hard-coded answers fail most checks.
 
-- Results are compared row by row against expected values, matched on a key
-  (`trip_id`, `row_id`, `(town, month)`, `(year, quarter)`). Row order never
-  matters.
-- Tasks 1–4 also run your function on an **unseen variant** of the data, with
-  fresh IDs, other gaps, new recording errors and altered lookup tables. Code
-  that remembers this year's rows, IDs or counts fails that check.
-- Task 4 re-profiles your cleaned table with `DataExplorer`. It also
-  recomputes your declared imputation method and tests your `AlertConfig` on
-  frames the grader builds.
-- Task 5 fits your preprocessing on training trips. It then transforms
-  bookings you never see, and inspects the data inside each Plotly figure.
+`problem.md` lists the acceptance criteria and explains how the marks are given.
 
-Marks are awarded per check: weight × (checks passed / checks). Some tasks
-have **gates**, such as the required columns or one row per record. If a gate
-fails, the task scores 0. A placeholder or hard-coded submission scores 0.
-
-Run a grader (instructors):
-
-```bash
-python modules/mlfp01/assessment/task_1/grader.py path/to/submission.py
-```
-
-It prints a JSON report with each check, the marks, and diagnostic notes.
+The solutions and graders are for instructors only. They are in the private
+repository `terrene-foundation/mlfp-instructor`.
 
 ## How to work
 

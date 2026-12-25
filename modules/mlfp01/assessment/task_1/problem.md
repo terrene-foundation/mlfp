@@ -82,8 +82,9 @@ numbers your code reports about itself.
 | 9   | Unseen extract: `payment_type` and the repaired values are correct       |
 | 10  | `raw` is not modified by your function                                   |
 
-Marks = 20 × (checks passed / 10). A check that cannot run because the output
-is unusable counts as failed.
+Checks 1 and 10 must pass; if one fails, the task scores 0. Marks = 20 × (checks
+2 to 9 passed / 8). A check that cannot run because the output is unusable counts
+as failed.
 
 ## Rules
 

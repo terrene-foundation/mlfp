@@ -1,96 +1,118 @@
-# MLFP01 — Task 1: Taxi Trip Data Forensics
+# MLFP01 — Task 1: Chilled Delivery Log
 
-**Weight**: 20 marks · **Dataset**: `data/mlfp01/sg_taxi_trips.parquet` (50,000 raw rows, 12 columns)
+**Weight**: 20 marks · **Dataset**: `data/mlfp01/chilled_deliveries.parquet` (13 columns)
 **Outcomes assessed**: data types and parsing (1.1), filtering and derived columns
 (1.2), null handling and deterministic cleaning (1.8)
 
 ## Scenario
 
-A ride-hailing operator merged the trip logs of three dispatch systems and
-extracted the result on **1 January 2025**. The analytics team cannot use the
-log until it meets the data contract below.
+A distributor sends chilled food from four depots to shops and kitchens in
+Singapore. It merged the logs of the four depots into one file. The finance team
+and the food safety team cannot use the file until it meets the data contract
+below.
 
 Nobody has listed what is wrong with the log. Finding the problems is part of
 the task: inspect the data, decide what each problem is, and write a cleaning
 function that enforces the contract.
 
-Your function will be run on the full log **and on other extracts from the
-same dispatch systems that you have not seen**. It must enforce the contract
-by rule. A function that remembers particular trip IDs, row positions or
-counts from this file will fail on the unseen extracts.
+Your function will be run on the full log **and on another extract from the same
+depots that you have not seen**. It must enforce the contract by rule. A function
+that remembers particular IDs, row positions or counts from this file will fail
+on the unseen extract.
 
 ## Interface
 
 ```python
-def clean_trips(raw: pl.DataFrame) -> pl.DataFrame: ...
+def clean_deliveries(raw: pl.DataFrame) -> pl.DataFrame: ...
 ```
 
-`raw` has the same 12 columns and dtypes as the parquet file. `clean_trips`
+`raw` has the same 13 columns and dtypes as the parquet file. `clean_deliveries`
 works only on the frame it is given: it must not load files itself and must not
 modify `raw` in place.
 
+## Facts you can rely on
+
+These facts are true for this log and for every other extract.
+
+- Each depot has its own software. One depot writes all its records in the same
+  way.
+- Trucks leave the depots between 05:00 and 14:00, Singapore time.
+- The measured temperature of the food is between -2 °C and 15 °C.
+- All amounts are in Singapore dollars.
+- Two different records of the same delivery never have the same `recorded_at`.
+
 ## The data contract (acceptance criteria)
 
-**Output columns.** One row per usable trip, with at least these 14 columns
-(any order; extra columns are allowed):
+**Output columns.** At least these 15 columns (any order; extra columns are
+allowed):
 
-- the 12 source columns, with `pickup_datetime` and `dropoff_datetime` as
-  Polars `Datetime`
-- `trip_duration_min` (Float): minutes from pickup to dropoff
-- `avg_speed_kmh` (Float): `distance_km` divided by the duration in hours
+| Column                                                                                 | What it must hold                                                                                            |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `recorded_at`, `dispatched_at`, `delivered_at`                                         | Polars `Datetime` in Singapore time (UTC + 8 hours), without a time zone                                     |
+| `postal_code`                                                                          | text with exactly six digits; the first digit can be 0                                                       |
+| `temperature_c`                                                                        | `temperature` as a number, in degrees Celsius. If no temperature was measured, it is null. Keep the delivery |
+| `amount_sgd`                                                                           | `amount` as a number, in Singapore dollars                                                                   |
+| `transit_min`                                                                          | a number: minutes from `dispatched_at` to `delivered_at`                                                     |
+| `price_per_kg`                                                                         | a number: `amount_sgd` divided by `weight_kg`                                                                |
+| `record_id`, `delivery_id`, `depot`, `truck_id`, `product_group`, `boxes`, `weight_kg` | the same values as in `raw`                                                                                  |
 
-**A usable trip** is a record that describes a trip that could really have
-happened. All of the following must hold:
+Do not round any value.
 
-1. it was picked up before the log was extracted (before 2025-01-01 00:00:00);
-2. its fare is positive and it carried at least one passenger;
-3. its pickup point lies inside Singapore — latitude 1.15 to 1.47 and longitude
-   103.60 to 104.05, both inclusive;
-4. its average speed is between 2 and 120 km/h, inclusive.
+**One row per delivery.** `record_id` names a record. `delivery_id` names a
+delivery. A depot can record a delivery again to correct it. Only the latest
+record counts: the one with the latest `recorded_at`. Ignore all older records,
+even if the latest record is not usable. If the latest record is not usable, the
+delivery is not in your output.
 
-Where a recorded value is wrong but the correct value is unambiguous, **repair
-it**. Do not discard a trip you can repair.
+**A usable record** meets both rules:
 
-**Identity.** A `trip_id` identifies exactly one usable trip. Remove the records
-that are not usable trips first. If two or more of the remaining records share
-a `trip_id`, you cannot tell which one owns it, so keep none of them.
+1. `transit_min` is between 5 and 240, both included;
+2. `amount_sgd` is more than 0. A negative amount is a refund, not a delivery.
 
-**Values.**
-
-- `payment_type` holds exactly one of the four methods the operator accepts,
-  `Card`, `Cash`, `NETS` or `Grab`, whatever spelling the dispatch system used.
-- A missing tip means no tip was paid (`0.0`). A missing pickup or dropoff zone
-  is recorded as `"Unknown"`.
-- Every value that was already correct in the raw record is passed through
-  unchanged.
+A record that breaks a rule is not usable. Do not change its values to make it
+fit.
 
 ## How you are graded (10 automated checks)
 
 The grader computes its own expected result from the raw data. It never uses
 numbers your code reports about itself.
 
-| #   | Check                                                                    |
-| --- | ------------------------------------------------------------------------ |
-| 1   | All 14 required columns are present, with Datetime timestamps            |
-| 2   | Full log: the set of kept `trip_id`s matches exactly, with no duplicates |
-| 3   | Full log: `payment_type` is correct for every kept trip                  |
-| 4   | Full log: repaired values are correct for every kept trip                |
-| 5   | Full log: missing tips and zones are filled as the contract says         |
-| 6   | Full log: `trip_duration_min` and `avg_speed_kmh` are correct            |
-| 7   | Full log: the untouched values are unchanged                             |
-| 8   | Unseen extract: the set of kept `trip_id`s matches exactly               |
-| 9   | Unseen extract: `payment_type` and the repaired values are correct       |
-| 10  | `raw` is not modified by your function                                   |
+**Two gates.** The output must be a DataFrame with all 15 columns, and your
+function must not change `raw`. If a gate fails, or if your function stops with
+an error on the full log, the task scores 0.
 
-Checks 1 and 10 must pass; if one fails, the task scores 0. Marks = 20 × (checks
-2 to 9 passed / 8). A check that cannot run because the output is unusable counts
-as failed.
+| #  | Check (2 marks each)                                                                                                                                                                               |
+| -- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1  | Full log: look at the deliveries that have one row in `raw`. Exactly the usable ones are in your output, each once                                                                                 |
+| 2  | Full log: look at the deliveries that have several rows in `raw`. Each one that is in your output is there once, with its latest record. At least 90% of those that belong in the output are there |
+| 3  | Full log: `recorded_at`, `dispatched_at` and `delivered_at` are correct                                                                                                                            |
+| 4  | Full log: `transit_min` and `price_per_kg` are correct for the times, the amount and the weight in your own output, and have no missing values                                                     |
+| 5  | Full log: `temperature_c` is correct, also where it is null                                                                                                                                        |
+| 6  | Full log: `amount_sgd` is correct                                                                                                                                                                  |
+| 7  | Full log: `postal_code` is correct                                                                                                                                                                 |
+| 8  | Full log: the seven columns that keep their values are unchanged                                                                                                                                   |
+| 9  | Unseen extract: checks 1 and 2 both pass                                                                                                                                                           |
+| 10 | Unseen extract: checks 3 to 8 all pass                                                                                                                                                             |
+
+Marks = 2 × (checks passed). If your function stops with an error on the unseen
+extract, checks 9 and 10 fail.
+
+Checks 3 to 8 compare the records that are both in your output and in the correct
+output. They are matched by `record_id`. So a wrong row does not also cost you
+the marks for the values. There are two limits:
+
+- checks 3 to 8 fail if your output has less than half of the correct records;
+- checks 3, 5, 6 and 7 also fail if your output has less than 80% of the correct
+  records that need a repair in that column.
+
+A value with the wrong type counts as a wrong value.
 
 ## Rules
 
 - **Polars only.** No pandas.
 - Deterministic: no random sampling, and the same input always gives the same
   output.
+- You may need functions that the lessons do not show. Look in the Polars
+  documentation for `Expr.str`, `Expr.dt` and `DataFrame.unique`.
 - Self-check before you submit: run `starter.py`. It loads the log, calls your
-  function and prints a summary. Every number you quote in your own notes
-  should come from running it.
+  function and prints a summary.

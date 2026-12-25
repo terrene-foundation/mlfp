@@ -11,6 +11,8 @@ keeps the bookings back, so derive everything from the frames you receive.
 """
 from __future__ import annotations
 
+from datetime import datetime
+
 import plotly.express as px
 import polars as pl
 
@@ -47,11 +49,50 @@ def make_charts(trips: pl.DataFrame) -> dict:
     raise NotImplementedError("Implement make_charts() — see problem.md")
 
 
+# ── Clean trips for your local runs (given; you do not need to change it) ─
+def clean_trips(raw: pl.DataFrame) -> pl.DataFrame:
+    """Clean the taxi log with the rules from Exercise 1.8."""
+    lat, lng = pl.col("pickup_latitude"), pl.col("pickup_longitude")
+    swapped = lat.is_between(103.60, 104.05) & lng.is_between(1.15, 1.47)
+    payment = pl.col("payment_type").str.to_lowercase()
+    trips = raw.with_columns(
+        pl.col("pickup_datetime", "dropoff_datetime").str.to_datetime(
+            "%Y-%m-%d %H:%M:%S"
+        ),
+        pl.when(swapped).then(lng).otherwise(lat).alias("pickup_latitude"),
+        pl.when(swapped).then(lat).otherwise(lng).alias("pickup_longitude"),
+        pl.when(payment.str.contains("grab"))
+        .then(pl.lit("Grab"))
+        .when(payment.str.contains("nets"))
+        .then(pl.lit("NETS"))
+        .when(payment.str.contains("cash"))
+        .then(pl.lit("Cash"))
+        .otherwise(pl.lit("Card"))
+        .alias("payment_type"),
+        pl.col("tip_sgd").fill_null(0.0),
+        pl.col("pickup_zone", "dropoff_zone").fill_null("Unknown"),
+    )
+    duration = pl.col("dropoff_datetime") - pl.col("pickup_datetime")
+    trips = trips.with_columns(
+        (duration.dt.total_seconds() / 60).alias("trip_duration_min")
+    ).with_columns(
+        (pl.col("distance_km") / (pl.col("trip_duration_min") / 60)).alias(
+            "avg_speed_kmh"
+        )
+    )
+    trips = trips.filter(
+        lat.is_between(1.15, 1.47),
+        lng.is_between(103.60, 104.05),
+        pl.col("fare_sgd") > 0,
+        pl.col("passengers") >= 1,
+        pl.col("pickup_datetime") < datetime(2025, 1, 1),
+        pl.col("avg_speed_kmh").is_between(2, 120),
+    )
+    return trips.filter(pl.col("trip_id").is_unique())
+
+
 if __name__ == "__main__":
-    # Replace this with your own Task 1 clean_trips() to get clean trips:
-    #   from task_1_starter import clean_trips   (adjust to where you keep it)
-    raw = MLFPDataLoader().load("mlfp01", "sg_taxi_trips.parquet")
-    trips = raw  # <- your clean_trips(raw)
+    trips = clean_trips(MLFPDataLoader().load("mlfp01", "sg_taxi_trips.parquet"))
 
     # A local train / held-back split, like the grader's.
     held_back = pl.col("trip_id").hash(1) % 5 == 0

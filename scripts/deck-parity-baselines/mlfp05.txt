@@ -2055,7 +2055,7 @@ x₃
 
 x₄
 
-Same weights W reused at every time step → hₜ = tanh(Wₓ·xₜ + Wₕ·hₜ₋₁)
+Same weights W reused at every time step → hₜ = tanh(Wₓₕ·xₜ + Wₕₕ·hₜ₋₁ + b)
 MLFP Module 5 — Terrene Open Academy
 54
 
@@ -2063,6 +2063,12 @@ MLFP Module 5 — Terrene Open Academy
 
 LSTM: LONG SHORT-TERM MEMORY
 FOUR COMPONENTS
+
+Analogy: The cell state is a conveyor belt running through
+the factory. Gates are workers who add items (input gate),
+remove items (forget gate), and select items for the next
+station (output gate). The belt itself flows freely.
+
 1. Cell state Ct — the "highway" that carries information across
 time steps with minimal modification
 2. Forget gate ft — decides what to discard from cell state
@@ -2072,37 +2078,35 @@ time steps with minimal modification
 
 ​
 
-​
-
-​
-
-Analogy: The cell state is a conveyor belt running through
-the factory. Gates are workers who add items (input gate),
-remove items (forget gate), and select items for the next
-station (output gate). The belt itself flows freely.
 Why it solves vanishing gradients: The cell state path has
 additive interactions (not multiplicative). Gradients flow
 through addition, not repeated multiplication, preventing
 exponential decay.
 
+​
+
+​
+
 LSTM cell at time t
-cell state "conveyor belt"
-
 Cₜ₋₁
-
-×
 
 +
 
+×
+
+cell state "conveyor belt"
+
+Cₜ
+tanh
+
+×
+
+×
 fₜ (forget)
 
 iₜ (input)
 
-Cₜ
-
-×
-
-tanh(C̃ ₜ)
+C̃ ₜ (tanh)
 
 oₜ (output)
 hₜ
@@ -2110,7 +2114,7 @@ hₜ
 hₜ₋₁
 
 xₜ
-All four gates take [hₜ₋₁, xₜ] as input
+All three gates and the candidate take [hₜ₋₁, xₜ] as input
 
 MLFP Module 5 — Terrene Open Academy
 55
@@ -2353,26 +2357,24 @@ Context vector = weighted sum of hidden states
 0.45
 0.08
 
-h₁
-
 0.15
-
-h₂
 
 0.12
 
-h₃
-time steps
-
-h₄
-
 0.20
-
-h₅
 
 α₁..α₅
 
 c
+h₁
+
+h₂
+
+h₃
+
+h₄
+
+h₅
 
 Without attention:
 only h₅ used
@@ -2380,6 +2382,7 @@ earlier info lost
 
 context
 
+time steps
 MLFP Module 5 — Terrene Open Academy
 59
 
@@ -3015,7 +3018,7 @@ Add + LayerNorm
 
 Feed-Forward
 
-(2 linear + GELU)
+(2 linear + ReLU)
 
 Add + LayerNorm
 
@@ -3053,8 +3056,6 @@ Q=decoder, K/V=encoder
 
 Add + LayerNorm
 
-Add + LayerNorm
-
 Encoder Output
 
 K, V
@@ -3063,6 +3064,8 @@ self-attention
 cross-attention
 residual + norm
 feed-forward
+
+Add + LayerNorm
 
 Feed-Forward + LN
 Linear + Softmax
@@ -3556,7 +3559,7 @@ x₃
 
 +ε
 
-xᵀ
+xT
 noise
 
 Reverse (denoise — learned)
@@ -4491,7 +4494,7 @@ Mapping from states to actions
 Episode: A complete sequence from start to termination. The
 agent aims to maximise total reward across the episode, not
 just immediate reward.
-Goal: maximise expected return E[ Σ γᵗ rₜ ]
+Goal: maximise expected return E[ Σ γᵗ rₜ₊₁ ]
 action aₜ
 
 Agent
@@ -4638,12 +4641,11 @@ Stochastic policy
 Advantage: A(s, a) = Q(s, a) − V (s). How much better is action
 a than the average? This centres the gradient estimate and
 reduces variance.
+trains actor
 
 Actor Head
 
 action dist.
-
-trains actor
 
 π(a|s)
 

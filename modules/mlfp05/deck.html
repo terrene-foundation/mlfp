@@ -617,8 +617,8 @@ DLDiagnostics.lr_range_test(model, dataloader, loss_fn=loss_fn)  # LR probe (5.2
       <g transform="translate(10, 15)">
         <rect x="0" y="0" width="155" height="140" rx="6" fill="#F0FDF4" stroke="#22C55E" stroke-width="1.5"/>
         <text x="78" y="16" font-size="11" font-weight="700" fill="#166534" text-anchor="middle">Healthy</text>
-        <polyline points="10,120 30,85 55,60 85,45 115,38 148,35" stroke="#0D9488" stroke-width="2.4" fill="none"/>
-        <polyline points="10,125 30,92 55,68 85,55 115,50 148,48" stroke="#F59E0B" stroke-width="2.4" fill="none" stroke-dasharray="4,3"/>
+        <polyline points="10,30 30,65 55,90 85,105 115,112 148,115" stroke="#0D9488" stroke-width="2.4" fill="none"/>
+        <polyline points="10,25 30,58 55,82 85,95 115,100 148,102" stroke="#F59E0B" stroke-width="2.4" fill="none" stroke-dasharray="4,3"/>
       </g>
       <text x="88" y="175" font-size="10" fill="#334155" text-anchor="middle">Both drop, converge, gap stable</text>
       <text x="88" y="190" font-size="10" font-weight="600" fill="#166534" text-anchor="middle">&rarr; continue training</text>
@@ -626,8 +626,8 @@ DLDiagnostics.lr_range_test(model, dataloader, loss_fn=loss_fn)  # LR probe (5.2
       <g transform="translate(175, 15)">
         <rect x="0" y="0" width="155" height="140" rx="6" fill="#FEF3C7" stroke="#F59E0B" stroke-width="1.5"/>
         <text x="78" y="16" font-size="11" font-weight="700" fill="#B45309" text-anchor="middle">Overfitting</text>
-        <polyline points="10,115 30,80 55,55 85,35 115,22 148,15" stroke="#0D9488" stroke-width="2.4" fill="none"/>
-        <polyline points="10,120 30,90 55,68 85,60 115,70 148,90" stroke="#F59E0B" stroke-width="2.4" fill="none" stroke-dasharray="4,3"/>
+        <polyline points="10,35 30,70 55,95 85,115 115,128 148,135" stroke="#0D9488" stroke-width="2.4" fill="none"/>
+        <polyline points="10,30 30,60 55,82 85,90 115,80 148,60" stroke="#F59E0B" stroke-width="2.4" fill="none" stroke-dasharray="4,3"/>
       </g>
       <text x="253" y="175" font-size="10" fill="#334155" text-anchor="middle">Train drops, val climbs back up</text>
       <text x="253" y="190" font-size="10" font-weight="600" fill="#B45309" text-anchor="middle">&rarr; early stop / regularise</text>
@@ -635,8 +635,8 @@ DLDiagnostics.lr_range_test(model, dataloader, loss_fn=loss_fn)  # LR probe (5.2
       <g transform="translate(340, 15)">
         <rect x="0" y="0" width="155" height="140" rx="6" fill="#EFF6FF" stroke="#3B82F6" stroke-width="1.5"/>
         <text x="78" y="16" font-size="11" font-weight="700" fill="#1D4ED8" text-anchor="middle">Underfitting</text>
-        <polyline points="10,100 30,95 55,90 85,88 115,87 148,87" stroke="#0D9488" stroke-width="2.4" fill="none"/>
-        <polyline points="10,102 30,98 55,93 85,92 115,90 148,90" stroke="#F59E0B" stroke-width="2.4" fill="none" stroke-dasharray="4,3"/>
+        <polyline points="10,40 30,45 55,50 85,52 115,53 148,53" stroke="#0D9488" stroke-width="2.4" fill="none"/>
+        <polyline points="10,38 30,42 55,47 85,48 115,50 148,50" stroke="#F59E0B" stroke-width="2.4" fill="none" stroke-dasharray="4,3"/>
       </g>
       <text x="418" y="175" font-size="10" fill="#334155" text-anchor="middle">Both plateau, loss remains high</text>
       <text x="418" y="190" font-size="10" font-weight="600" fill="#1D4ED8" text-anchor="middle">&rarr; more capacity / train longer</text>
@@ -644,8 +644,8 @@ DLDiagnostics.lr_range_test(model, dataloader, loss_fn=loss_fn)  # LR probe (5.2
       <g transform="translate(505, 15)">
         <rect x="0" y="0" width="155" height="140" rx="6" fill="#FEF2F2" stroke="#F43F5E" stroke-width="1.5"/>
         <text x="78" y="16" font-size="11" font-weight="700" fill="#BE123C" text-anchor="middle">Unstable</text>
-        <polyline points="10,80 22,45 34,95 46,40 58,100 70,35 82,110 94,50 106,105 118,55 130,98 148,48" stroke="#0D9488" stroke-width="2.2" fill="none"/>
-        <polyline points="10,90 22,55 34,105 46,50 58,110 70,45 82,118 94,60 106,115 118,65 130,108 148,58" stroke="#F59E0B" stroke-width="2.2" fill="none" stroke-dasharray="4,3"/>
+        <polyline points="10,70 22,105 34,55 46,110 58,50 70,115 82,40 94,100 106,45 118,95 130,52 148,102" stroke="#0D9488" stroke-width="2.2" fill="none"/>
+        <polyline points="10,60 22,95 34,45 46,100 58,40 70,105 82,32 94,90 106,35 118,85 130,42 148,92" stroke="#F59E0B" stroke-width="2.2" fill="none" stroke-dasharray="4,3"/>
       </g>
       <text x="583" y="175" font-size="10" fill="#334155" text-anchor="middle">Oscillations, spikes, divergence</text>
       <text x="583" y="190" font-size="10" font-weight="600" fill="#BE123C" text-anchor="middle">&rarr; lower LR / clip gradients</text>
@@ -653,11 +653,11 @@ DLDiagnostics.lr_range_test(model, dataloader, loss_fn=loss_fn)  # LR probe (5.2
       <g transform="translate(670, 15)">
         <rect x="0" y="0" width="140" height="140" rx="6" fill="#F5F3FF" stroke="#8B5CF6" stroke-width="1.5"/>
         <text x="70" y="16" font-size="10" font-weight="700" fill="#6D28D9" text-anchor="middle">Mystery &mdash; you tell me</text>
-        <polyline points="8,118 25,85 50,58 80,40 110,26 135,16" stroke="#0D9488" stroke-width="2.4" fill="none"/>
-        <polyline points="8,122 25,92 50,70 80,60 110,58 135,78" stroke="#F59E0B" stroke-width="2.4" fill="none" stroke-dasharray="4,3"/>
+        <polyline points="8,32 25,65 50,92 80,110 110,124 135,134" stroke="#0D9488" stroke-width="2.4" fill="none"/>
+        <polyline points="8,28 25,58 50,80 80,90 110,92 135,72" stroke="#F59E0B" stroke-width="2.4" fill="none" stroke-dasharray="4,3"/>
       </g>
       <text x="740" y="169" font-size="10" fill="#334155" text-anchor="middle">name this shape</text>
-            <text x="740" y="182" font-size="10" font-weight="600" fill="#6D28D9" text-anchor="middle">&rarr; vote before reveal</text>
+      <text x="740" y="182" font-size="10" font-weight="600" fill="#6D28D9" text-anchor="middle">&rarr; vote before reveal</text>
     <text x="740" y="195" font-size="9" fill="#64748B" text-anchor="middle">healthy / overfit /</text>
     <text x="740" y="207" font-size="9" fill="#64748B" text-anchor="middle">underfit / unstable</text>
       <!-- Bottom callout -->
@@ -2310,7 +2310,7 @@ result["figure"].show()     # the curve below
         <rect x="0" y="80" width="20" height="20"/><rect x="20" y="80" width="20" height="20"/><rect x="40" y="80" width="20" height="20"/><rect x="60" y="80" width="20" height="20"/><rect x="80" y="80" width="20" height="20"/><rect x="100" y="80" width="20" height="20"/>
         <rect x="0" y="100" width="20" height="20"/><rect x="20" y="100" width="20" height="20"/><rect x="40" y="100" width="20" height="20"/><rect x="60" y="100" width="20" height="20"/><rect x="80" y="100" width="20" height="20"/><rect x="100" y="100" width="20" height="20"/>
       </g>
-      <rect x="20" y="20" width="60" height="60" fill="rgba(13,148,136,0.25)" stroke="#0D9488" stroke-width="3"/>
+      <rect x="0" y="0" width="60" height="60" fill="rgba(13,148,136,0.25)" stroke="#0D9488" stroke-width="3"/>
     </g>
     <text x="280" y="30" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#1E293B" font-weight="600">3&#215;3 filter (kernel)</text>
     <g transform="translate(240,50)">
@@ -3070,7 +3070,7 @@ print(v.valid, v.max_diff)</code></pre>
     <line x1="290" y1="100" x2="290" y2="68" stroke="#1E293B" stroke-width="2" marker-end="url(#arr6)"/>
     <line x1="410" y1="100" x2="410" y2="68" stroke="#1E293B" stroke-width="2" marker-end="url(#arr6)"/>
     <line x1="530" y1="100" x2="530" y2="68" stroke="#1E293B" stroke-width="2" marker-end="url(#arr6)"/>
-    <text x="310" y="245" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#64748B" font-weight="600">Same weights W reused at every time step &#8594; h&#8348; = tanh(W&#8339;&#183;x&#8348; + W&#8341;&#183;h&#8348;&#8331;&#8321;)</text>
+    <text x="310" y="245" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#64748B" font-weight="600">Same weights W reused at every time step &#8594; h&#8348; = tanh(W&#8339;&#8341;&#183;x&#8348; + W&#8341;&#8341;&#183;h&#8348;&#8331;&#8321; + b)</text>
   </svg>
   </div>
   <div class="slide-footer">
@@ -3113,42 +3113,53 @@ print(v.valid, v.max_diff)</code></pre>
     </defs>
     <rect x="60" y="40" width="520" height="220" rx="12" fill="#F8FAFC" stroke="#94A3B8" stroke-width="2" stroke-dasharray="5,4"/>
     <text x="320" y="32" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#64748B" font-weight="600">LSTM cell at time t</text>
+    <!-- Cell state: forget (multiply), then add -->
     <line x1="20" y1="80" x2="620" y2="80" stroke="#0D9488" stroke-width="5"/>
     <text x="20" y="68" font-family="Inter, sans-serif" font-size="12" fill="#0D9488" font-weight="700">C&#8348;&#8331;&#8321;</text>
     <text x="620" y="68" text-anchor="end" font-family="Inter, sans-serif" font-size="12" fill="#0D9488" font-weight="700">C&#8348;</text>
-    <text x="320" y="62" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="#64748B">cell state "conveyor belt"</text>
-    <circle cx="170" cy="80" r="14" fill="#F59E0B" stroke="#1E293B" stroke-width="2"/>
-    <text x="170" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="white" font-weight="700">&#215;</text>
-    <rect x="135" y="160" width="70" height="34" rx="6" fill="#F59E0B" stroke="#F59E0B"/>
-    <text x="170" y="181" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="white" font-weight="700">f&#8348; (forget)</text>
-    <line x1="170" y1="160" x2="170" y2="100" stroke="#1E293B" stroke-width="2" marker-end="url(#arr7)"/>
-    <circle cx="280" cy="80" r="14" fill="#22C55E" stroke="#1E293B" stroke-width="2"/>
-    <text x="280" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" fill="white" font-weight="700">+</text>
-    <rect x="245" y="160" width="70" height="34" rx="6" fill="#22C55E" stroke="#22C55E"/>
-    <text x="280" y="181" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="white" font-weight="700">i&#8348; (input)</text>
-    <line x1="280" y1="160" x2="280" y2="100" stroke="#1E293B" stroke-width="2" marker-end="url(#arr7)"/>
-    <rect x="335" y="160" width="80" height="34" rx="6" fill="#0D9488" stroke="#0D9488"/>
-    <text x="375" y="181" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="white" font-weight="700">tanh(C&#771;&#8348;)</text>
-    <path d="M 375 160 Q 375 100 295 80" fill="none" stroke="#1E293B" stroke-width="2" marker-end="url(#arr7)"/>
-    <circle cx="470" cy="80" r="14" fill="#8B5CF6" stroke="#1E293B" stroke-width="2"/>
-    <text x="470" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="white" font-weight="700">&#215;</text>
-    <rect x="435" y="160" width="70" height="34" rx="6" fill="#8B5CF6" stroke="#8B5CF6"/>
-    <text x="470" y="181" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="white" font-weight="700">o&#8348; (output)</text>
-    <line x1="470" y1="160" x2="470" y2="100" stroke="#1E293B" stroke-width="2" marker-end="url(#arr7)"/>
-    <line x1="484" y1="80" x2="540" y2="80" stroke="#1E293B" stroke-width="2"/>
-    <line x1="540" y1="80" x2="540" y2="230" stroke="#1E293B" stroke-width="2" marker-end="url(#arr7)"/>
-    <text x="555" y="235" font-family="Inter, sans-serif" font-size="12" fill="#1E293B" font-weight="700">h&#8348;</text>
+    <text x="420" y="62" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="#64748B">cell state "conveyor belt"</text>
+    <circle cx="150" cy="80" r="14" fill="#F59E0B" stroke="#1E293B" stroke-width="2"/>
+    <text x="150" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="white" font-weight="700">&#215;</text>
+    <rect x="115" y="165" width="70" height="34" rx="6" fill="#F59E0B"/>
+    <text x="150" y="186" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="white" font-weight="700">f&#8348; (forget)</text>
+    <path d="M 150 165 L 150 96" fill="none" stroke="#1E293B" stroke-width="2" marker-end="url(#arr7)"/>
+    <!-- New information: input gate x candidate -->
+    <circle cx="305" cy="80" r="14" fill="#0D9488" stroke="#1E293B" stroke-width="2"/>
+    <text x="305" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" fill="white" font-weight="700">+</text>
+    <circle cx="305" cy="128" r="12" fill="#22C55E" stroke="#1E293B" stroke-width="2"/>
+    <text x="305" y="132" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="white" font-weight="700">&#215;</text>
+    <rect x="205" y="165" width="70" height="34" rx="6" fill="#22C55E"/>
+    <text x="240" y="186" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="white" font-weight="700">i&#8348; (input)</text>
+    <rect x="328" y="165" width="84" height="34" rx="6" fill="#0D9488"/>
+    <text x="370" y="186" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="white" font-weight="700">C&#771;&#8348; (tanh)</text>
+    <path d="M 240 165 L 240 128 L 291 128" fill="none" stroke="#1E293B" stroke-width="2" marker-end="url(#arr7)"/>
+    <path d="M 370 165 L 370 128 L 319 128" fill="none" stroke="#1E293B" stroke-width="2" marker-end="url(#arr7)"/>
+    <path d="M 305 116 L 305 96" fill="none" stroke="#1E293B" stroke-width="2" marker-end="url(#arr7)"/>
+    <!-- Output: h = o x tanh(C), on a branch of the cell state -->
+    <circle cx="535" cy="80" r="4" fill="#1E293B"/>
+    <path d="M 535 80 L 535 97" fill="none" stroke="#1E293B" stroke-width="2" marker-end="url(#arr7)"/>
+    <rect x="507" y="99" width="56" height="24" rx="12" fill="white" stroke="#1E293B" stroke-width="2"/>
+    <text x="535" y="115" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#1E293B" font-weight="700">tanh</text>
+    <circle cx="535" cy="150" r="12" fill="#8B5CF6" stroke="#1E293B" stroke-width="2"/>
+    <text x="535" y="154" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="white" font-weight="700">&#215;</text>
+    <path d="M 535 123 L 535 136" fill="none" stroke="#1E293B" stroke-width="2" marker-end="url(#arr7)"/>
+    <rect x="425" y="165" width="72" height="34" rx="6" fill="#8B5CF6"/>
+    <text x="461" y="186" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="white" font-weight="700">o&#8348; (output)</text>
+    <path d="M 461 165 L 461 150 L 521 150" fill="none" stroke="#1E293B" stroke-width="2" marker-end="url(#arr7)"/>
+    <path d="M 535 162 L 535 235" fill="none" stroke="#1E293B" stroke-width="2" marker-end="url(#arr7)"/>
+    <text x="547" y="235" font-family="Inter, sans-serif" font-size="12" fill="#1E293B" font-weight="700">h&#8348;</text>
+    <!-- Inputs -->
     <text x="100" y="285" font-family="Inter, sans-serif" font-size="12" fill="#1E293B" font-weight="700">h&#8348;&#8331;&#8321;</text>
     <text x="180" y="285" font-family="Inter, sans-serif" font-size="12" fill="#1E293B" font-weight="700">x&#8348;</text>
-    <line x1="135" y1="270" x2="160" y2="200" stroke="#94A3B8" stroke-width="1.5"/>
-    <line x1="190" y1="270" x2="180" y2="200" stroke="#94A3B8" stroke-width="1.5"/>
-    <line x1="135" y1="270" x2="270" y2="200" stroke="#94A3B8" stroke-width="1.5"/>
-    <line x1="190" y1="270" x2="290" y2="200" stroke="#94A3B8" stroke-width="1.5"/>
-    <line x1="135" y1="270" x2="365" y2="200" stroke="#94A3B8" stroke-width="1.5"/>
-    <line x1="190" y1="270" x2="385" y2="200" stroke="#94A3B8" stroke-width="1.5"/>
-    <line x1="135" y1="270" x2="460" y2="200" stroke="#94A3B8" stroke-width="1.5"/>
-    <line x1="190" y1="270" x2="480" y2="200" stroke="#94A3B8" stroke-width="1.5"/>
-    <text x="320" y="305" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="#64748B">All four gates take [h&#8348;&#8331;&#8321;, x&#8348;] as input</text>
+    <line x1="135" y1="270" x2="140" y2="203" stroke="#94A3B8" stroke-width="1.5"/>
+    <line x1="190" y1="270" x2="160" y2="203" stroke="#94A3B8" stroke-width="1.5"/>
+    <line x1="135" y1="270" x2="230" y2="203" stroke="#94A3B8" stroke-width="1.5"/>
+    <line x1="190" y1="270" x2="250" y2="203" stroke="#94A3B8" stroke-width="1.5"/>
+    <line x1="135" y1="270" x2="360" y2="203" stroke="#94A3B8" stroke-width="1.5"/>
+    <line x1="190" y1="270" x2="380" y2="203" stroke="#94A3B8" stroke-width="1.5"/>
+    <line x1="135" y1="270" x2="451" y2="203" stroke="#94A3B8" stroke-width="1.5"/>
+    <line x1="190" y1="270" x2="471" y2="203" stroke="#94A3B8" stroke-width="1.5"/>
+    <text x="320" y="305" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="#64748B">All three gates and the candidate take [h&#8348;&#8331;&#8321;, x&#8348;] as input</text>
   </svg>
   </div>
   <div class="slide-footer">
@@ -3327,56 +3338,52 @@ print(v.valid, v.max_diff)</code></pre>
     </div>
   </div>
   <figure style="text-align:center; margin: 4px 0;">
-  <svg viewBox="50 8 940 158" xmlns="http://www.w3.org/2000/svg" style="width: 940px; max-width: 100% !important; height: auto; max-height: none !important;" role="img" aria-label="Temporal attention: hidden states along a timeline with varying attention weights converging to a context vector">
+  <svg viewBox="50 4 940 188" xmlns="http://www.w3.org/2000/svg" style="width: 940px; max-width: 100% !important; height: auto; max-height: none !important;" role="img" aria-label="Temporal attention: hidden states along a timeline with varying attention weights converging to a context vector">
     <defs>
-      <marker id="attn-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <marker id="attn-arr" viewBox="0 0 10 10" refX="1" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto">
         <path d="M0,0 L10,5 L0,10 z" fill="#4F46E5"/>
-      </marker>
-      <marker id="attn-arr-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-        <path d="M0,0 L10,5 L0,10 z" fill="#94A3B8"/>
       </marker>
     </defs>
     <!-- Timeline -->
-    <line x1="60" y1="142" x2="560" y2="142" stroke="#CBD5E1" stroke-width="1.5"/>
-    <text x="310" y="160" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#64748B">time steps</text>
-    <!-- Hidden states and their attention weights -->
-    <rect x="86" y="78" width="28" height="10" rx="2" fill="#4F46E5" opacity="0.4"/>
-    <text x="100" y="72" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#4F46E5">0.08</text>
-    <rect x="72" y="98" width="56" height="38" rx="4" fill="#0D9488" opacity="0.9"/>
-    <text x="100" y="122" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" fill="white" font-weight="700">h&#8321;</text>
-    <rect x="186" y="68" width="28" height="20" rx="2" fill="#4F46E5" opacity="0.6"/>
-    <text x="200" y="62" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#4F46E5">0.15</text>
-    <rect x="172" y="98" width="56" height="38" rx="4" fill="#0D9488" opacity="0.9"/>
-    <text x="200" y="122" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" fill="white" font-weight="700">h&#8322;</text>
-    <rect x="286" y="30" width="28" height="58" rx="2" fill="#4F46E5" opacity="0.95"/>
-    <text x="300" y="24" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#4F46E5" font-weight="700">0.45</text>
-    <rect x="272" y="98" width="56" height="38" rx="4" fill="#0D9488" opacity="0.9"/>
-    <text x="300" y="122" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" fill="white" font-weight="700">h&#8323;</text>
-    <rect x="386" y="72" width="28" height="16" rx="2" fill="#4F46E5" opacity="0.55"/>
-    <text x="400" y="66" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#4F46E5">0.12</text>
-    <rect x="372" y="98" width="56" height="38" rx="4" fill="#0D9488" opacity="0.9"/>
-    <text x="400" y="122" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" fill="white" font-weight="700">h&#8324;</text>
-    <rect x="486" y="62" width="28" height="26" rx="2" fill="#4F46E5" opacity="0.7"/>
-    <text x="500" y="56" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#4F46E5">0.20</text>
-    <rect x="472" y="98" width="56" height="38" rx="4" fill="#0D9488" opacity="0.9"/>
-    <text x="500" y="122" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" fill="white" font-weight="700">h&#8325;</text>
-    <text x="570" y="60" font-family="Inter, sans-serif" font-size="14" fill="#4F46E5" font-weight="600">&#945;&#8321;..&#945;&#8325;</text>
-    <!-- Weighted sum: thicker line = larger weight -->
-    <line x1="100" y1="93" x2="696" y2="93" stroke="#4F46E5" stroke-width="1" opacity="0.25" marker-end="url(#attn-arr)"/>
-    <line x1="200" y1="93" x2="696" y2="93" stroke="#4F46E5" stroke-width="1" opacity="0.35" marker-end="url(#attn-arr)"/>
-    <line x1="300" y1="93" x2="696" y2="93" stroke="#4F46E5" stroke-width="2.5" opacity="0.8" marker-end="url(#attn-arr)"/>
-    <line x1="400" y1="93" x2="696" y2="93" stroke="#4F46E5" stroke-width="1" opacity="0.3" marker-end="url(#attn-arr)"/>
-    <line x1="500" y1="93" x2="696" y2="93" stroke="#4F46E5" stroke-width="1.5" opacity="0.5" marker-end="url(#attn-arr)"/>
+    <line x1="60" y1="170" x2="560" y2="170" stroke="#CBD5E1" stroke-width="1.5"/>
+    <text x="310" y="187" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#64748B">time steps</text>
+    <!-- Hidden states, their attention weights, and one line each to c (line width = 10 x weight) -->
+    <path d="M 100 132 L 100 94 L 688 94" fill="none" stroke="#4F46E5" stroke-width="0.8" opacity="0.75" marker-end="url(#attn-arr)"/>
+    <rect x="86" y="74" width="28" height="10" rx="2" fill="#4F46E5"/>
+    <text x="100" y="68" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#4F46E5">0.08</text>
+    <rect x="72" y="132" width="56" height="34" rx="4" fill="#0D9488"/>
+    <text x="100" y="154" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" fill="white" font-weight="700">h&#8321;</text>
+    <path d="M 200 132 L 200 102 L 686 102" fill="none" stroke="#4F46E5" stroke-width="1.5" opacity="0.75" marker-end="url(#attn-arr)"/>
+    <rect x="186" y="64" width="28" height="20" rx="2" fill="#4F46E5"/>
+    <text x="200" y="58" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#4F46E5">0.15</text>
+    <rect x="172" y="132" width="56" height="34" rx="4" fill="#0D9488"/>
+    <text x="200" y="154" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" fill="white" font-weight="700">h&#8322;</text>
+    <path d="M 300 132 L 300 110 L 686 110" fill="none" stroke="#4F46E5" stroke-width="4.5" opacity="0.75" marker-end="url(#attn-arr)"/>
+    <rect x="286" y="26" width="28" height="58" rx="2" fill="#4F46E5"/>
+    <text x="300" y="20" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#4F46E5" font-weight="700">0.45</text>
+    <rect x="272" y="132" width="56" height="34" rx="4" fill="#0D9488"/>
+    <text x="300" y="154" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" fill="white" font-weight="700">h&#8323;</text>
+    <path d="M 400 132 L 400 118 L 686 118" fill="none" stroke="#4F46E5" stroke-width="1.2" opacity="0.75" marker-end="url(#attn-arr)"/>
+    <rect x="386" y="68" width="28" height="16" rx="2" fill="#4F46E5"/>
+    <text x="400" y="62" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#4F46E5">0.12</text>
+    <rect x="372" y="132" width="56" height="34" rx="4" fill="#0D9488"/>
+    <text x="400" y="154" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" fill="white" font-weight="700">h&#8324;</text>
+    <path d="M 500 132 L 500 126 L 688 126" fill="none" stroke="#4F46E5" stroke-width="2.0" opacity="0.75" marker-end="url(#attn-arr)"/>
+    <rect x="486" y="58" width="28" height="26" rx="2" fill="#4F46E5"/>
+    <text x="500" y="52" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#4F46E5">0.20</text>
+    <rect x="472" y="132" width="56" height="34" rx="4" fill="#0D9488"/>
+    <text x="500" y="154" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" fill="white" font-weight="700">h&#8325;</text>
+    <text x="600" y="78" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" fill="#4F46E5" font-weight="600">&#945;&#8321;..&#945;&#8325;</text>
     <!-- Context vector c -->
-    <circle cx="730" cy="93" r="30" fill="#4F46E5"/>
-    <text x="730" y="99" text-anchor="middle" font-family="Inter, sans-serif" font-size="18" fill="white" font-weight="700">c</text>
-    <text x="730" y="142" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#4F46E5" font-weight="600">context</text>
+    <circle cx="722" cy="110" r="34" fill="#4F46E5"/>
+    <text x="722" y="116" text-anchor="middle" font-family="Inter, sans-serif" font-size="18" fill="white" font-weight="700">c</text>
+    <text x="722" y="162" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#4F46E5" font-weight="600">context</text>
     <!-- Contrast: only the last hidden state -->
-    <rect x="810" y="48" width="170" height="86" rx="6" fill="#FEF2F2" stroke="#F43F5E" stroke-width="1" stroke-dasharray="4,2"/>
-    <line x1="816" y1="54" x2="974" y2="128" stroke="#F43F5E" stroke-width="1.5" opacity="0.25"/>
-    <text x="895" y="70" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#BE123C" font-weight="600">Without attention:</text>
-    <text x="895" y="92" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#BE123C">only h&#8325; used</text>
-    <text x="895" y="118" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#BE123C">earlier info lost</text>
+    <rect x="810" y="62" width="170" height="92" rx="6" fill="#FEF2F2" stroke="#F43F5E" stroke-width="1" stroke-dasharray="4,2"/>
+    <line x1="816" y1="68" x2="974" y2="148" stroke="#F43F5E" stroke-width="1.5" opacity="0.25"/>
+    <text x="895" y="86" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#BE123C" font-weight="600">Without attention:</text>
+    <text x="895" y="109" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#BE123C">only h&#8325; used</text>
+    <text x="895" y="136" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#BE123C">earlier info lost</text>
   </svg>
   </figure>
   <div class="slide-footer">
@@ -4154,7 +4161,7 @@ z, w = mha(tokens, tokens, tokens)   # w: (B, F, F)</code></pre>
     <text x="465" y="105" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" fill="white" font-weight="600">Add + LayerNorm</text>
     <rect x="580" y="76" width="180" height="48" rx="6" fill="#0D9488"/>
     <text x="670" y="97" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" fill="white" font-weight="600">Feed-Forward</text>
-    <text x="670" y="115" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="white">(2 linear + GELU)</text>
+    <text x="670" y="115" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="white">(2 linear + ReLU)</text>
     <rect x="805" y="76" width="140" height="48" rx="6" fill="#22C55E"/>
     <text x="875" y="105" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" fill="white" font-weight="600">Add + LayerNorm</text>
     <rect x="990" y="76" width="105" height="48" rx="6" fill="#4F46E5"/>
@@ -4209,10 +4216,6 @@ z, w = mha(tokens, tokens, tokens)   # w: (B, F, F)</code></pre>
       <text x="130" y="262" text-anchor="middle" font-family="Inter" font-size="10" fill="white" font-weight="600">Encoder Output</text>
       <line x1="130" y1="228" x2="130" y2="245" stroke="#1E293B" stroke-width="1.5" marker-end="url(#ed-arr)"/>
 
-      <!-- CROSS-ATTENTION ARROW from encoder output to decoder -->
-      <path d="M200 257 Q280 257 280 197" fill="none" stroke="#F43F5E" stroke-width="2.5" marker-end="url(#ed-arr-r)"/>
-      <text x="284" y="250" font-family="Inter" font-weight="700" font-size="9" fill="#F43F5E">K, V</text>
-
       <!-- DECODER SIDE -->
       <rect x="310" y="10" width="220" height="310" rx="10" fill="#FFF7ED" stroke="#F59E0B" stroke-width="1.5" stroke-dasharray="5,3"/>
       <text x="420" y="30" text-anchor="middle" font-family="Inter" font-weight="700" font-size="13" fill="#B45309">DECODER ×N</text>
@@ -4238,6 +4241,10 @@ z, w = mha(tokens, tokens, tokens)   # w: (B, F, F)</code></pre>
       <line x1="420" y1="270" x2="420" y2="285" stroke="#1E293B" stroke-width="1.5" marker-end="url(#ed-arr)"/>
       <rect x="350" y="287" width="140" height="24" rx="5" fill="#B45309"/>
       <text x="420" y="304" text-anchor="middle" font-family="Inter" font-size="10" fill="white" font-weight="600">Linear + Softmax</text>
+
+      <!-- CROSS-ATTENTION ARROW from encoder output to decoder -->
+      <path d="M200 257 C285 257 285 179 338 179" fill="none" stroke="#F43F5E" stroke-width="2.5" marker-end="url(#ed-arr-r)"/>
+      <text x="247" y="224" font-family="Inter" font-weight="700" font-size="9" fill="#F43F5E">K, V</text>
 
       <!-- Legend -->
       <rect x="550" y="80" width="120" height="80" rx="6" fill="#F8FAFC" stroke="#E2E8F0"/>
@@ -4736,7 +4743,7 @@ z, w = mha(tokens, tokens, tokens)   # w: (B, F, F)</code></pre>
       <rect x="360" y="0" width="60" height="60" rx="6" fill="#94A3B8"/>
       <text x="390" y="34" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="white">x&#8323;</text>
       <rect x="480" y="0" width="60" height="60" rx="6" fill="#1E293B"/>
-      <text x="510" y="34" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="white">x&#7488;</text>
+      <text x="510" y="34" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="white">x<tspan dy="3" font-size="10">T</tspan></text>
       <text x="510" y="48" text-anchor="middle" font-family="Inter, sans-serif" font-size="10.5" fill="white">noise</text>
     </g>
     <line x1="80" y1="80" x2="138" y2="80" stroke="#1E293B" stroke-width="2" marker-end="url(#arr13)"/>
@@ -5988,7 +5995,7 @@ logits = asyncio.run(serve(images))</code></pre>
       </marker>
     </defs>
     <rect x="90" y="4" width="580" height="38" rx="6" fill="#F0FDFA" stroke="#0D9488" stroke-width="2"/>
-    <text x="380" y="28" text-anchor="middle" font-family="Inter, sans-serif" font-size="15" fill="#0D9488" font-weight="700">Goal: maximise expected return E[ &#931; &#947;&#7511; r&#8348; ]</text>
+    <text x="380" y="28" text-anchor="middle" font-family="Inter, sans-serif" font-size="15" fill="#0D9488" font-weight="700">Goal: maximise expected return E[ &#931; &#947;&#7511; r&#8348;&#8330;&#8321; ]</text>
     <rect x="50" y="98" width="190" height="84" rx="10" fill="#0D9488"/>
     <text x="145" y="135" text-anchor="middle" font-family="Inter, sans-serif" font-size="18" fill="white" font-weight="700">Agent</text>
     <text x="145" y="160" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" fill="white">policy &#960;(a | s)</text>
@@ -6165,7 +6172,7 @@ logits = asyncio.run(serve(images))</code></pre>
     </div>
   </div>
   <figure style="text-align:center; margin: 4px 0;">
-  <svg viewBox="5 0 650 140" xmlns="http://www.w3.org/2000/svg" style="width: 1072px; max-width: 100% !important; height: auto; max-height: none !important;" role="img" aria-label="Actor-critic architecture: state feeds a shared base that branches to actor (policy) and critic (value) heads, with advantage signal training the actor">
+  <svg viewBox="5 -10 650 150" xmlns="http://www.w3.org/2000/svg" style="width: 1072px; max-width: 100% !important; height: auto; max-height: none !important;" role="img" aria-label="Actor-critic architecture: state feeds a shared base that branches to actor (policy) and critic (value) heads, with advantage signal training the actor">
     <defs>
       <marker id="ac-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
         <path d="M0,0 L10,5 L0,10 z" fill="#1E293B"/>
@@ -6175,6 +6182,12 @@ logits = asyncio.run(serve(images))</code></pre>
       </marker>
       <marker id="ac-arr-rose" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
         <path d="M0,0 L10,5 L0,10 z" fill="#F43F5E"/>
+      </marker>
+      <marker id="ac-arr-indigo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0,0 L10,5 L0,10 z" fill="#4F46E5"/>
+      </marker>
+      <marker id="ac-arr-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0,0 L10,5 L0,10 z" fill="#F59E0B"/>
       </marker>
     </defs>
     <!-- State input -->
@@ -6190,7 +6203,7 @@ logits = asyncio.run(serve(images))</code></pre>
     <!-- Branch to actor (top) -->
     <line x1="208" y1="62" x2="250" y2="36" stroke="#0D9488" stroke-width="2" marker-end="url(#ac-arr-teal)"/>
     <!-- Branch to critic (bottom) -->
-    <line x1="208" y1="84" x2="250" y2="110" stroke="#4F46E5" stroke-width="2"/>
+    <line x1="208" y1="84" x2="250" y2="110" stroke="#4F46E5" stroke-width="2" marker-end="url(#ac-arr-indigo)"/>
     <!-- Actor head -->
     <rect x="254" y="14" width="100" height="44" rx="8" fill="#0D9488"/>
     <text x="304" y="33" text-anchor="middle" font-family="Inter" font-size="11" fill="white" font-weight="700">Actor Head</text>
@@ -6211,7 +6224,7 @@ logits = asyncio.run(serve(images))</code></pre>
     <text x="304" y="109" text-anchor="middle" font-family="Inter" font-size="11" fill="white" font-weight="700">Critic Head</text>
     <text x="304" y="123" text-anchor="middle" font-family="JetBrains Mono" font-size="8" fill="#C7D2FE">V(s)</text>
     <!-- Arrow from critic to value -->
-    <line x1="358" y1="112" x2="400" y2="112" stroke="#4F46E5" stroke-width="1.5"/>
+    <line x1="358" y1="112" x2="400" y2="112" stroke="#4F46E5" stroke-width="1.5" marker-end="url(#ac-arr-indigo)"/>
     <!-- Value output -->
     <rect x="404" y="96" width="80" height="32" rx="6" fill="#EEF2FF" stroke="#4F46E5" stroke-width="1.5"/>
     <text x="444" y="116" text-anchor="middle" font-family="JetBrains Mono" font-size="10" fill="#4F46E5" font-weight="700">V(s) = 3.7</text>
@@ -6220,10 +6233,10 @@ logits = asyncio.run(serve(images))</code></pre>
     <text x="585" y="70" text-anchor="middle" font-family="Inter" font-size="9" fill="#F59E0B" font-weight="700">Advantage</text>
     <text x="585" y="84" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#92400E">A = R + &#947;V(s') - V(s)</text>
     <!-- Arrow from value to advantage -->
-    <line x1="488" y1="112" x2="518" y2="86" stroke="#F59E0B" stroke-width="1.5" stroke-dasharray="4,2"/>
+    <line x1="488" y1="112" x2="518" y2="86" stroke="#F59E0B" stroke-width="1.5" stroke-dasharray="4,2" marker-end="url(#ac-arr-amber)"/>
     <!-- Arrow from advantage back to actor (trains the actor) -->
-    <path d="M 585 55 Q 585 6 490 6 Q 400 6 380 10" fill="none" stroke="#F43F5E" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#ac-arr-rose)"/>
-    <text x="491" y="28" font-family="Inter" font-size="8" fill="#F43F5E" font-weight="600">trains actor</text>
+    <path d="M 585 55 Q 585 -4 540 -4 L 318 -4 Q 304 -4 304 13" fill="none" stroke="#F43F5E" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#ac-arr-rose)"/>
+    <text x="491" y="8" font-family="Inter" font-size="8" fill="#F43F5E" font-weight="600">trains actor</text>
   </svg>
   </figure>
   <div class="slide-footer">

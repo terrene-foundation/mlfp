@@ -1478,13 +1478,13 @@ The deck opens with a 15-slide Observatory section (slides 6–20): six diagnost
 **Time**: ~2 min
 **Talking points**:
 
-- Describe the assessment EXACTLY as shipped in assessment/README.md: four auto-graded coding tasks, 100 marks, 3 hours, open-book, no AI assistants, running on local Ollama — no API keys, no internet.
-- The four tasks: Task 1 (20 marks) prompt engineering & structured output (Signature + BaseAgent); Task 2 (25) RAG pipeline with evaluation (Ollama embeddings + Delegate); Task 3 (25) a tool-using agent over a real dataset (Delegate + ToolRegistry); Task 4 (30) governance for a production agent fleet (PACT GovernanceEngine).
-- Coverage note, stated honestly: "Fine-tuning (6.2–6.3), multi-agent/MCP (6.6) and deployment (6.8) are assessed through their EXERCISES, not the timed tasks."
-- "Students complete each starter.py; the graders check the return contract in each problem.md. Open-book means you can look things up — what you cannot look up is the thinking."
-- Logistics: "Make sure Ollama is running with both models pulled before the session starts."
-- "If beginners look confused": "Open-book means the skill is engineering, not memorisation. Can you build it, govern it, and explain why your design decisions are correct? The code IS the answer."
-- "If experts look bored": "Task 4 weights governance heavily. An agent fleet without envelopes fails, regardless of how impressive the model is."
+- Describe the assessment EXACTLY as shipped in assessment/README.md: four auto-graded coding tasks, 100 marks, 3 hours, open-book, no AI assistants. No task calls an LLM: no Ollama, no API keys.
+- The four tasks: Task 1 (30 marks) operating envelopes and deny-paths for a FinTech org (PACT `GovernanceEngine`); Task 2 (20) a governed agent's tools and operating config (Kaizen `ToolRegistry` + `GovernedSupervisor`); Task 3 (30) a governed endpoint with JWT, rate limit and role routing (Nexus + PACT); Task 4 (20) the governance org for a bank's AI office, written in YAML (PACT `load_org_yaml`).
+- Coverage note, stated honestly: "The timed tasks cover agent tools (6.5), governance (6.7) and serving (6.8). Prompting (6.1), fine-tuning and alignment (6.2–6.3), RAG (6.4) and multi-agent/MCP (6.6) are practised in their EXERCISES."
+- "Students complete each starter.py; the graders check the acceptance criteria in each problem.md. Marks are given per check. Open-book means you can look things up — what you cannot look up is the thinking."
+- Logistics: "You do not need Ollama for the assessment. Run each starter.py once before you begin, to check your environment."
+- "If beginners look confused": "Open-book means the skill is engineering, not memorisation. Can you govern an agent, limit its tools, and serve it safely? The code IS the answer."
+- "If experts look bored": "All four tasks are about control: envelopes, tool limits, access and organisation design. No model quality is measured."
   **Transition**: "Resources for deeper study."
 
 ---
@@ -1568,7 +1568,7 @@ The deck opens with a 15-slide Observatory section (slides 6–20): six diagnost
 - Read the provocation: "The goal is not to use AI. The goal is to deploy AI that is safe, tested, governed, and useful."
 - Thank the class. This is the final module of MLFP.
 - "You have completed the entire MLFP programme. Six modules. From zero Python and polars (M1) to a deployed governed AI platform (M6). Everything connects. Everything you built along the way is a component of what you just shipped today."
-- Remind them of the assessment logistics: the four auto-graded tasks from slide 101, the 3-hour window, Ollama running with both models pulled.
+- Remind them of the assessment logistics: the four auto-graded tasks from slide 101, the 3-hour window, no Ollama needed.
 - Close with the broader point: "You came in asking how ML works. You leave knowing how to ship it safely. That is the difference between ML curiosity and ML engineering."
 - "If beginners look confused": "You do not need to feel expert on day one. You need to feel capable. If you can build the capstone, you are capable."
 - "If experts look bored": "The hardest part of this journey for strong practitioners is not the math — it is the discipline of governance and testing. That is what separates published models from deployed systems."

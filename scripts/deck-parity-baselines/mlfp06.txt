@@ -3954,27 +3954,28 @@ MLFP Module 6 — Terrene Open Academy
 END-OF-MODULE ASSESSMENT
 FOUR AUTO-GRADED TASKS — 100 MARKS
 
-Task 1 (20): prompt engineering & structured
-output — Signature + BaseAgent
-Task 2 (25): RAG pipeline with evaluation —
-Ollama embeddings + Delegate
-Task 3 (25): tool-using agent over a real
-dataset — Delegate + ToolRegistry
-Task 4 (30): governance for a production
-agent fleet — PACT GovernanceEngine
+Task 1 (30): operating envelopes and denypaths for a FinTech org — PACT
+GovernanceEngine
+
+Task 2 (20): a governed agent's tools and
+config — ToolRegistry +
+GovernedSupervisor
+
+Task 3 (30): a governed endpoint with JWT,
+rate limit and role routing — Nexus + PACT
+Task 4 (20): the governance org for a bank's
+AI office, in YAML — PACT load_org_yaml
 
 FORMAT
 
 Duration: 3 hours
 Open-book; no AI assistants
-Runs on local Ollama — no API keys, no
-internet
+No LLM calls — no Ollama, no API keys
 Complete each starter.py ; graders check
-the return contract in each problem.md
+the acceptance criteria in each problem.md
 
-Assessment focus: Can you build it, deploy it, govern
-it, and explain why your design decisions are correct?
-The code IS the answer.
+Assessment focus: Can you govern an agent, limit its
+tools, and serve it safely? The code IS the answer.
 
 MLFP Module 6 — Terrene Open Academy
 101

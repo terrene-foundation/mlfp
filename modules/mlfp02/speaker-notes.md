@@ -1477,7 +1477,7 @@ These notes follow the current deck (`deck.html`, 100 slides) one section per sl
 **Time**: ~2 min
 **Talking points**:
 
-- Module assessment (individual): practical coding tasks on the course datasets — no multiple choice. Auto-graded on outcomes with exact answers and strict numeric tolerances. Expect: Bayes and SRM, bootstrap CIs and multiple-testing corrections, CUPED, OLS and logistic inference, a point-in-time feature table. Open book; AI assistants not allowed. Details in the module's assessment/README.md.
+- Module assessment (individual): practical coding tasks on the course datasets — no multiple choice. Auto-graded on outcomes with exact answers and strict numeric tolerances. Expect: Bayes and SRM, bootstrap CIs and multiple-testing corrections, CUPED, OLS and logistic inference, difference-in-differences, a point-in-time feature table. Open book; AI assistants not allowed. Details in the module's assessment/README.md.
 - The grader checks the numbers a correct analysis produces — choosing the right population, covariate and correction matters more than syntax.
 - Capstone presentation (team): 5 minutes to non-technical stakeholders — business question, methodology summary, key findings, recommendations, limitations. Marked with the 2.8 rubric.
 - **If beginners confused**: "The coding tasks check that you can do the statistics correctly. The capstone checks that you can apply and explain them."

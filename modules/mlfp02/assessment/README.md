@@ -23,29 +23,16 @@ Each `task_N/` directory gives students:
 - `problem.md` — scenario, function contracts, acceptance criteria, rules;
 - `starter.py` — data loading and the function signatures to implement.
 
-`solution.py` and `grader.py` are for instructors only and are withheld from
-students. `grading_harness.py` is the graders' shared plumbing.
+## How grading works
 
-## How it is graded
+A grader runs your functions on data that you have not seen, and compares the
+results with its own. It does not trust any number that your code reports
+about itself. Hard-coded answers and unfinished starters score 0.
 
-Run a grader from the repository root:
+`problem.md` lists the acceptance criteria and explains how the marks are given.
 
-```bash
-python modules/mlfp02/assessment/task_N/grader.py path/to/submission.py
-python modules/mlfp02/assessment/task_N/grader.py path/to/submission.py --seed 123   # replay a run
-```
-
-- Graders call the student's functions on **grader-held data**: per-run
-  secret subsamples, secret time cut-offs with held-out rows, synthetic data
-  with planted ground truth (true effects, faulty arms, trend gaps), and
-  stores the grader writes itself. References are recomputed in the grader,
-  independently of the solution. Hard-coded numbers, constant predictors,
-  echoed inputs and code that ignores its arguments therefore fail.
-- Marks = task weight × checks passed / checks run. The JSON output lists
-  each check, a diagnostic note for every failed check, and the seed.
-- Optimisation and resampling answers are graded by optimality or within
-  Monte-Carlo tolerances, so any correct method passes.
-- Typical run time is 15–60 s per task. Tasks 2 and 5 start a Kailash store.
+The solutions and graders are for instructors only. They are in the private
+repository `terrene-foundation/mlfp-instructor`.
 
 ## Rules for students
 

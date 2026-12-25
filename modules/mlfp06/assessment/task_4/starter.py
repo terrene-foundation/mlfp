@@ -8,7 +8,6 @@ teams, roles, clearances, envelopes). The grader re-loads YOUR yaml and
 rebuilds the engine itself before probing — the YAML is the artefact.
 
     python starter.py               # (you) compile + probe your org
-    python grader.py starter.py     # (instructor) grade an attempt
 
 No LLM is involved in this task.
 """

@@ -160,7 +160,7 @@ mlfp/
       local/                      Scaffolded fill-in-the-blank (learner)
       colab-selfcontained/        Colab notebooks (student, self-contained)
       colab-selfcontained-solutions/ Colab notebooks (instructor, self-contained)
-      assessment/                 End-of-module test
+      assessment/                 End-of-module test (answers: private repo mlfp-instructor)
       readings/                   PDFs for learners: deck, textbook, notes
       lessons/                    PER-LESSON HTML (standalone, navigate independently)
         01/

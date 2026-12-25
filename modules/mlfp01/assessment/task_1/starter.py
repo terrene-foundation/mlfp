@@ -10,7 +10,6 @@ log. Finding them is part of the task.
 Your function is graded on the full log AND on unseen extracts from the same
 dispatch systems, so it must apply rules. It must not remember particular rows.
 
-    python grader.py starter.py     # (instructor) grade an attempt
     python starter.py               # (you) run your function on the full log
 """
 from __future__ import annotations

@@ -26,49 +26,16 @@ Each `task_N/` directory gives students:
   (`dev_customers.parquet`, `dev_baskets.parquet` + `dev_ratings.parquet`,
   `dev_churn.parquet`).
 
-`solution.py` and `grader.py` are for instructors only and are withheld from
-students, as are `grading_harness.py` (the graders' shared plumbing) and the
-`_*.py` data builders. Rebuild a development file with
-`python task_N/_<builder>.py` from the repository root.
+## How grading works
 
-## How it is graded
+A grader runs your functions on data that you have not seen, and compares the
+results with its own. It does not trust any number that your code reports
+about itself. Hard-coded answers and unfinished starters score 0.
 
-Run a grader from the repository root:
+`problem.md` lists the acceptance criteria and explains how the marks are given.
 
-```bash
-python modules/mlfp04/assessment/task_N/grader.py path/to/submission.py
-python modules/mlfp04/assessment/task_N/grader.py path/to/submission.py --seed 123   # replay a run
-```
-
-- Graders call the student's functions on **grader-held data** drawn with a
-  fresh secret seed: new cohorts with a secret number of planted personas,
-  new Gaussian mixtures, secret samples of real credit applications with
-  shuffled columns and injected anomalies of known kinds, new till exports
-  with secret thresholds, held-back ratings and brand-new users, secret
-  AG News batches with hidden section labels, held-out customers whose
-  labels never reach the submission. References are recomputed by the
-  grader (brute-force rule sets, PCA, best-of-ten mixture fits, NPMI,
-  finite-difference-verified gradients, true churn probabilities).
-  Hard-coded numbers, constant predictors, echoed inputs and code that
-  ignores its arguments fail.
-- Marks = task weight × checks passed / checks run. Format and rules checks
-  (e.g. "uses `ClusteringEngine`") earn marks only when an outcome check in
-  the same part passes, so a well-formed stub scores 0.
-- The JSON output lists each check, a diagnostic note for every failed check,
-  and the seed.
-- Typical run time is 20–90 s per task on a laptop (Task 2 includes a t-SNE
-  fit; Task 5 trains networks on two populations).
-
-Reference results (grader on `solution.py`, a placeholder stub and a
-plausible-but-wrong submission per task, recorded when the tasks were built):
-
-| Task | Reference | Stub | Plausible but wrong                                                            |
-| ---- | --------- | ---- | ------------------------------------------------------------------------------ |
-| 1    | 20 / 20   | 0    | 13.3 — z-scores raw units incl. the id column; EM with one start, 5 iterations |
-| 2    | 20 / 20   | 0    | 0 — PCA on raw units, PCA map, Isolation Forest only                           |
-| 3    | 20 / 20   | 0    | 0 — raw till names; user + item averages as recommender                        |
-| 4    | 15 / 15   | 0    | 0 — raw counts, no cleaning or stop words, frequency keywords                  |
-| 5    | 25 / 25   | 0    | 7.5 — log(sigmoid) loss; PCA-only features; logistic regression                |
+The solutions and graders are for instructors only. They are in the private
+repository `terrene-foundation/mlfp-instructor`.
 
 ## Rules for students
 

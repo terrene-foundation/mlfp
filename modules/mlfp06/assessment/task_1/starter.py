@@ -8,7 +8,6 @@ table, the ladder, and the acceptance criteria. The grader probes your
 RETURNED engine with its own actions and costs — hard-coded verdicts fail.
 
     python starter.py               # (you) attach envelopes + probe them
-    python grader.py starter.py     # (instructor) grade an attempt
 
 No LLM is involved in this task.
 """

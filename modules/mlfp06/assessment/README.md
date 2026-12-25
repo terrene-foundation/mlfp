@@ -34,46 +34,16 @@ Each task directory contains:
 - `starter.py`: the contract as code (constants, signatures, a local runner).
   You complete it and submit it.
 
-Instructors also hold `solution.py` (the reference), `grader.py`, and the
-shared `grading_harness.py`. These are not given to students.
-
 ## How grading works
 
-Every grader measures **the behaviour of the objects you return** on inputs
-you cannot influence. No number or verdict a submission reports about itself
-is trusted:
+A grader runs your functions on data that you have not seen, and compares the
+results with its own. It does not trust any number that your code reports
+about itself. Hard-coded answers and unfinished starters score 0.
 
-- Task 1 probes **your returned engine** with grader-drawn costs (fresh
-  multipliers every run) on actions inside, outside and over budget — plus an
-  unknown address and envelope-less roles, which the installed engine
-  auto-approves (that default is pinned as a check). `validate_child` is fed
-  grader-built envelope configs, including a `secret` child under a
-  `confidential` parent (must be rejected) and a `restricted` child (legal —
-  `restricted` is the second-lowest rung of the ladder).
-- Task 2 calls your registered executors with fresh seeded inputs, reads your
-  agent's envelope attributes directly (`data_clearance="internal"` maps to
-  `RESTRICTED`), and runs one governed objective with a grader-supplied
-  executor to check the audit chain grows and verifies.
-- Task 3 mints its own JWTs with your returned issuer (per-run subjects and
-  roles), drives your app's full middleware stack in-process
-  (`httpx.ASGITransport` — no ports), and checks served/blocked decisions,
-  401s for missing and forged tokens, a 429 burst, and CORS echo behaviour.
-- Task 4 re-loads **your YAML**, rebuilds the engine itself, applies the
-  specs, discovers role addresses from the rebuilt org, and probes that
-  engine. Pre-cooked verdicts are impossible.
+`problem.md` lists the acceptance criteria and explains how the marks are given.
 
-Marks are awarded per check: weight × (checks passed / checks). Each task has
-a **gate** (the returned contract must exist and work); if a gate fails, the
-task scores 0.
-
-Run a grader (instructors):
-
-```bash
-python modules/mlfp06/assessment/task_1/grader.py path/to/submission.py
-python modules/mlfp06/assessment/task_1/grader.py path/to/submission.py --seed 123  # replay
-```
-
-It prints a JSON report with each check, the marks, and diagnostic notes.
+The solutions and graders are for instructors only. They are in the private
+repository `terrene-foundation/mlfp-instructor`.
 
 ## How to work
 

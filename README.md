@@ -181,7 +181,6 @@ mlfp/
     04-validate/                  Red-team audit reports (rt1-rt6)
   scripts/
     generate-pdfs-v2.sh           Build the PDFs in modules/mlfpNN/readings/
-    generate_datasets.py          Regenerate datasets (reproducible seed)
 ```
 
 ### Build PDFs

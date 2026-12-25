@@ -96,7 +96,7 @@ def test_cdpath_does_not_change_the_target(source: Path, tmp_path: Path) -> None
     assert (other / "student" / ".env").exists()
 
 
-@pytest.mark.parametrize("name", WITHHELD)
+@pytest.mark.parametrize("name", [*WITHHELD, "scripts/generate_datasets.py"])
 def test_git_does_not_publish_an_answer_file(name: str, tmp_path: Path) -> None:
     """Instructors copy the answers into the course; `git add` must skip them."""
     shutil.copy(SCRIPT.parent.parent / ".gitignore", tmp_path)

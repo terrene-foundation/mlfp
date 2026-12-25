@@ -1,6 +1,6 @@
 # MLFP01 — Task 5: From Clean Trips to Model Inputs and Charts
 
-**Weight**: 25 marks · **Data**: clean taxi trips (the Task 1 data contract), supplied by the grader
+**Weight**: 25 marks · **Data**: clean taxi trips, supplied by the grader
 **Outcomes assessed**: ETL and `PreprocessingPipeline` (1.8); chart selection
 and honest charts with `ModelVisualizer` / Plotly (1.6); interpreting results
 (1.3, 1.6)
@@ -14,9 +14,15 @@ The taxi operator wants two things from the clean trip table.
 - **Part B: a chart pack.** Management asked four questions. Answer each with
   one chart, plus two short findings.
 
-Your functions receive frames that the grader prepares. They do not depend on
-your Task 1 answer. To try them locally, clean the log with your own Task 1
-function.
+Your functions receive frames that the grader prepares. To try them locally, run
+`starter.py`. It loads `data/mlfp01/sg_taxi_trips.parquet` and cleans it with the
+rules from Exercise 1.8.
+
+The clean trip table has one row per trip and these 14 columns: `trip_id`,
+`pickup_datetime`, `dropoff_datetime` (both Datetime), `pickup_zone`,
+`dropoff_zone`, `distance_km`, `fare_sgd`, `tip_sgd`, `payment_type`,
+`passengers`, `pickup_latitude`, `pickup_longitude`, `trip_duration_min` and
+`avg_speed_kmh`. An unknown zone is written `"Unknown"`.
 
 ## Part A: interface and acceptance criteria
 
@@ -25,8 +31,8 @@ def fit_preprocessor(train: pl.DataFrame) -> object: ...
 def prepare_bookings(fitted: object, bookings: pl.DataFrame) -> pl.DataFrame: ...
 ```
 
-- `train` holds clean **completed** trips. It has every column of the Task 1
-  contract, including the fare (`fare_sgd`), which is the model's target.
+- `train` holds clean **completed** trips. It has all 14 columns, including the
+  fare (`fare_sgd`), which is the model's target.
 - `bookings` holds **new bookings** that the grader kept back. You never see
   them. They contain only what is known when a trip is booked: `trip_id`,
   `pickup_datetime` (Datetime), `pickup_zone`, `dropoff_zone`, `distance_km`

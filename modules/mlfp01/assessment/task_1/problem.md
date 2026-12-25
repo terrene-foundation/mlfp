@@ -37,7 +37,7 @@ These facts are true for this log and for every other extract.
 - Each depot has its own software. One depot writes all its records in the same
   way.
 - Trucks leave the depots between 05:00 and 14:00, Singapore time.
-- The measured temperature of the food is between -2 °C and 15 °C.
+- The measured temperature of the food is between -3 °C and 15 °C.
 - All amounts are in Singapore dollars.
 - Two different records of the same delivery never have the same `recorded_at`.
 
@@ -56,7 +56,7 @@ allowed):
 | `price_per_kg`                                                                         | a number: `amount_sgd` divided by `weight_kg`                                                                |
 | `record_id`, `delivery_id`, `depot`, `truck_id`, `product_group`, `boxes`, `weight_kg` | the same values as in `raw`                                                                                  |
 
-Do not round any value.
+Do not round any value. The grader accepts a difference of up to 0.001 in numbers.
 
 **One row per delivery.** `record_id` names a record. `delivery_id` names a
 delivery. A depot can record a delivery again to correct it. Only the latest
@@ -81,18 +81,18 @@ numbers your code reports about itself.
 function must not change `raw`. If a gate fails, or if your function stops with
 an error on the full log, the task scores 0.
 
-| #  | Check (2 marks each)                                                                                                                                                                               |
-| -- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1  | Full log: look at the deliveries that have one row in `raw`. Exactly the usable ones are in your output, each once                                                                                 |
-| 2  | Full log: look at the deliveries that have several rows in `raw`. Each one that is in your output is there once, with its latest record. At least 90% of those that belong in the output are there |
-| 3  | Full log: `recorded_at`, `dispatched_at` and `delivered_at` are correct                                                                                                                            |
-| 4  | Full log: `transit_min` and `price_per_kg` are correct for the times, the amount and the weight in your own output, and have no missing values                                                     |
-| 5  | Full log: `temperature_c` is correct, also where it is null                                                                                                                                        |
-| 6  | Full log: `amount_sgd` is correct                                                                                                                                                                  |
-| 7  | Full log: `postal_code` is correct                                                                                                                                                                 |
-| 8  | Full log: the seven columns that keep their values are unchanged                                                                                                                                   |
-| 9  | Unseen extract: checks 1 and 2 both pass                                                                                                                                                           |
-| 10 | Unseen extract: checks 3 to 8 all pass                                                                                                                                                             |
+| #   | Check (2 marks each)                                                                                                                                                                                            |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Full log: look at the deliveries that have one row in `raw`. Exactly the usable ones are in your output, each once. Also, no unusable record of any delivery is in your output                                  |
+| 2   | Full log: look at the deliveries that have several rows in `raw`. Each one that is in your output is there once, with its latest record. At least 90% of those whose latest record is usable are in your output |
+| 3   | Full log: `recorded_at`, `dispatched_at` and `delivered_at` are correct                                                                                                                                         |
+| 4   | Full log: `transit_min` and `price_per_kg` are correct for the times, the amount and the weight in your own output, and have no missing values                                                                  |
+| 5   | Full log: `temperature_c` is correct, also where it is null                                                                                                                                                     |
+| 6   | Full log: `amount_sgd` is correct                                                                                                                                                                               |
+| 7   | Full log: `postal_code` is correct                                                                                                                                                                              |
+| 8   | Full log: the seven columns that keep their values are unchanged                                                                                                                                                |
+| 9   | Unseen extract: checks 1 and 2 both pass                                                                                                                                                                        |
+| 10  | Unseen extract: checks 3 to 8 all pass                                                                                                                                                                          |
 
 Marks = 2 × (checks passed). If your function stops with an error on the unseen
 extract, checks 9 and 10 fail.
@@ -102,8 +102,10 @@ output. They are matched by `record_id`. So a wrong row does not also cost you
 the marks for the values. There are two limits:
 
 - checks 3 to 8 fail if your output has less than half of the correct records;
-- checks 3, 5, 6 and 7 also fail if your output has less than 80% of the correct
-  records that need a repair in that column.
+- checks 3, 5, 6 and 7 also fail if too many records are missing. Take the correct
+  records that need a repair in that column. At least 80% of them must be in your
+  output. This limit only counts which records are there. It does not look at your
+  values.
 
 A value with the wrong type counts as a wrong value.
 

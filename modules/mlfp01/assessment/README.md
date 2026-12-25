@@ -31,7 +31,7 @@ Each task directory contains:
 
 A grader runs your functions on data that you have not seen, and compares the
 results with its own. It does not trust any number that your code reports
-about itself. Hard-coded answers and unfinished starters score 0.
+about itself. Unfinished starters score 0. Hard-coded answers fail most checks.
 
 `problem.md` lists the acceptance criteria and explains how the marks are given.
 

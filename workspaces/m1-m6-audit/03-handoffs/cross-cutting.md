@@ -91,9 +91,6 @@ for the same pre-filter figure at integration.
   usable market context (drop warm-up nulls) in shared/mlfp02/ex_8.py; M2 suite now 33/33.
 - M3 ex_7 LightGBM n_jobs capped at 8 (was unbounded → ~38 cores/fit, starved the fleet; ex_7/01 + ex_7/05
   timed out). Suite relaunched with OMP caps.
-- M4 task_4 topic-modelling: reference is best-of-24 seeded NMF (fidelity + assignment-confidence scoring);
-  strict mean-NPMI floor kept with a worst-topic tolerance (one borderline topic may dip > -0.10). Still
-  occasionally dips on the hardest 4-section draws — a stronger deterministic topic method is a small follow-up.
 - M2 odds definition fixed (p/(1-p) = odds, not odds ratio). M1 lesson 1.8 numbers reconciled to the canonical
   ex_8-cleaned 43,934 rows / 1,743–1,893 hourly. M1 deck slide-7 median corrected to 849,124.
 - Notebooks: all 400 regenerated (402 parse clean) after making M6 ex_3/04 + ex_4/05 notebook-safe.

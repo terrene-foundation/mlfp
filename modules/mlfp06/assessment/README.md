@@ -38,7 +38,7 @@ Each task directory contains:
 
 A grader runs your functions on data that you have not seen, and compares the
 results with its own. It does not trust any number that your code reports
-about itself. Hard-coded answers and unfinished starters score 0.
+about itself. Unfinished starters score 0. Hard-coded answers fail most checks.
 
 `problem.md` lists the acceptance criteria and explains how the marks are given.
 
@@ -66,5 +66,4 @@ top_secret`; `validate_tightening` is keyword-only.
 - Task 3: the handler's module must not use `from __future__ import
 annotations` (Nexus's extractor reads runtime annotations); JWT HS256
   secrets must be at least 32 characters (the framework enforces it).
-- Deterministic: the grader owns all randomness; the same `--seed` replays
-  the same grading run.
+- Deterministic: the same input always gives the same result.

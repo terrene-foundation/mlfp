@@ -27,9 +27,10 @@ Each `task_N/` directory gives students:
 
 A grader runs your functions on data that you have not seen, and compares the
 results with its own. It does not trust any number that your code reports
-about itself. Hard-coded answers and unfinished starters score 0.
+about itself. Unfinished starters score 0. Hard-coded answers fail most checks.
 
-`problem.md` lists the acceptance criteria and explains how the marks are given.
+`problem.md` lists the acceptance criteria. Marks = task marks × checks passed ÷
+all checks.
 
 The solutions and graders are for instructors only. They are in the private
 repository `terrene-foundation/mlfp-instructor`.

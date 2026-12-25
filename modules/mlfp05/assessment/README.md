@@ -39,7 +39,7 @@ a laptop CPU, and each grader in about the same.
 
 A grader runs your functions on data that you have not seen, and compares the
 results with its own. It does not trust any number that your code reports
-about itself. Hard-coded answers and unfinished starters score 0.
+about itself. Unfinished starters score 0. Hard-coded answers fail most checks.
 
 `problem.md` lists the acceptance criteria and explains how the marks are given.
 
@@ -62,4 +62,3 @@ repository `terrene-foundation/mlfp-instructor`.
   (`kailash_ml.diagnostics.run_diagnostic_checkpoint`); Task 4 exports with
   the kailash-ml `OnnxBridge` (`framework="torch"`, a `sample_input` in the
   serving shape; `export` returns a result object — read `.success`).
-- Graders replay: the same `--seed` reproduces the same grading run.

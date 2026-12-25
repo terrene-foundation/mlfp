@@ -53,3 +53,7 @@ coherence checks pass.
 - The topic factorisation runs through kailash-ml `DimReductionEngine`.
   Vectorising text with scikit-learn's feature-extraction tools is allowed.
 - Polars for data handling (no pandas).
+- `discover_topics` works only on the documents it is given. Your code must not
+  load files or data sets while the grader runs it; a submission that tries gets
+  0 marks. This includes temporary files that your code wrote itself. Put code that loads data for your own tests under
+  `if __name__ == "__main__":`.

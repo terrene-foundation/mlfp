@@ -114,3 +114,4 @@ modules/*/assessment/**/exam.py
 modules/*/assessment/**/_*.py
 modules/*/quiz/INSTRUCTOR.md
 modules/*/quiz/*_solutions.ipynb
+scripts/generate_datasets.py

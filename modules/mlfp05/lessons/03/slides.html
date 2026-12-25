@@ -218,7 +218,7 @@
 <section>
   <h2>The cell state highway: why LSTMs remember</h2>
   <figure style="text-align: center;">
-    <svg viewBox="0 0 760 340" xmlns="http://www.w3.org/2000/svg">
+    <svg viewBox="0 0 760 370" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <marker id="lstm-a" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="#1E293B"/></marker>
         <marker id="lstm-at" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="#0D9488"/></marker>
@@ -241,8 +241,8 @@
       <line x1="100" y1="190" x2="520" y2="190" stroke="#8B5CF6" stroke-width="1" stroke-dasharray="3 2"/>
 
       <!-- xt input -->
-      <text x="70" y="328" font-family="JetBrains Mono" font-weight="600" font-size="12" fill="#3B82F6">xt</text>
-      <line x1="70" y1="316" x2="70" y2="298" stroke="#3B82F6" stroke-width="2"/>
+      <text x="70" y="328" text-anchor="middle" font-family="JetBrains Mono" font-weight="600" font-size="12" fill="#3B82F6">xt</text>
+      <line x1="70" y1="316" x2="70" y2="281" stroke="#3B82F6" stroke-width="2"/>
 
       <!-- ===== FORGET GATE ===== -->
       <rect x="130" y="155" width="60" height="40" rx="20" fill="#F43F5E" opacity="0.15" stroke="#F43F5E" stroke-width="2"/>
@@ -294,7 +294,8 @@
       <text x="720" y="270" font-family="JetBrains Mono" font-weight="700" font-size="12" fill="#8B5CF6">ht</text>
       <text x="600" y="240" font-family="Inter" font-size="9" fill="#F59E0B">what to output</text>
 
-      <!-- Legend -->
+      <!-- Legend, below the xt label -->
+      <g transform="translate(0 32)">
       <rect x="50" y="310" width="660" height="24" rx="4" fill="#F8FAFC" stroke="#E2E8F0"/>
       <circle cx="80" cy="322" r="8" fill="white" stroke="#F43F5E" stroke-width="1.5"/><text x="80" y="326" text-anchor="middle" font-size="10" font-weight="700" fill="#F43F5E">x</text>
       <text x="96" y="326" font-family="Inter" font-size="9" fill="#64748B">pointwise multiply</text>
@@ -308,6 +309,7 @@
       <text x="508" y="326" font-family="Inter" font-size="9" fill="#64748B">tanh [-1,1]</text>
       <line x1="580" y1="322" x2="610" y2="322" stroke="#0D9488" stroke-width="3"/>
       <text x="618" y="326" font-family="Inter" font-size="9" fill="#64748B">cell state highway</text>
+      </g>
     </svg>
   </figure>
 </section>

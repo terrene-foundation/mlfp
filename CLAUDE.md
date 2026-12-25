@@ -33,6 +33,8 @@ Data loading via `shared/data_loader.py` in VS Code. Colab notebooks are self-co
 
 Write complete solutions first in `modules/mlfpNN/solutions/`, then strip to create exercises. The exercise-designer agent automates this. Solutions must always run correctly end-to-end.
 
+Exercise solutions are public. Answers and graders of the graded module tests and the quiz are not: they go in the private repository `terrene-foundation/mlfp-instructor`. Git ignores them here, so `git status` does not show them.
+
 ### 5. Progressive Disclosure
 
 | Module | Scaffolding | Code Provided |

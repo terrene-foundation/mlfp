@@ -17,7 +17,7 @@ This document defines what goes into the student-facing repository and what stay
 | `modules/mlfpNN/local/`                | Exercise `.py` files with blanks                                                   |
 | `modules/mlfpNN/colab-selfcontained/`  | Exercise `.ipynb` notebooks with blanks, for Colab                                 |
 | `modules/mlfpNN/solutions/`            | Exercise solutions, to read after an attempt                                       |
-| `modules/mlfpNN/assessment/`           | The tasks only: `problem.md`, `starter.py`, and data files that a task needs       |
+| `modules/mlfpNN/assessment/`           | The tasks: `README.md`, `problem.md`, `starter.py`, and data files that a task needs |
 | `modules/mlfp05/quiz/`                 | The quiz notebook, `quiz_harness.py` and a `README.md` without answers             |
 | `modules/mlfp05/diagnostic-reference/` | Example diagnostic plots and reports                                               |
 | `shared/`                              | Python files that the exercises import                                             |
@@ -32,7 +32,7 @@ This document defines what goes into the student-facing repository and what stay
 
 | Path                                                        | Why                                           |
 | ----------------------------------------------------------- | --------------------------------------------- |
-| `modules/mlfpNN/assessment/`: solutions, graders, README    | They contain or reveal the answers            |
+| `modules/mlfpNN/assessment/`: solutions, graders, `INSTRUCTOR.md` | They contain or reveal the answers      |
 | `modules/mlfpNN/quiz/INSTRUCTOR.md` and `*_solutions.ipynb` | Quiz answers and grading guide                |
 | `modules/mlfpNN/colab-selfcontained-solutions/`             | Instructor notebooks                          |
 | `modules/mlfpNN/lessons/`, `index.html`                     | HTML pages per lesson and their index         |

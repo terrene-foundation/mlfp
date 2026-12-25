@@ -9,7 +9,6 @@ scores it against grader-held labels — an untrained export or a constant
 artefact fails.
 
     python starter.py               # (you) train, export + smoke-test
-    python grader.py starter.py     # (instructor) grade an attempt
 """
 from __future__ import annotations
 

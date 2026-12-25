@@ -62,7 +62,7 @@ Marks = 25 × (non-gate checks passed / 7). If a gate fails, the task scores 0.
 ## Rules
 
 - Raw PyTorch (`torch.nn`); CPU only; no pretrained weights or downloads.
-- Fix every seed you use. The grader replays runs with `--seed`.
+- Fix every seed you use, so that each run gives the same result.
 - Train time inside `solve()` must stay under ~3 minutes on a laptop CPU.
 - **Never train on held-out labels you construct yourself** — the grader's
   split is not yours, and self-reported metrics are ignored.

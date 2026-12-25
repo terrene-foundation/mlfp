@@ -29,9 +29,6 @@ Each task directory contains:
 - `starter.py`: data loading, the function signatures and a local runner. You
   complete it and submit it.
 
-Instructors also hold `solution.py` (the reference), `grader.py`, and the
-shared `grading_harness.py`. These are not given to students.
-
 ## No GPU required
 
 Every task is **CPU-shaped**: tiny models, small or bundled data, few epochs,
@@ -40,36 +37,14 @@ a laptop CPU, and each grader in about the same.
 
 ## How grading works
 
-Every grader measures **outcomes on ground truth you cannot influence**. No
-number that a submission reports about itself is trusted. In particular:
+A grader runs your functions on data that you have not seen, and compares the
+results with its own. It does not trust any number that your code reports
+about itself. Unfinished starters score 0. Hard-coded answers fail most checks.
 
-- Task 1 draws its own stratified split of the digits with a fresh secret
-  seed, trains its own logistic-regression baseline, and scores **your
-  returned model's** predictions against its own labels — plus a forward-hook
-  check that a `Conv2d` actually fires, and an intensity-jittered variant for
-  generalisation.
-- Task 2 builds the ward itself: fresh models with planted pathologies (a
-  zeroed layer, a deep tiny-init tanh stack, a diverging recorded loss).
-  Your labels are compared against the planted truth.
-- Task 3 regenerates the load series with fresh secret seeds and computes the
-  naive and mean forecasts itself, then runs your returned model.
-- Task 4 loads your `.onnx` artefact with onnxruntime itself, checks
-  numerical parity with your torch model on grader-built batches, and scores
-  accuracy against grader-held labels.
+`problem.md` lists the acceptance criteria and explains how the marks are given.
 
-Marks are awarded per check: weight × (checks passed / checks). Tasks 1, 3
-and 4 have **gates** (a returned model honouring the input/output contract);
-if a gate fails, the task scores 0. An untrained model, a constant predictor,
-an echoed input or a hard-coded answer fails every task.
-
-Run a grader (instructors):
-
-```bash
-python modules/mlfp05/assessment/task_1/grader.py path/to/submission.py
-python modules/mlfp05/assessment/task_1/grader.py path/to/submission.py --seed 123  # replay
-```
-
-It prints a JSON report with each check, the marks, and diagnostic notes.
+The solutions and graders are for instructors only. They are in the private
+repository `terrene-foundation/mlfp-instructor`.
 
 ## How to work
 
@@ -87,4 +62,3 @@ It prints a JSON report with each check, the marks, and diagnostic notes.
   (`kailash_ml.diagnostics.run_diagnostic_checkpoint`); Task 4 exports with
   the kailash-ml `OnnxBridge` (`framework="torch"`, a `sample_input` in the
   serving shape; `export` returns a result object — read `.success`).
-- Graders replay: the same `--seed` reproduces the same grading run.

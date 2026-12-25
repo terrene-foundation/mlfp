@@ -103,3 +103,14 @@ scripts/pdf-build.log
 
 # Data cache
 .data_cache/
+
+# Answers and graders live in the private repository mlfp-instructor.
+# Instructors copy them into this folder; they must never be published here.
+modules/*/assessment/**/INSTRUCTOR.md
+modules/*/assessment/**/solution.py
+modules/*/assessment/**/grader.py
+modules/*/assessment/**/grading_harness.py
+modules/*/assessment/**/exam.py
+modules/*/assessment/**/_*.py
+modules/*/quiz/INSTRUCTOR.md
+modules/*/quiz/*_solutions.ipynb

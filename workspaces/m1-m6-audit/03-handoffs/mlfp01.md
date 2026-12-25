@@ -54,8 +54,6 @@ For the textbook (S3) and notes (S4) shards — follow the corrected slides:
   calendar-aligned trends; DataExplorer profile/clean/justify; PreprocessingPipeline + charts), goals not steps, grader
   computes ground truth from raw data and reruns on unseen variants. (Integration fixes the deck slide.)
 - Spec 1.x end-of-module assessment line ("Quiz") → "five coding tasks" (P5).
-- Data facts: 3,298 HDB records sold before lease start (age unknown), 94 of them with no remaining lease; MRT table has
-  one row per station per line (interchanges repeat); 4 town-months have no sales.
 - REST extraction not assessed (graders offline).
 
 ---

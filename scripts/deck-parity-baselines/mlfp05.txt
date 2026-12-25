@@ -235,6 +235,10 @@ MLFP Module 5 — Terrene Open Academy • DL Diagnostics Toolkit
 FOUNDATIONS
 
 INSTRUMENT 1: LOSS CURVES — THE STETHOSCOPE
+train (teal, solid)
+
+val (orange, dashed)
+
 Healthy
 
 Overfitting
@@ -242,6 +246,8 @@ Overfitting
 Underfitting
 
 Unstable
+
+Mystery — you tell me
 
 Both drop, converge, gap stable
 → continue training
@@ -252,23 +258,15 @@ Train drops, val climbs back up
 Both plateau, loss remains high
 → more capacity / train longer
 
-train (teal, solid)
-Mystery
-— you
-tell me
-val (orange,
-dashed)
+Oscillations, spikes, divergence
+→ lower LR / clip gradients
+
+→ vote before reveal
 
 name this shape
-Oscillations, spikes, divergence
-vote: healthy
-/ overfit
-/ underfit
-/ unstable
-→ lower LR / clip gradients
-→ vote
-before
-reveal
+
+healthy / overfit /
+underfit / unstable
 
 What the stethoscope tells you:
 The SHAPE of the loss curve is the single most compressed signal about training health.
@@ -523,11 +521,10 @@ conversation.
 
 Correct attribution
 
-model looks at the lung
-
 Spurious attribution
-
 HOSP-7
+
+model looks at the lung
 
 model looks at the watermark
 
@@ -1109,16 +1106,15 @@ MLFP Module 5 — Terrene Open Academy
 VARIANT 3: VARIATIONAL AUTOENCODER (VAE)
 THE KEY INNOVATION
 
+Instead of encoding to a fixed point, the VAE
+encodes to a probability distribution over latent
+space.
+
 WHY DISTRIBUTIONS?
 Analogy: Vanilla AE says "this digit lives at coordinate (3.2,
 -1.7)." VAE says "this digit lives somewhere around (3.2, -1.7)
 with some uncertainty." The fuzziness means nearby points
 also produce valid digits — enabling generation.
-
-Instead of encoding to a fixed point, the VAE
-encodes to a probability distribution over latent
-space.
-
 Formally: The encoder approximates the posterior qϕ (z∣x) ≈
 p(z∣x). The decoder models the likelihood pθ (x∣z).
 
@@ -1215,34 +1211,35 @@ THE PROBLEM
 
 STEP 1
 
+Encoder outputs μ and log σ2 (log-variance for numerical
+stability)
+
 Sampling z ∼ N (μ, σ2 ) is a stochastic operation.
 Gradients cannot flow through random sampling.
 Backprop breaks.
 
-Encoder outputs μ and log σ2 (log-variance for numerical
-stability)
+STEP 2
+
+Sample ϵ from standard normal (external randomness)
 
 THE SOLUTION
 
-Sample ϵ from standard normal (external randomness)
-z = μ + σ ⊙ ϵ,
-
-STEP 2
-
 STEP 3
-
-ϵ ∼ N (0, I)
+z = μ + σ ⊙ ϵ,
 
 Compute z = μ + exp(0.5 ⋅ log σ2 ) ⋅ ϵ
 
-Move randomness to an input — gradients flow through μ and σ
+ϵ ∼ N (0, I)
 
 Why it works: ϵ is treated as a constant input. The network
 learns μ and σ deterministically. Gradients flow through both.
+
+Move randomness to an input — gradients flow through μ and σ
+
 gradient flows back through μ and σ
 mean (learned)
-
 μ
+
 x
 
 +
@@ -1252,19 +1249,18 @@ Encoder
 ×
 
 σ
-
-z
-
-Decoder
-
-latent sample
-
 std (learned)
 
 ε
-z=μ+σ·ε
-~ N(0,1)
 
+z
+latent sample
+
+Decoder
+
+z=μ+σ·ε
+
+~ N(0,1)
 MLFP Module 5 — Terrene Open Academy
 33
 
@@ -1447,16 +1443,15 @@ Padding: zeros added around border to control output
 size
 Feature map: the output after applying one filter
 
-OUTPUT SIZE FORMULA
-
 Analogy: A magnifying glass scanning across a photo,
 detecting one specific pattern at every position.
 Input image
 
+OUTPUT SIZE FORMULA
 O=
 W
 
-w₁ w₂ w₃
+slide
 
 ​
 
@@ -1467,7 +1462,7 @@ Example: Input 28x28, filter 3x3, padding 1, stride 1: (28 −
 padding.
 
 3×3 filter (kernel)
-slide
+w₁ w₂ w₃
 
 W − F + 2P
 +1
@@ -1479,10 +1474,9 @@ dot product
 w₄ w₅ w₆
 w₇ w₈ w₉
 
-y[i,j] = Σₖₘ w[m,n] · x[i+m, j+n]
+y[i,j] = Σₘₙ w[m,n] · x[i+m, j+n]
 Output size: (W − F + 2P) / S + 1
 Same filter weights everywhere → translation equivariance
-
 MLFP Module 5 — Terrene Open Academy
 40
 
@@ -1496,7 +1490,6 @@ preserves strongest activation
 Average pooling: take the mean — preserves overall signal
 Global average pooling (GAP): average entire feature map to a
 single value — replaces fully connected layers
-
 Raw pixels
 
 28×28 input
@@ -1533,7 +1526,6 @@ Class
 "cat"
 
 Each layer's receptive field is wider → sees more of the image
-
 MLFP Module 5 — Terrene Open Academy
 41
 
@@ -1580,6 +1572,14 @@ MLFP Module 5 — Terrene Open Academy
 RESNET: SKIP CONNECTIONS
 H(x) = F(x) + x
 
+Output = learned residual + identity shortcut
+WHY IT WORKS
+
+The network learns the residual F(x) = H(x) − x rather than
+the full mapping. If the optimal mapping is close to identity,
+learning a small residual is easier than learning the full
+function.
+
 class ResBlock(nn.Module):
 def __init__(self, channels):
 super().__init__()
@@ -1589,15 +1589,6 @@ self.bn1 = nn.BatchNorm2d(channels)
 self.conv2 = nn.Conv2d(channels,
 channels, 3, padding=1)
 self.bn2 = nn.BatchNorm2d(channels)
-
-Output = learned residual + identity shortcut
-WHY IT WORKS
-
-The network learns the residual F(x) = H(x) − x rather than
-the full mapping. If the optimal mapping is close to identity,
-learning a small residual is easier than learning the full
-function.
-
 def forward(self, x):
 residual = x
 out = F.relu(self.bn1(self.conv1(x)))
@@ -1609,6 +1600,9 @@ GRADIENT FLOW
 
 . The +1 ensures gradients never vanish
 completely — they always have the identity path.
+
+x
+
 ∂H
 ∂F
 ∂x = ∂x + 1
@@ -1616,7 +1610,6 @@ completely — they always have the identity path.
 
 ​
 
-x
 Conv 3×3 + BN + ReLU
 learns the
 residual F(x)
@@ -1629,7 +1622,6 @@ connection
 
 +
 H(x) = F(x) + x
-
 MLFP Module 5 — Terrene Open Academy
 43
 
@@ -2015,10 +2007,6 @@ T
 
 ​
 
-t+1
-
-​
-
 ​
 
 ​
@@ -2031,13 +2019,17 @@ t
 
 ​
 
-​
-
 Solution: LSTM and GRU (next slides).
 
 Hidden state update at time t
 
 h₀
+
+t+1
+
+​
+
+​
 
 y₁
 
@@ -2063,8 +2055,7 @@ x₃
 
 x₄
 
-Same weights W reused at every time step → hₜ = tanh(Wₕ·xₜ + Wₕ·hₜ₋₁)
-
+Same weights W reused at every time step → hₜ = tanh(Wₓ·xₜ + Wₕ·hₜ₋₁)
 MLFP Module 5 — Terrene Open Academy
 54
 
@@ -2072,12 +2063,6 @@ MLFP Module 5 — Terrene Open Academy
 
 LSTM: LONG SHORT-TERM MEMORY
 FOUR COMPONENTS
-
-Analogy: The cell state is a conveyor belt running through
-the factory. Gates are workers who add items (input gate),
-remove items (forget gate), and select items for the next
-station (output gate). The belt itself flows freely.
-
 1. Cell state Ct — the "highway" that carries information across
 time steps with minimal modification
 2. Forget gate ft — decides what to discard from cell state
@@ -2087,14 +2072,18 @@ time steps with minimal modification
 
 ​
 
+​
+
+​
+
+Analogy: The cell state is a conveyor belt running through
+the factory. Gates are workers who add items (input gate),
+remove items (forget gate), and select items for the next
+station (output gate). The belt itself flows freely.
 Why it solves vanishing gradients: The cell state path has
 additive interactions (not multiplicative). Gradients flow
 through addition, not repeated multiplication, preventing
 exponential decay.
-
-​
-
-​
 
 LSTM cell at time t
 cell state "conveyor belt"
@@ -2331,6 +2320,7 @@ to all time steps with learned importance weights.
 With attention: the model can "look back" at any time step.
 The attention weights are interpretable — you can see which
 inputs the model focuses on.
+This is the precursor to self-attention in Transformers (Lesson 5.4).
 
 exp(et )
 ​
@@ -2346,8 +2336,6 @@ state). Long sequences lose early information.
 ​
 
 ​
-
-This is the precursor to self-attention in Transformers (Lesson 5.4).
 
 Attention weight for time step t (softmax over scores)
 T
@@ -2374,14 +2362,15 @@ h₂
 0.12
 
 h₃
+time steps
 
 h₄
 
 0.20
 
-α₁..α₅
-
 h₅
+
+α₁..α₅
 
 c
 
@@ -2390,7 +2379,6 @@ only h₅ used
 earlier info lost
 
 context
-time steps
 
 MLFP Module 5 — Terrene Open Academy
 59
@@ -2707,13 +2695,7 @@ The fundamental equation of modern AI
 
 STEP 1: COMPUTE SCORES
 
-STEP 3: NORMALISE
-
 QK ⊤ — dot product between every query and every key.
-
-Softmax converts scores to probabilities that sum to 1
-across keys. Each query gets a probability distribution
-over all tokens.
 
 High dot product = high similarity.
 STEP 2: SCALE
@@ -2723,97 +2705,47 @@ products, pushing softmax into saturation (all mass on one
 token).
 ​
 
-STEP 4: WEIGHTED SUM
-
 ​
 
-scores = QKᵀ
-
 Q
-
-.9
-
-.5
-
-.2
-
-.1
-
 queries
-
-.4
-
-.8
-
-.3
-
-.2
-
-.1
-
-.4
-
-.9
-
-.5
-
-.2
-
-.1
-
-.5
-
-.9
 
 K
 
+scores = QKᵀ
+.9 .5 .2 .1
+.4 .8 .3 .2
+.1 .4 .9 .5
+.2 .1 .5 .9
+
+STEP 3: NORMALISE
+
+Softmax converts scores to probabilities that sum to 1
+across keys. Each query gets a probability distribution
+over all tokens.
+STEP 4: WEIGHTED SUM
+
 Multiply attention weights by Values. Each token's output
 is a weighted combination of all tokens' values.
-attention weights
 divide by
 √dₖ
 + softmax
 
-.6
-
-.2
-
-.1
-
-.2
-
-.5
-
-.2
-
-.1
-.1
-
-.1
-
-.2
-
-.5
-
-.2
-
-.1
-
-.1
-
-.2
-
-.6
+attention weights
+.6 .2 .1 .1
+.2 .5 .2 .1
+.1 .2 .5 .2
+.1 .1 .2 .6
 
 out
 
 keys
 
+V
+
 Attention(Q, K, V) = softmax(QKᵀ / √dₖ) · V
 
-V
 values
-
 MLFP Module 5 — Terrene Open Academy
 68
 
@@ -2907,14 +2839,13 @@ where headi = Attention(QWiQ , KWiK , V WiV )
 ​
 
 input X
+WQ₁, WK₁, WV₁
 
-Wᴲ¹, Wᴰ¹, Wᵛ¹
+WQ₂, WK₂, WV₂
 
-Wᴲ², Wᴰ², Wᵛ²
+WQ₃, WK₃, WV₃
 
-Wᴲ³, Wᴰ³, Wᵛ³
-
-Wᴲ⁴, Wᴰ⁴, Wᵛ⁴
+WQ₄, WK₄, WV₄
 
 head 1
 
@@ -2971,6 +2902,15 @@ THE SOLUTION: SINUSOIDAL ENCODING
 P E(pos,2i) = sin(
 ​
 
+pos
+)
+100002i/d
+
+​
+
+pos
+)
+100002i/d
 ​
 
 ​
@@ -2981,11 +2921,11 @@ Alternative: Learned positional embeddings (BERT, GPT).
 RoPE (Rotary Position Embedding) in modern LLMs. ALiBi for
 length extrapolation.
 
-pos
-)
-100002i/d
+noisnemid
 
 P E(pos,2i+1) = cos(
+
+​
 
 Unique: each position gets a distinct encoding
 Relative positions: for any fixed offset k, P Epos+k is a linear
@@ -2994,14 +2934,9 @@ Bounded: values stay in [-1, 1]
 Any length: defined for positions beyond the training length
 (extrapolation quality is limited)
 
-​
-
-pos
-)
-100002i/d
-​
-
-low dim: rapid oscillation
+low dim:
+rapid oscillation
+(fine, local position)
 
 d=0
 d=1
@@ -3011,17 +2946,6 @@ d=4
 d=5
 d=6
 d=7
-
-(fine, local position)
-
-noisnemid
-
--1.0
-0.0
-+1.0
-
-high dim: slow oscillation
-(coarse, global position)
 0
 
 2
@@ -3034,11 +2958,18 @@ high dim: slow oscillation
 
 10
 
+position (0..15)
+-1.0
+0.0
++1.0
+
 12
 
 14
-position
-(0..15)
+
+high dim:
+slow oscillation
+(coarse, global position)
 
 MLFP Module 5 — Terrene Open Academy
 71
@@ -3074,23 +3005,23 @@ across features for each token independently.
 Stack N decoder blocks (N=6 in original paper).
 
 Transformer encoder block
+skip
 
 input + PE
 
 Multi-Head Attention
 
-skip
-
 Add + LayerNorm
-
-skip
 
 Feed-Forward
 
 (2 linear + GELU)
 
 Add + LayerNorm
+
 output
+
+skip
 
 MLFP Module 5 — Terrene Open Academy
 72
@@ -3109,31 +3040,29 @@ Output + PE
 Self-Attention
 
 Masked Self-Attention
-
-Add + LayerNorm
-
-Add + LayerNorm
-
 (can't see future tokens)
 
-cross-attention
-residual + norm
-feed-forward
+Add + LayerNorm
 
-Cross-Attention
+Add + LayerNorm
 
 Feed-Forward
 
+Cross-Attention
 Q=decoder, K/V=encoder
+
+Add + LayerNorm
 
 Add + LayerNorm
 
 Encoder Output
 
-self-attention
-
-Add + LayerNorm
 K, V
+
+self-attention
+cross-attention
+residual + norm
+feed-forward
 
 Feed-Forward + LN
 Linear + Softmax
@@ -3381,6 +3310,14 @@ THE GAME
 
 TRAINING LOOP
 
+Analogy: A forger (G) creates fake paintings. An art critic (D)
+tries to detect forgeries. Over time, the forger becomes so
+good that the critic cannot tell the difference.
+
+Equilibrium: Ideally, G produces perfect fakes and D outputs
+0.5 for everything (cannot tell). In practice, this equilibrium is
+fragile.
+
 Generator (G): takes random noise, produces fake data
 Discriminator (D): takes data (real or fake), outputs probability
 of "real"
@@ -3393,15 +3330,7 @@ Both improve through competition
 4. Train G to fool D (maximise D's error on fakes)
 5. Repeat — alternating optimisation
 
-Analogy: A forger (G) creates fake paintings. An art critic (D)
-tries to detect forgeries. Over time, the forger becomes so
-good that the critic cannot tell the difference.
-
-Equilibrium: Ideally, G produces perfect fakes and D outputs
-0.5 for everything (cannot tell). In practice, this equilibrium is
-fragile.
 x ∈ data
-
 real
 
 Discriminator D
@@ -3411,19 +3340,18 @@ noise
 
 Generator G
 
+noise → image
+
 fake
 
 image → real or fake
 
 D(x): 0..1
-
 probability real
 
-noise → image
-
 G(z)
-
-D wants to classify correctly
+D wants to classify
+correctly
 G wants D to be fooled
 
 MLFP Module 5 — Terrene Open Academy
@@ -3591,15 +3519,15 @@ until data becomes pure noise
 original data
 3. Train a neural network to predict the noise at each step
 
+Advantage over GANs: More stable training (no adversarial
+dynamics). Better mode coverage (no mode collapse). Higher
+quality at the cost of slower generation.
+
 WHEN TO USE WHAT
 Method
 VAE
 GAN
 Diffusion
-
-Advantage over GANs: More stable training (no adversarial
-dynamics). Better mode coverage (no mode collapse). Higher
-quality at the cost of slower generation.
 
 Best For
 Fast generation, smooth latent space
@@ -3612,10 +3540,9 @@ the art for text-to-image generation.
 
 Forward (add noise)
 x₀
+clean
 
 +ε
-
-clean
 
 x₁
 
@@ -3630,16 +3557,13 @@ x₃
 +ε
 
 xᵀ
-
 noise
 
 Reverse (denoise — learned)
 new
-
-noise
-
 image
 
+noise
 U-Net ɛθ
 
 U-Net ɛθ
@@ -3659,6 +3583,7 @@ Symptom: Generator produces the same output regardless
 of input noise. It found one image that fools the discriminator
 and keeps producing it.
 SOLUTIONS
+
 WGAN: Wasserstein distance encourages full coverage
 Minibatch discrimination: D sees batch statistics
 Spectral normalisation: stabilise D's Lipschitz constant
@@ -3675,12 +3600,11 @@ Monitor FID during training, not just loss
 Healthy Generator
 
 Mode Collapse
+target
+
+target
+
 ✗
-
-target
-
-target
-
 ✗
 ✗
 diverse samples cover all modes
@@ -3990,28 +3914,23 @@ Node Classification
 Graph Classification
 
 Link Prediction
-
 ?
-A
 
-B
+A B
 
 Task
 Node
 Graph
 Link
 
-C
-
-Toxic
-
-per-node label
+C per-node label
 
 Predict
 Label per node
 Label per graph
 Edge existence
 
+Toxic
 whole-graph label
 
 predict missing edges
@@ -4179,7 +4098,6 @@ freeze + replace head
 
 Fine-tuned for CIFAR-10 (50K images)
 conv1
-
 frozen
 
 conv2
@@ -4193,7 +4111,6 @@ frozen
 
 What you save
 FC 10
-
 trained
 
 99% fewer params updated
@@ -4288,33 +4205,33 @@ transformer layers and train only those — ~1% of the
 parameters. Connects to LoRA in M6.
 frozen pretrained
 
-LoRA math
-h = Wx + B(Ax)
-
 W
 
 x
+
+LoRA math
 
 +
 
 d×d
 
 A
+
+B
+
+r×d
+
 d×r
 
 h
 
-B
-
+h = Wx + B(Ax)
 rank r ≪ d
-trainable params:
-2·d·r
-vs full fine-tune:
-d²
-
-r×d
+trainable params: 2 · d · r
 
 backprop only updates A and B (green path)
+
+vs full fine-tune: d²
 
 MLFP Module 5 — Terrene Open Academy
 104
@@ -4549,13 +4466,6 @@ Policy (π)
 
 THE RL LOOP
 
-1. Agent observes state st
-2. Agent selects action at according to policy π
-3. Environment transitions to st+1
-4. Agent receives reward rt+1
-5. Agent updates policy based on experience
-6. Repeat until episode ends
-
 Definition
 The learner/decision-maker
 Everything the agent interacts with
@@ -4564,6 +4474,12 @@ What the agent can do
 Scalar feedback signal
 Mapping from states to actions
 
+1. Agent observes state st
+2. Agent selects action at according to policy π
+3. Environment transitions to st+1
+4. Agent receives reward rt+1
+5. Agent updates policy based on experience
+6. Repeat until episode ends
 ​
 
 ​
@@ -4588,7 +4504,6 @@ policy π(a | s)
 
 state sₜ₊₁
 reward rₜ₊₁
-
 MLFP Module 5 — Terrene Open Academy
 112
 
@@ -4641,8 +4556,6 @@ MLFP Module 5 — Terrene Open Academy
 DQN: DEEP Q-NETWORK
 CORE IDEA
 
-BUSINESS APPLICATION: CUSTOMER CHURN
-
 Approximate Q∗ (s, a) with a neural network Q(s, a; θ).
 L = E [(r + γ max
 Q(s′ , a′ ; θ− ) − Q(s, a; θ))2 ]
@@ -4661,8 +4574,7 @@ Target network: frozen copy of Q-network, updated
 periodically
 Epsilon-greedy: explore randomly with probability ϵ
 
-state s
-
+BUSINESS APPLICATION: CUSTOMER CHURN
 State: customer features (usage, tenure, complaints)
 Actions: discount offer, personal call, email campaign, no
 action
@@ -4672,17 +4584,15 @@ Policy: which intervention for which customer profile
 Why RL, not classification? Churn prediction says "this
 customer will leave." RL says "do THIS to prevent them from
 leaving." Action, not just prediction.
-
-Q(s, push left)
-
+state s
 cart pos
 cart vel
 pole angle, ω
 
-argmax
-
+Q(s, push left)
 Q(s, push right)
 
+argmax
 choose action
 
 one Q-value per discrete action
@@ -4728,11 +4638,12 @@ Stochastic policy
 Advantage: A(s, a) = Q(s, a) − V (s). How much better is action
 a than the average? This centres the gradient estimate and
 reduces variance.
-trains actor
 
 Actor Head
 
 action dist.
+
+trains actor
 
 π(a|s)
 
@@ -4893,42 +4804,56 @@ LCLIP = E [min (rt (θ)At , clip(rt (θ), 1 − ϵ, 1 + ϵ)At )]
 ​
 
 PPO clipped objective — prevents destructively large policy updates
-
-WHY PPO DOMINATES
-
 PROBABILITY RATIO
-rt (θ) = ππθ θ (a(at ∣ts∣st )t ) — how much the policy changed. If rt = 1,
-​
 
-​
-
-​
-
-​
-
-​
-
-old
-
-​
-
-​
-
-​
-
-​
-
+— how much the policy changed. If rt = 1,
 no change. If rt = 2, action is twice as likely.
+rt (θ) = ππθ θ (a(at ∣ts∣st )t )
+old
+​
+
+​
+
+​
+
+​
+
+​
+
+​
+
+​
+
+​
+
+​
+
 ​
 
 ​
 
 CLIPPING
+
 clip(rt , 1 − ϵ, 1 + ϵ) limits the ratio to [1 − ϵ, 1 + ϵ]. Typically
 ϵ = 0.2. This prevents the new policy from straying too far
 ​
 
 from the old one.
+
+Actor head
+
+state s
+
+Shared
+
+feature extractor
+
+policy πθ(a | s)
+
+Critic head
+value Vϕ(s)
+
+WHY PPO DOMINATES
 
 Simple: no second-order optimisation (unlike TRPO)
 Stable: clipping prevents catastrophic updates
@@ -4939,27 +4864,13 @@ RLHF connection: PPO is the classic RLHF optimiser for
 LLMs: a reward model scores outputs, PPO updates the
 policy, and a separate KL penalty keeps it near the reference
 model. More in M6.
-Actor head
-
 action probs
 [ 0.7, 0.2, 0.1 ]
-
-Critic head
-
 expected return
 V(s) = 12.4
 
-policy πθ(a | s)
-
-state s
-
-Shared
-
-feature extractor
-
-value Vϕ(s)
-
-Lᶜˡᵛᵓ = E[ min( rₜ Aₜ, clip(rₜ, 1−ε, 1+ε) Aₜ ) ] — clip stops policy from leaping
+LCLIP = E[ min( rₜ Aₜ, clip(rₜ, 1−ε, 1+ε) Aₜ ) ]
+clip stops policy from leaping
 
 MLFP Module 5 — Terrene Open Academy
 119
@@ -5352,25 +5263,30 @@ MLFP Module 5 — Terrene Open Academy
 END OF MODULE ASSESSMENT
 QUIZ (CODING, 5 QUESTIONS)
 
-FOUR GRADED CODING TASKS (25% EACH)
+FOUR GRADED CODING TASKS (25 MARKS EACH)
 
-Pass / fail per question against a stated threshold. No multiple
-choice.
+Pass / fail per question. No multiple choice.
 
-CPU-sized: small models, bundled or generated data, graded
-on the outcome your model reaches. ONNX export and
-serving are practised in Exercises 5.2 and 5.7.
+3 hours, 100 marks, open book, no AI assistants.
 
 MLP and CNN from scratch on MNIST; LSTM on a sequential
 signal
-Diagnose a broken CNN — name the failure, apply the fix
+Diagnose a broken CNN — name the failure and prescribe the
+fix in words
 Train-and-prescribe on Fashion-MNIST with the DL Diagnostics
 toolkit
 
-1. Autoencoder anomaly detection on sensor telemetry (ROCAUC)
-2. CNN from scratch on 8×8 digits (test accuracy)
-3. GRU forecast that beats a naive last-value baseline (MSE)
-4. Transformer text classifier on an AG News slice (accuracy)
+1. CNN from scratch: read 8×8 handwritten digits (test accuracy)
+2. Diagnosis of failing training runs with DLDiagnostics (correct
+labels)
+3. Recurrent load forecast that beats “tomorrow = today” (MSE)
+4. ONNX export: train a digit classifier and export it with
+OnnxBridge (accuracy, same outputs as PyTorch)
+
+CPU-sized: small models, bundled or generated data. The
+grader tests what you return on data you have not seen.
+Serving with InferenceServer is practised in Exercises 5.2
+and 5.7.
 
 MLFP Module 5 — Terrene Open Academy
 128

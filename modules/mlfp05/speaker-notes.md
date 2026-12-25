@@ -2845,17 +2845,27 @@ problems by answering them."
 
 Describe what exists in the module's `quiz/` and `assessment/` folders.
 
-The quiz is a 90-minute coding notebook: four build questions and one prescribe
-question that uses the DL Diagnostics toolkit from the start of this deck. Each is
-pass/fail against a threshold.
+The quiz is a 90-minute coding notebook: three build questions, one question that
+diagnoses a broken CNN in words, and one question that improves a network until it
+passes. The last two use the DL Diagnostics toolkit from the start of this deck. Each
+question is pass or fail.
 
-The assessment is four auto-graded tasks, one per pillar — autoencoders, CNNs,
-sequences, transformers — each worth 25 marks and passed only when every grader
-check is true. They are deliberately CPU-sized: synthetic or bundled data, small
-models, no pre-trained backbones.
+The assessment is four auto-graded tasks of 25 marks each. Total: 100 marks, 3 hours,
+open book, no AI assistants.
 
-The export-and-serve pipeline (OnnxBridge, ModelRegistry, InferenceServer) is
-exercised in Exercises 5.2 and 5.7 rather than graded here.
+1. A CNN, trained from scratch, that reads 8×8 handwritten digits.
+2. A function that diagnoses failing training runs with `DLDiagnostics`.
+3. A recurrent model that forecasts electricity load one step ahead and beats the
+   forecast "tomorrow = today".
+4. A digit classifier, exported to ONNX with `OnnxBridge`.
+
+The grader tests what students return on data they have not seen. Marks are given per
+check. The tasks are CPU-sized: synthetic or bundled data, small models, no
+pre-trained weights.
+
+Autoencoders, transformers, GANs, graph networks and reinforcement learning are
+practised in the exercises, not in the timed tasks. ModelRegistry and InferenceServer
+are also practised in Exercises 5.2 and 5.7 only.
 
 **Transition:** "Module complete."
 

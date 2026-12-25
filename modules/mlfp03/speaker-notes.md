@@ -1161,11 +1161,12 @@ Audience: working professionals; instructors must scaffold for both novices and 
 **Time**: ~2 min
 **Talking points**:
 
-- There is no separate quiz and no free-form project in this module's assessment. Four auto-graded coding tasks, 100 marks total (20 / 25 / 25 / 30), 3 hours, open-book, no AI assistants. One e-commerce dataset (50,000 customers); target `premium_response` (~25% positive).
-- Task 1 (20): feature engineering and leakage-free selection — six engineered features ranked with FeatureEngineer, fitted on the train split only. Task 2 (25): the model zoo — six algorithms trained and compared through TrainingPipeline. Task 3 (25): evaluation, imbalance and interpretability — baseline vs class weights, per-class recall, SHAP. Task 4 (30): the production pipeline — TrainingPipeline → ModelRegistry (promote) → DriftMonitor.
-- Students complete `solve()` in each task's starter.py; an independent reference implementation re-derives the expected values from the data, and a task's marks are awarded only when all of its checks pass. Marked on outcomes (held-out AUC floors, recall lift, promotion, drift caught on the shifted batch and not the clean one), not code style.
-- Point out why the target is derived: the dataset's own `churned` column is a near-deterministic function of recency (the same leak removed from Exercise 3.3), so it is useless for modelling practice.
-- Task 1 rewards exactly the discipline of Lesson 3.1: rank features on training rows only.
+- There is no separate quiz and no free-form project in this module's assessment. Four auto-graded coding tasks, 100 marks total (20 / 20 / 30 / 30), 3 hours, open-book, no AI assistants. One dataset for all tasks: Singapore credit scoring (100,000 labelled loan applications, 12.9% default).
+- Task 1 (20): application-time model inputs — build and select at most 12 inputs without data leakage, and apply them to new applications. Task 2 (20): model selection you can defend — compare at least five model families fairly, choose one, and estimate its ROC-AUC honestly. Task 3 (30): decisions priced in dollars — calibrated probabilities, approve or decline at the lowest expected cost, and promotion in `ModelRegistry`. Task 4 (30): the release review — Shapley explanations, a fairness report, and drift alerts with `DriftMonitor`.
+- Students complete the functions in each task's `starter.py`: `build_model_inputs` (Task 1), `select_and_fit` (Task 2), `build_decision_model` (Task 3), and `explain`, `fairness_report` and `drift_alerts` (Task 4).
+- The grader runs these functions on data that students have not seen. It marks results, not code style. Marks are given per check: a task's marks are multiplied by the share of its checks that pass.
+- The four tasks follow the life of one credit model: inputs, model choice, decisions, release review. Tell students to read each `problem.md` in full first. It states the contract and the checks.
+- Task 1 uses the discipline of Lesson 3.1: learn everything from the training rows only.
   **Transition**: "Here is the exercise schedule."
 
 ---

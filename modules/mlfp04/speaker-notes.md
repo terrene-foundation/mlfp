@@ -5,7 +5,7 @@ Audience: working professionals; instructors must scaffold for both novices who 
 
 Module 4 is THE pivot of the MLFP curriculum. The Feature Engineering Spectrum (from the design principles) is the spine of the entire three hours: manual feature engineering (M1–M3) on the left, unsupervised discovery (4.1–4.6) in the middle, the optimisation-driven pivot (4.7), and deep learning (4.8) on the right. Every lesson returns to this spectrum. Instructors should draw it on the whiteboard at the start and point back to it before every new lesson.
 
-The deck has 90 slides. Four lessons have a **Kailash Bridge** slide (4.1 ×2, 4.3, 4.4, 4.8) that maps the theory onto the engine the exercises and the assessment actually use: `ClusteringEngine`, `AutoMLEngine` (search, `agent=False`), `DimReductionEngine`, `AnomalyDetectionEngine`, and `OnnxBridge` (torch export). Teach those bridges carefully — the end-of-module assessment grades through these exact engines.
+The deck has 90 slides. Four lessons have a **Kailash Bridge** slide (4.1 ×2, 4.3, 4.4, 4.8) that maps the theory onto the engine the exercises actually use: `ClusteringEngine`, `AutoMLEngine` (search, `agent=False`), `DimReductionEngine`, `AnomalyDetectionEngine`, and `OnnxBridge` (torch export). Teach those bridges carefully — the end-of-module assessment uses `ClusteringEngine`, `DimReductionEngine` and `AnomalyDetectionEngine`.
 
 ---
 
@@ -1259,7 +1259,7 @@ The deck has 90 slides. Four lessons have a **Kailash Bridge** slide (4.1 ×2, 4
 
 - Return to the Feature Engineering Spectrum diagram one final time. Manual → USML → DL.
 - Walk the table row by row. Each lesson produces features of a specific kind: cluster labels (4.1), soft probabilities (4.2), components (4.3), anomaly scores (4.4), rule features (4.5), topic proportions (4.6), embeddings (4.7 — the pivot), hidden activations (4.8).
-- Walk the engine column honestly: 4.1 → ClusteringEngine + AutoMLEngine; 4.2 → ClusteringEngine (gmm); 4.3 → DimReductionEngine; 4.4 → AnomalyDetectionEngine + EnsembleEngine (supervised second stage); 4.5 → no engine (from scratch); 4.6 → DimReductionEngine (nmf); 4.7 → no engine (from scratch); 4.8 → OnnxBridge + SklearnTrainable. ModelVisualizer draws the plots throughout. SklearnTrainable wraps a scikit-learn estimator (e.g. an MLP) so it trains through kailash-ml's train / register path — the assessment's neural-network task uses it.
+- Walk the engine column honestly: 4.1 → ClusteringEngine + AutoMLEngine; 4.2 → ClusteringEngine (gmm); 4.3 → DimReductionEngine; 4.4 → AnomalyDetectionEngine + EnsembleEngine (supervised second stage); 4.5 → no engine (from scratch); 4.6 → DimReductionEngine (nmf); 4.7 → no engine (from scratch); 4.8 → OnnxBridge + SklearnTrainable. ModelVisualizer draws the plots throughout. SklearnTrainable wraps a scikit-learn estimator (e.g. an MLP) so it trains through kailash-ml's train / register path — students can use it in the assessment's neural-network task.
 - Deliver the arc in one sentence: "We started by finding groups of similar points. We ended with networks whose hidden layers discover features for any task. Same spectrum, increasing automation."
 - "If beginners look confused": "If you can point to each row in this table and describe what it produces, you have understood Module 4. That is the check."
 - "If experts look bored": "Self-supervised learning, contrastive methods, and foundation-model pretraining are all points further right on this spectrum. The thread from K-means to frontier models is literally the line drawn on this slide."
@@ -1272,13 +1272,13 @@ The deck has 90 slides. Four lessons have a **Kailash Bridge** slide (4.1 ×2, 4
 **Time**: ~2 min
 **Talking points**:
 
-- Format: FIVE auto-graded coding tasks, 100 marks total, 3 hours, open-book (documentation allowed; AI assistants NOT allowed). No MCQ, no fill-in-the-blank — each task states a business goal, data, constraints and acceptance criteria; the how is up to the student. (The slide still shows the older four-task layout — an update to the five-task layout is in flight; teach the five-task reality below, and point students to `assessment/README.md` for the authoritative version.)
-- Task 1 (20 marks): customer segments and mixture models — feature/scaling decisions, choosing K, recovering and profiling planted personas, EM from scratch — through `ClusteringEngine`.
-- Task 2 (20 marks): reduction, embeddings and anomaly screening on the real credit-scoring data with injected anomalies — PCA variance and loadings, neighbour-preserving 2-D maps, three anomaly kinds, combining detectors, the LOF masking trap — through `DimReductionEngine` + `AnomalyDetectionEngine`.
-- Task 3 (20 marks): baskets and recommendations — itemsets, support/confidence/lift, matrix factorisation vs a bias baseline, personalised ranking, new users.
-- Task 4 (15 marks): topics from AG News text — cleaning, TF-IDF, NMF topics, coherent and distinct keywords — through `DimReductionEngine` (NMF).
-- Task 5 (25 marks): the capstone — from discovered segments to a neural network: forward/backward pass, stable cross-entropy, and unsupervised features feeding a supervised network (the module's project) — `ClusteringEngine` / `DimReductionEngine` + `SklearnTrainable`.
-- Grading model: automated checks against ground truth the brief does not reveal (e.g. ARI vs planted segments, ROC-AUC vs hidden anomaly flags) — so the only way to score is to genuinely recover the structure. Polars only, keep the given seeds, no hardcoded secrets or model names. Every engine on this slide is one the bridge slides taught.
+- Format: five auto-graded coding tasks, 100 marks total, 3 hours, open-book (documentation allowed; AI assistants NOT allowed). No multiple choice and no fill-in-the-blank. Each task states a business goal, data, constraints and acceptance criteria. Students decide how to reach them. `assessment/README.md` gives the overview.
+- Task 1 (20 marks): customer segments and mixture models — features and scaling, choosing K, segment profiles — through `ClusteringEngine`. The Gaussian mixture is the student's own EM code (`segment_customers`, `fit_mixture`).
+- Task 2 (20 marks): reduction, embeddings and anomaly screening on credit applications — variance shares and loadings, a 2-D map, a suspicion score — through `DimReductionEngine` + `AnomalyDetectionEngine` (`component_profile`, `embed_2d`, `anomaly_scores`).
+- Task 3 (20 marks): baskets and recommendations — association rules with support, confidence and lift, and a rating model that also handles new members. No engine: kailash-ml has none for these two topics, so students use Polars and NumPy (`mine_rules`, `fit_recommender`).
+- Task 4 (15 marks): topics from news text — cleaning, TF-IDF, topics with clear keywords — through `DimReductionEngine` (`discover_topics`).
+- Task 5 (25 marks): from discovered segments to a neural network — loss and gradients in NumPy, features from the unlabelled data through `ClusteringEngine` and/or `DimReductionEngine`, and a churn network trained with `SklearnTrainable` or the student's own code (`loss_and_gradients`, `discover_features`, `fit_and_predict`).
+- Grading: the grader calls the functions on data that students have not seen. It checks results, not code style. Marks are given per check. Rules: Polars for data handling (no pandas), and every function works from its arguments alone.
 - "If beginners look confused": "Five tasks, each mapped to lessons you have done. The tasks describe WHAT to achieve, not which function to call — that judgment is the assessment."
   **Transition**: "Looking ahead to Module 5."
 

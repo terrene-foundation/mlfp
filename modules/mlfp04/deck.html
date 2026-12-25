@@ -2185,29 +2185,30 @@ with torch.no_grad():
     <span>MLFP Module 4 &mdash; Terrene Open Academy</span>
   </div>
   <aside class="notes">
-    Timing: 2 min. Walk through the full arc. "Every row produces features. The module is one continuous story from simple group discovery to neural feature learning." The engine column lists the kailash-ml surface for each lesson; ModelVisualizer draws the plots throughout. SklearnTrainable wraps a scikit-learn estimator (e.g. an MLP) so it trains through kailash-ml's train / register path &mdash; the assessment's neural-network task uses it.
+    Timing: 2 min. Walk through the full arc. "Every row produces features. The module is one continuous story from simple group discovery to neural feature learning." The engine column lists the kailash-ml surface for each lesson; ModelVisualizer draws the plots throughout. SklearnTrainable wraps a scikit-learn estimator (e.g. an MLP) so it trains through kailash-ml's train / register path &mdash; students can use it in the assessment's neural-network task.
   </aside>
 </section>
 
 <section>
   <h2>Module 4 Assessment</h2>
   <span class="marker marker-foundations">Foundations</span>
-  <p style="font-size: 0.85em;">Four auto-graded tasks, 25 marks each &mdash; open-book, no AI assistants. The ML step runs through a kailash-ml engine.</p>
+  <p style="font-size: 0.85em;">Five auto-graded coding tasks, <strong>100 marks</strong>, 3 hours &mdash; open-book, no AI assistants.</p>
   <table style="font-size: 0.68em;">
-    <tr><th>Task</th><th>Topic</th><th>Engine</th></tr>
-    <tr><td>1</td><td>Customer segmentation by clustering</td><td>ClusteringEngine</td></tr>
-    <tr><td>2</td><td>Dimensionality reduction &amp; anomaly detection</td><td>DimReductionEngine + AnomalyDetectionEngine</td></tr>
-    <tr><td>3</td><td>NLP topic discovery with NMF</td><td>DimReductionEngine (nmf)</td></tr>
-    <tr><td>4</td><td>Neural network foundations</td><td>SklearnTrainable (MLP)</td></tr>
+    <tr><th>Task</th><th>Topic</th><th>Lessons</th><th>Kailash engine</th><th>Marks</th></tr>
+    <tr><td>1</td><td>Customer segments and mixture models</td><td>4.1, 4.2</td><td>ClusteringEngine (segments); your own EM code (mixture)</td><td>20</td></tr>
+    <tr><td>2</td><td>Reduction, embeddings and anomaly screening</td><td>4.3, 4.4</td><td>DimReductionEngine + AnomalyDetectionEngine</td><td>20</td></tr>
+    <tr><td>3</td><td>Baskets and recommendations</td><td>4.5, 4.7</td><td>None: Polars and NumPy</td><td>20</td></tr>
+    <tr><td>4</td><td>Topics from news text</td><td>4.6</td><td>DimReductionEngine</td><td>15</td></tr>
+    <tr><td>5</td><td>From discovered segments to a neural network</td><td>4.8, with 4.1 and 4.3</td><td>ClusteringEngine and/or DimReductionEngine; SklearnTrainable or your own network code</td><td>25</td></tr>
   </table>
   <div class="callout callout-foundations" style="margin-top: 8px; font-size: 0.8em;">
-    Graders check <strong>recovered structure</strong> against hidden ground truth (e.g. ARI vs planted segments, ROC-AUC vs hidden anomaly flags) &mdash; not surface code. Details: <code>assessment/README.md</code>.
+    The grader runs your functions on <strong>data you have not seen</strong>. It checks the results, not the code style. Each task's <code>problem.md</code> states the acceptance criteria. Overview: <code>assessment/README.md</code>.
   </div>
   <div class="slide-footer">
     <span>MLFP Module 4 &mdash; Terrene Open Academy</span>
   </div>
   <aside class="notes">
-    Timing: 2 min. Walk through the four tasks and point students to assessment/README.md and each task's problem.md. Each task is a starter file with a solve() function, graded by automated checks against ground truth the brief does not reveal &mdash; so the only way to score is to genuinely recover the structure. Polars only, keep the given seeds, no hardcoded secrets or model names. The engines on this slide are the ones from the bridge slides in 4.1, 4.3, 4.4 and 4.8.
+    Timing: 2 min. Walk through the five tasks and point students to assessment/README.md and each task's problem.md. Each starter.py gives the functions to complete, for example segment_customers and fit_mixture in Task 1. The grader calls these functions on new data and gives marks per check. Rules: Polars for data handling (no pandas), and every function works from its arguments alone. The engines on this slide are the ones from the bridge slides in 4.1, 4.3 and 4.4, and SklearnTrainable from the module summary. Task 3 has no engine because kailash-ml has none for rule mining or recommenders.
   </aside>
 </section>
 
@@ -2245,7 +2246,7 @@ with torch.no_grad():
     <span>Terrene Foundation &bull; Kailash Python SDK</span>
   </div>
   <aside class="notes">
-    Timing: 1 min. Thank the class. Remind them of the exercise schedule and the four-task end-of-module assessment. "You just crossed the bridge from manual feature engineering to neural feature learning. Well done."
+    Timing: 1 min. Thank the class. Remind them of the exercise schedule and the five-task end-of-module assessment. "You just crossed the bridge from manual feature engineering to neural feature learning. Well done."
   </aside>
 </section>
 

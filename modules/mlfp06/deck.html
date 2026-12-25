@@ -4489,10 +4489,10 @@ python -m vllm.entrypoints.openai.api_server \
     <div class="col">
       <h3>Four auto-graded tasks &mdash; 100 marks</h3>
       <ul>
-        <li><strong>Task 1</strong> (20): prompt engineering &amp; structured output &mdash; <code>Signature</code> + <code>BaseAgent</code></li>
-        <li><strong>Task 2</strong> (25): RAG pipeline with evaluation &mdash; Ollama embeddings + <code>Delegate</code></li>
-        <li><strong>Task 3</strong> (25): tool-using agent over a real dataset &mdash; <code>Delegate</code> + <code>ToolRegistry</code></li>
-        <li><strong>Task 4</strong> (30): governance for a production agent fleet &mdash; PACT <code>GovernanceEngine</code></li>
+        <li><strong>Task 1</strong> (30): operating envelopes and deny-paths for a FinTech org &mdash; PACT <code>GovernanceEngine</code></li>
+        <li><strong>Task 2</strong> (20): a governed agent's tools and config &mdash; <code>ToolRegistry</code> + <code>GovernedSupervisor</code></li>
+        <li><strong>Task 3</strong> (30): a governed endpoint with JWT, rate limit and role routing &mdash; Nexus + PACT</li>
+        <li><strong>Task 4</strong> (20): the governance org for a bank's AI office, in YAML &mdash; PACT <code>load_org_yaml</code></li>
       </ul>
     </div>
     <div class="col">
@@ -4500,11 +4500,11 @@ python -m vllm.entrypoints.openai.api_server \
       <ul>
         <li>Duration: 3 hours</li>
         <li>Open-book; no AI assistants</li>
-        <li>Runs on local Ollama &mdash; no API keys, no internet</li>
-        <li>Complete each <code>starter.py</code>; graders check the return contract in each <code>problem.md</code></li>
+        <li>No LLM calls &mdash; no Ollama, no API keys</li>
+        <li>Complete each <code>starter.py</code>; graders check the acceptance criteria in each <code>problem.md</code></li>
       </ul>
       <div class="callout callout-warning" style="margin-top:8px;">
-        <strong>Assessment focus:</strong> Can you build it, deploy it, govern it, and explain why your design decisions are correct? The code IS the answer.
+        <strong>Assessment focus:</strong> Can you govern an agent, limit its tools, and serve it safely? The code IS the answer.
       </div>
     </div>
   </div>
@@ -4512,7 +4512,7 @@ python -m vllm.entrypoints.openai.api_server \
     <span>MLFP Module 6 &mdash; Terrene Open Academy</span>
   </div>
   <aside class="notes">
-    Time: ~2 min. Explain the assessment format exactly as shipped in <code>assessment/README.md</code>: four auto-graded coding tasks, 100 marks, 3 hours, open-book, no AI assistants. Fine-tuning (6.2&ndash;6.3), multi-agent/MCP (6.6) and deployment (6.8) are assessed through their exercises, not the timed tasks. Make sure Ollama is running with both models pulled before the session starts.
+    Time: ~2 min. Explain the assessment format exactly as shipped in <code>assessment/README.md</code>: four auto-graded coding tasks, 100 marks, 3 hours, open-book, no AI assistants. The tasks cover agent tools (6.5), governance (6.7) and serving (6.8). Prompting (6.1), fine-tuning and alignment (6.2&ndash;6.3), RAG (6.4) and multi-agent/MCP (6.6) are practised in their exercises, not in the timed tasks. No task calls an LLM, so students do not need Ollama for the assessment. Marks are given per check.
   </aside>
 </section>
 

@@ -6815,21 +6815,22 @@ cfg = RLTrainingConfig(algorithm="PPO",
       <h3>Quiz (coding, 5 questions)</h3>
       <ul>
         <li>MLP and CNN from scratch on MNIST; LSTM on a sequential signal</li>
-        <li>Diagnose a broken CNN &mdash; name the failure, apply the fix</li>
+        <li>Diagnose a broken CNN &mdash; name the failure and prescribe the fix in words</li>
         <li>Train-and-prescribe on Fashion-MNIST with the DL Diagnostics toolkit</li>
       </ul>
-      <p class="small muted">Pass / fail per question against a stated threshold. No multiple choice.</p>
+      <p class="small muted">Pass / fail per question. No multiple choice.</p>
     </div>
     <div class="col">
-      <h3>Four Graded Coding Tasks (25% each)</h3>
+      <h3>Four Graded Coding Tasks (25 marks each)</h3>
       <ol>
-        <li><strong>Autoencoder</strong> anomaly detection on sensor telemetry (ROC-AUC)</li>
-        <li><strong>CNN</strong> from scratch on 8&times;8 digits (test accuracy)</li>
-        <li><strong>GRU</strong> forecast that beats a naive last-value baseline (MSE)</li>
-        <li><strong>Transformer</strong> text classifier on an AG News slice (accuracy)</li>
+        <li><strong>CNN</strong> from scratch: read 8&times;8 handwritten digits (test accuracy)</li>
+        <li><strong>Diagnosis</strong> of failing training runs with <code>DLDiagnostics</code> (correct labels)</li>
+        <li><strong>Recurrent</strong> load forecast that beats &ldquo;tomorrow = today&rdquo; (MSE)</li>
+        <li><strong>ONNX</strong> export: train a digit classifier and export it with <code>OnnxBridge</code> (accuracy, same outputs as PyTorch)</li>
       </ol>
+      <p class="small muted">3 hours, 100 marks, open book, no AI assistants.</p>
       <div class="callout callout-kailash" style="margin-top: 8px;">
-        <strong>CPU-sized:</strong> small models, bundled or generated data, graded on the outcome your model reaches. ONNX export and serving are practised in Exercises 5.2 and 5.7.
+        <strong>CPU-sized:</strong> small models, bundled or generated data. The grader tests what you return on data you have not seen. Serving with <code>InferenceServer</code> is practised in Exercises 5.2 and 5.7.
       </div>
     </div>
   </div>
@@ -6837,7 +6838,7 @@ cfg = RLTrainingConfig(algorithm="PPO",
     <span>MLFP Module 5 &mdash; Terrene Open Academy</span>
   </div>
   <aside class="notes">
-    Time: ~2 min. Describe what exists in the module's quiz/ and assessment/ folders. The quiz is a 90-minute coding notebook: four build questions and one prescribe question that uses the DL Diagnostics toolkit; each is pass/fail against a threshold. The assessment is four auto-graded tasks, one per pillar (autoencoders, CNNs, sequences, transformers), each worth 25 marks and passed only when every grader check is true. They are deliberately CPU-sized: synthetic or bundled data, small models, no pretrained backbones. The export-and-serve pipeline (OnnxBridge, ModelRegistry, InferenceServer) is exercised in Exercises 5.2 and 5.7 rather than graded here.
+    Time: ~2 min. Describe what exists in the module's quiz/ and assessment/ folders. The quiz is a 90-minute coding notebook: three build questions, one question that diagnoses a broken CNN in words, and one question that improves a network until it passes. The last two use the DL Diagnostics toolkit. Each question is pass or fail. The assessment is four auto-graded tasks of 25 marks each: a CNN for handwritten digits, a function that diagnoses failing training runs with DLDiagnostics, a recurrent load forecaster, and a digit classifier exported with OnnxBridge. Marks are given per check. The tasks are CPU-sized: synthetic or bundled data, small models, no pretrained weights. Autoencoders, transformers, GANs, graph networks and reinforcement learning are practised in the exercises, not in the timed tasks. ModelRegistry and InferenceServer are also practised in Exercises 5.2 and 5.7 only.
   </aside>
 </section>
 

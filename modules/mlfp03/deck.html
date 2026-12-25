@@ -2518,21 +2518,21 @@ asyncio.run(check(dev, batches, cols))</code></pre>
 <section>
   <h2>Module 3 &mdash; Assessment</h2>
   <span class="marker marker-foundations">Foundations</span>
-  <p>4 auto-graded coding tasks, <strong>100 marks</strong>, 3 hours, open-book, no AI assistants. One e-commerce dataset (50,000 customers); target <code>premium_response</code> (~25% positive).</p>
+  <p>4 auto-graded coding tasks, <strong>100 marks</strong>, 3 hours, open-book, no AI assistants. One dataset for all tasks: Singapore credit scoring (100,000 labelled loan applications, 12.9% default).</p>
   <table>
     <thead><tr><th>Task</th><th>Focus</th><th>Marks</th></tr></thead>
     <tbody>
-      <tr><td>1. Feature engineering &amp; leakage-free selection</td><td>Six engineered features ranked with <code>FeatureEngineer</code>, fitted on the train split only</td><td>20</td></tr>
-      <tr><td>2. The model zoo</td><td>Six algorithms trained and compared through <code>TrainingPipeline</code></td><td>25</td></tr>
-      <tr><td>3. Evaluation, imbalance &amp; interpretability</td><td>Baseline vs class weights; per-class recall; SHAP</td><td>25</td></tr>
-      <tr><td>4. Production pipeline</td><td><code>TrainingPipeline</code> &rarr; <code>ModelRegistry</code> (promote) &rarr; <code>DriftMonitor</code></td><td>30</td></tr>
+      <tr><td>1. Application-time model inputs</td><td>Build and select at most 12 inputs without data leakage; apply them to new applications</td><td>20</td></tr>
+      <tr><td>2. Model selection you can defend</td><td>Compare at least five model families fairly; choose one; estimate its ROC-AUC honestly</td><td>20</td></tr>
+      <tr><td>3. Decisions priced in dollars</td><td>Calibrated probabilities; approve or decline at the lowest expected cost; promote the model in <code>ModelRegistry</code></td><td>30</td></tr>
+      <tr><td>4. The release review</td><td>Shapley explanations, a fairness report, and drift alerts with <code>DriftMonitor</code></td><td>30</td></tr>
     </tbody>
   </table>
-  <p style="font-size:0.8em; color:#64748B;">Marked on outcomes (held-out AUC floors, recall lift, promotion, drift caught on the shifted batch and not the clean one), not code style. Each task's <code>problem.md</code> states the exact contract.</p>
+  <p style="font-size:0.8em; color:#64748B;">Marked on results, not code style: the grader runs your functions on data you have not seen. Each task's <code>problem.md</code> states the exact contract and the checks.</p>
   <div class="slide-footer">
     <span>MLFP Module 3 &mdash; Terrene Open Academy</span>
   </div>
-  <aside class="notes">Timing: 2 min. There is no separate quiz and no free-form project in this module's assessment. Students complete solve() in each task's starter.py; an independent reference implementation re-derives the expected values from the data, and a task's marks are awarded only when all of its checks pass. Point out why the target is derived: the dataset's own churned column is a near-deterministic function of recency (the same leak removed from Exercise 3.3), so it is useless for modelling practice. Task 1 rewards exactly the discipline of Lesson 3.1: rank features on training rows only.</aside>
+  <aside class="notes">Timing: 2 min. There is no separate quiz and no free-form project in this module's assessment. Students complete the functions in each task's starter.py: build_model_inputs in Task 1, select_and_fit in Task 2, build_decision_model in Task 3, and explain, fairness_report and drift_alerts in Task 4. The grader runs them on data that students have not seen. Marks are given per check: a task's marks are multiplied by the share of its checks that pass. The four tasks follow the life of one credit model: inputs, model choice, decisions, release review. Tell students to read each problem.md in full first. Task 1 uses the discipline of Lesson 3.1: learn everything from the training rows only.</aside>
 </section>
 
 <!-- SLIDE 85 — Exercise Summary Table -->

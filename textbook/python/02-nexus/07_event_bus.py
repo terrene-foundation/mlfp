@@ -22,7 +22,7 @@ from nexus.events import EventBus, NexusEvent, NexusEventType
 
 # ── 1. NexusEventType enum ─────────────────────────────────────────
 # Events are typed using the NexusEventType enum. Each value is a
-# dotted string, such as "handler.called".
+# string, such as "handler.called".
 
 assert NexusEventType.HANDLER_REGISTERED.value == "handler.registered"
 assert NexusEventType.HANDLER_CALLED.value == "handler.called"

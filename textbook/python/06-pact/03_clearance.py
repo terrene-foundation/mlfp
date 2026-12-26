@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Define and check classification levels and role clearance
 # LEVEL: Intermediate
-# PARITY: Full — Rust has equivalent clearance types and posture ceiling
 # VALIDATES: TrustPosture, RoleClearance, VettingStatus,
 #            effective_clearance, POSTURE_CEILING
 #

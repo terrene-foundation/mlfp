@@ -10,7 +10,6 @@
 #            and temporal strategies, plus importance and mutual
 #            information selection, and a correlation check with polars.
 # LEVEL: Intermediate
-# PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: FeatureEngineer, GeneratedFeatures, GeneratedColumn,
 #            SelectedFeatures, FeatureRank — generate() then select()
 #

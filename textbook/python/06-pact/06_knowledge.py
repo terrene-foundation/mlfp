@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Create and classify knowledge items with compartments
 # LEVEL: Advanced
-# PARITY: Python-only — KSP integration is Python-specific
 # VALIDATES: KnowledgeItem, KnowledgeSharePolicy, can_access() step 4d
 #            (a KSP can allow or deny, and a denial blocks bridges)
 #

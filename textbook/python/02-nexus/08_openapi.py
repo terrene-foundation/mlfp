@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Auto-generate OpenAPI documentation from registered handlers
 # LEVEL: Advanced
-# PARITY: Python-only
 # VALIDATES: OpenApiGenerator, OpenApiInfo, add_workflow, add_handler,
 #            generate, generate_json
 #

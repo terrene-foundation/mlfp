@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Track LLM costs and enforce budget limits on agents
 # LEVEL: Advanced
-# PARITY: Full — Rust has cost module with same budget semantics
 # VALIDATES: Delegate budget_usd, consumed_usd, budget_remaining,
 #            cost estimation, BudgetExhausted event
 #

@@ -9,7 +9,6 @@
 #            (confidence, cost budget, approval gate, baseline comparison,
 #            audit trail).
 # LEVEL: Advanced
-# PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: DataScientistAgent, FeatureEngineerAgent, ModelSelectorAgent,
 #            ExperimentInterpreterAgent, DriftAnalystAgent,
 #            RetrainingDecisionAgent, AgentGuardrailMixin, GuardrailConfig,

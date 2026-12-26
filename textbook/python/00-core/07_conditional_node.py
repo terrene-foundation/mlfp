@@ -7,8 +7,6 @@
 # OBJECTIVE: Implement workflow branching with SwitchNode for conditional
 #            routing based on data values
 # LEVEL: Intermediate
-# PARITY: Equivalent — DIV-017: Rust uses structured dict config for
-#         conditions; DIV-018: cases defined in config vs runtime
 # VALIDATES: SwitchNode (boolean mode, multi-case mode), MergeNode
 #
 # Run: uv run python textbook/python/00-core/07_conditional_node.py

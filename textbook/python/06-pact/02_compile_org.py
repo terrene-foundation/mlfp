@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Compile an organization definition into a CompiledOrg
 # LEVEL: Basic
-# PARITY: Full — Rust has compile_org() with identical semantics
 # VALIDATES: compile_org(), OrgDefinition input types, CompiledOrg output
 #
 # Run: uv run python textbook/python/06-pact/02_compile_org.py

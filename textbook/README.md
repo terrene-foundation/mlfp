@@ -1,6 +1,6 @@
 # Kailash SDK Textbook
 
-Comprehensive tutorials for the Kailash Python SDK and Kailash Rust SDK, from basic to advanced. Each tutorial is runnable code that validates the API works as documented.
+83 tutorials for the Kailash Python SDK, from basic to advanced. Each tutorial is runnable code that validates the API works as documented.
 
 **Supplementary to**: [MLFP — ML Foundations for Professionals](../README.md) at Terrene Open Academy
 **Maintained by**: Terrene Foundation
@@ -9,26 +9,23 @@ Comprehensive tutorials for the Kailash Python SDK and Kailash Rust SDK, from ba
 
 1. **Developer reference** — learn every engine, primitive, and pattern across all 8 Kailash packages
 2. **API validation** — each tutorial includes assertions that catch spec mismatches
-3. **Parity testing** — Python and Rust tutorials side by side, documenting cross-language equivalence
 
 ## Structure
 
-| Chapter     | Package                                   | Python       | Rust         | Parity                 |
-| ----------- | ----------------------------------------- | ------------ | ------------ | ---------------------- |
-| 00-core     | `kailash` / `kailash-core`                | 10 tutorials | 7 tutorials  | High (20 known DIVs)   |
-| 01-dataflow | `kailash-dataflow`                        | 9 tutorials  | 9 tutorials  | High                   |
-| 02-nexus    | `kailash-nexus`                           | 9 tutorials  | 9 tutorials  | High                   |
-| 03-kaizen   | `kailash-kaizen`                          | 6 tutorials  | 6 tutorials  | Moderate               |
-| 04-agents   | `kaizen-agents`                           | 10 tutorials | 10 tutorials | Low (Py richer)        |
-| 05-ml       | `kailash-ml` / `kailash-ml-*`             | 16 tutorials | 16 tutorials | Different architecture |
-| 06-pact     | `kailash-pact` / `kailash-governance`     | 9 tutorials  | 9 tutorials  | High                   |
-| 07-align    | `kailash-align` / `kailash-align-serving` | 9 tutorials  | 9 tutorials  | Low (Py richer)        |
-| 08          | Integration (Py) / RL (Rs)                | 5 tutorials  | 5 tutorials  | —                      |
-| **Total**   |                                           | **83**       | **80**       | **163 tutorials**      |
+| Chapter        | Package                   | Tutorials |
+| -------------- | ------------------------- | --------- |
+| 00-core        | `kailash`                 | 10        |
+| 01-dataflow    | `kailash-dataflow`        | 9         |
+| 02-nexus       | `kailash-nexus`           | 9         |
+| 03-kaizen      | `kailash-kaizen`          | 6         |
+| 04-agents      | `kaizen-agents`           | 10        |
+| 05-ml          | `kailash-ml`              | 16        |
+| 06-pact        | `kailash-pact`            | 9         |
+| 07-align       | `kailash-align`           | 9         |
+| 08-integration | Several packages together | 5         |
+| **Total**      |                           | **83**    |
 
 ## Setup
-
-### Python
 
 ```bash
 cd /path/to/mlfp
@@ -41,26 +38,11 @@ uv run python textbook/python/00-core/01_workflow_builder.py
 for f in textbook/python/00-core/*.py; do uv run python "$f"; done
 ```
 
-### Rust
-
-```bash
-# Requires kailash-rs cloned at ~/repos/loom/kailash-rs
-cd textbook/rust
-cargo build --workspace
-
-# Run a single tutorial
-cargo run -p tutorial-core --bin 01_workflow_builder
-```
-
-## Parity Matrix
-
-See [PARITY.md](PARITY.md) for the complete cross-language parity matrix, referencing the 20 known divergences from `kailash-rs/tests/parity/divergences.json`.
-
 ## Tutorial Format
 
 Every tutorial follows a consistent pattern:
 
-1. **Header** — objective, level, parity status, what API is validated
+1. **Header** — objective, level, what API is validated
 2. **Imports** — exact imports from the SDK
 3. **Demonstration** — focused example of one concept
 4. **Validation** — assertions that verify the API contract

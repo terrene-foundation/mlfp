@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Configure Supervised Fine-Tuning
 # LEVEL: Intermediate
-# PARITY: Full — Rust has equivalent SftConfig struct
 # VALIDATES: SFTConfig (learning rate, epochs, batch size, dataset format)
 #
 # Run: uv run python textbook/python/07-align/03_sft_config.py

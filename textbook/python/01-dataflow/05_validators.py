@@ -7,7 +7,6 @@
 # OBJECTIVE: Use field-level validators (email, range, pattern, length, etc.)
 #            to validate model instance data at runtime
 # LEVEL: Intermediate
-# PARITY: Python-only
 # VALIDATES: field_validator, email_validator, range_validator,
 #            pattern_validator, length_validator, phone_validator,
 #            url_validator, uuid_validator, one_of_validator,

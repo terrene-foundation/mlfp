@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Configure agents with KaizenConfig and AgentManager
 # LEVEL: Intermediate
-# PARITY: Full — Rust has AgentConfig with same progressive-disclosure
 # VALIDATES: KaizenConfig, configure(), get_resolved_config(), Kaizen,
 #            AgentManager, templates, load_config_from_env()
 #

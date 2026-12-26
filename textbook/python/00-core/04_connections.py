@@ -7,8 +7,6 @@
 # OBJECTIVE: Wire nodes together using connect(), add_connection(), and
 #            mapping-based port routing
 # LEVEL: Basic
-# PARITY: Equivalent — Python uses connect()/add_connection();
-#         Rust uses connect() only (DIV-020: different method names)
 # VALIDATES: connect(), add_connection(), mapping, port defaults,
 #            running a fan-out workflow
 #

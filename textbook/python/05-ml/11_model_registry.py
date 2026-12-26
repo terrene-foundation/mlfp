@@ -8,7 +8,6 @@
 #            through staging->shadow->production->archived lifecycle,
 #            compare versions, and export/import MLflow format.
 # LEVEL: Intermediate
-# PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: ModelRegistry, ModelVersion, LocalFileArtifactStore,
 #            MetricSpec, ModelSignature — register_model(),
 #            promote_model(), get_model(), compare(), list_models(),

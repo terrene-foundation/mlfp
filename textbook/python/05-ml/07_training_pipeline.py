@@ -8,7 +8,6 @@
 #            and FeatureSchema.  Pipeline validates data, splits, trains,
 #            evaluates, and registers models in ModelRegistry.
 # LEVEL: Intermediate
-# PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: TrainingPipeline, ModelSpec, EvalSpec, TrainingResult —
 #            train(), evaluate(), retrain()
 #

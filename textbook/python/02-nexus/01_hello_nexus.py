@@ -7,7 +7,6 @@
 # OBJECTIVE: Create a Nexus instance, register a workflow, and inspect
 #            the registration without starting the server
 # LEVEL: Basic
-# PARITY: Full — Rust has Nexus::new() with same constructor pattern
 # VALIDATES: Nexus(), register(), @handler, list_workflows(),
 #            list_handlers(), PRESETS
 #

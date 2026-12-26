@@ -8,7 +8,6 @@
 #            encode categoricals, scale numerics, impute missing values,
 #            split train/test, and transform new data at inference time.
 # LEVEL: Basic
-# PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: PreprocessingPipeline, SetupResult — setup(), transform(),
 #            inverse_transform(), get_config()
 #

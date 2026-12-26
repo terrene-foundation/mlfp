@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Parse and validate D/T/R positional addresses
 # LEVEL: Basic
-# PARITY: Full — Rust has Address::parse() with identical grammar
 # VALIDATES: Address, Address.parse(), AddressSegment, NodeType, depth
 #
 # Run: uv run python textbook/python/06-pact/01_addressing.py

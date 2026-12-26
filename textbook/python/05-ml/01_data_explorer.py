@@ -9,7 +9,6 @@
 #            correlation matrices, missing patterns, alerts, comparison,
 #            and HTML report generation.
 # LEVEL: Basic
-# PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: DataExplorer, AlertConfig, DataProfile, ColumnProfile,
 #            VisualizationReport, profile(), compare(), visualize(),
 #            to_html()

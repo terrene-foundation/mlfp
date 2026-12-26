@@ -9,7 +9,6 @@
 #            AutoMLEngine proposes the trials, enforces the trial, time
 #            and cost limits, and keeps a record of every trial.
 # LEVEL: Intermediate
-# PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: AutoMLEngine, AutoMLConfig, AutoMLResult, TrialRecord,
 #            ParamSpec, Trial, TrialOutcome, CostTracker, BudgetExceeded
 #            — run(), CostTracker.record()

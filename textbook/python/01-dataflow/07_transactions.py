@@ -7,7 +7,6 @@
 # OBJECTIVE: Use transaction management for atomic operations with
 #            commit, rollback, and isolation level control
 # LEVEL: Advanced
-# PARITY: Full — Rust has DataFlowTransaction with RAII rollback
 # VALIDATES: db.transactions_sync.begin(), execute_raw(), commit/rollback
 #            semantics, isolation_level, SAVEPOINT, db.transactions.get_stats()
 #

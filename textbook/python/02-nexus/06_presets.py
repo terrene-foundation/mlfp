@@ -7,7 +7,6 @@
 # OBJECTIVE: Use built-in presets (lightweight, standard, saas, enterprise)
 #            and the NexusEngine builder pattern
 # LEVEL: Intermediate
-# PARITY: Full — Rust has Preset enum and NexusEngine::builder()
 # VALIDATES: Preset, PresetConfig, NexusConfig, apply_preset, get_preset,
 #            NexusEngine, NexusEngineBuilder, EnterpriseMiddlewareConfig,
 #            NexusAuthPlugin
@@ -207,8 +206,7 @@ assert saas_app._mcp_server.auth_provider is None
 
 # ── 9. NexusEngine builder pattern ─────────────────────────────────
 # NexusEngine wraps Nexus with enterprise middleware and a fluent
-# builder API. This matches kailash-rs NexusEngine for cross-SDK
-# parity. Use NexusEngine for production deployments.
+# builder API. Use NexusEngine for production deployments.
 
 from nexus import NexusEngine, Preset
 from nexus.engine import EnterpriseMiddlewareConfig, NexusEngineBuilder
@@ -336,7 +334,7 @@ assert simple.enterprise_config is None  # No enterprise features
 # - apply_preset(app, name, config): manual preset application
 # - NexusAuthPlugin: the login check that no preset adds for you
 # - NexusEngine.builder(): fluent builder with .preset(), .bind(), .build()
-# - Preset enum: NONE, SAAS, ENTERPRISE (cross-SDK parity)
+# - Preset enum: NONE, SAAS, ENTERPRISE (for the NexusEngine builder)
 # - EnterpriseMiddlewareConfig: CORS and metrics for the builder
 # - Rate limit: apply_preset(app, name, NexusConfig(rate_limit=...))
 # - NOTE: We don't call start() because it blocks

@@ -14,7 +14,7 @@ The EventBus is Nexus's internal event system for event-driven architectures. It
 
 ### Event Types
 
-Events are typed via the `NexusEventType` enum. Each value is a dotted string matching the Rust SDK's event types:
+Events are typed via the `NexusEventType` enum. Each value is a dotted string:
 
 | Event Type           | Value                  | Meaning                         |
 | -------------------- | ---------------------- | ------------------------------- |
@@ -211,7 +211,7 @@ In this version, `app.start()` does not start this bus. To run it with your serv
 
 ## Key Takeaways
 
-- `NexusEventType` is a typed enum with dotted string values matching the Rust SDK.
+- `NexusEventType` is a typed enum with dotted string values.
 - `NexusEvent` provides `to_dict()`/`from_dict()` for round-trip serialization.
 - `EventBus(capacity=256)` is bounded, thread-safe, and uses janus for sync/async bridging.
 - `publish()` is sync and thread-safe; works before the async dispatch loop starts.

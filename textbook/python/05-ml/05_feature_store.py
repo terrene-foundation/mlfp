@@ -8,7 +8,6 @@
 #            read them back as they were at a chosen moment, so that
 #            training data never contains future values.
 # LEVEL: Intermediate
-# PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: FeatureStore, FeatureSchema, FeatureField, FeatureGroup,
 #            @feature, FeatureRegistry — FeatureStore.materialize(),
 #            get_features(); FeatureGroup.materialize(), add_feature();

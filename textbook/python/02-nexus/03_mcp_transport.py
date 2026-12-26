@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Configure MCP transport for AI agent integration
 # LEVEL: Intermediate
-# PARITY: Full — Rust has MCPTransport with same namespace/port pattern
 # VALIDATES: MCPTransport, MCP tool registration, Transport ABC
 #
 # Run: uv run python textbook/python/02-nexus/03_mcp_transport.py

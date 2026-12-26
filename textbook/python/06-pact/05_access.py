@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Enforce 5-step access control decisions
 # LEVEL: Intermediate
-# PARITY: Full — Rust has equivalent can_access() with identical steps
 # VALIDATES: can_access() (all five steps, posture cap, NDA check),
 #            AccessDecision, explain_access()
 #

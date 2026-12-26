@@ -2,7 +2,7 @@
 
 ## Overview
 
-Presets provide one-line middleware configuration for common deployment scenarios. Instead of manually adding each middleware, choose a preset that encodes best practices: `none`, `lightweight`, `standard`, `saas`, or `enterprise`. This chapter also covers `NexusConfig` for centralized settings, the `NexusEngine` builder pattern for production deployments, and the `Preset` enum for cross-SDK parity with the Rust implementation.
+Presets provide one-line middleware configuration for common deployment scenarios. Instead of manually adding each middleware, choose a preset that encodes best practices: `none`, `lightweight`, `standard`, `saas`, or `enterprise`. This chapter also covers `NexusConfig` for centralized settings, the `NexusEngine` builder pattern for production deployments, and the `Preset` enum that the builder uses.
 
 ## Prerequisites
 
@@ -34,7 +34,7 @@ A factory can also return nothing. The metrics middleware, for example, is added
 
 ### NexusEngine
 
-`NexusEngine` wraps `Nexus` with enterprise middleware and a fluent builder API. It matches `kailash-rs NexusEngine` for cross-SDK parity and is the recommended entry point for production deployments.
+`NexusEngine` wraps `Nexus` with enterprise middleware and a fluent builder API. It is the recommended entry point for production deployments.
 
 ## Key API
 
@@ -54,7 +54,7 @@ A factory can also return nothing. The metrics middleware, for example, is added
 | `.config(**kwargs)`               | keyword args                                                          | builder                   | Set Nexus config                                      |
 | `.build()`                        | --                                                                    | `NexusEngine`             | Build the engine                                      |
 | `.enterprise(config)`             | `EnterpriseMiddlewareConfig`                                          | builder                   | Set enterprise config                                 |
-| `Preset` enum                     | `NONE`, `SAAS`, `ENTERPRISE`                                          | enum                      | Cross-SDK preset enum                                 |
+| `Preset` enum                     | `NONE`, `SAAS`, `ENTERPRISE`                                          | enum                      | Presets for the `NexusEngine` builder                 |
 
 ## Code Walkthrough
 
@@ -280,7 +280,7 @@ assert "double" in engine.nexus._workflows
 - `NexusConfig` centralizes all settings with secret redaction in `repr()`.
 - `Nexus(preset="lightweight")` is the simplest one-line middleware setup.
 - `NexusEngine.builder()` provides a fluent builder for production deployments.
-- The `Preset` enum (`NONE`, `SAAS`, `ENTERPRISE`) maintains cross-SDK parity.
+- The `Preset` enum (`NONE`, `SAAS`, `ENTERPRISE`) names the presets for the `NexusEngine` builder.
 - `EnterpriseMiddlewareConfig` sets the CORS origins and metrics for the engine.
 - To set the rate limit, call `apply_preset()` with `NexusConfig(rate_limit=...)`.
 - No preset checks logins. Install `NexusAuthPlugin` for HTTP, check its open routes, and block the MCP port.

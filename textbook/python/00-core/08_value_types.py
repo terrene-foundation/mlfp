@@ -7,9 +7,6 @@
 # OBJECTIVE: Understand how Python values map to Kailash's internal type
 #            system and how types are preserved through workflow execution
 # LEVEL: Intermediate
-# PARITY: Equivalent — DIV-001: Python uses float for all numbers, Rust
-#         distinguishes i64/f64; DIV-006: Rust has Value::Bytes, Python
-#         uses bytes natively
 # VALIDATES: Value type handling in workflow execution — int, float, str,
 #            bool, list, dict, None flowing through PythonCodeNode
 #
@@ -62,8 +59,7 @@ int_out = results.get("int_check", {})
 print(f"Integer: {int_out}")
 
 # ── 2. Float values ────────────────────────────────────────────────
-# Floats are preserved. DIV-001: In Rust, all numbers may be f64.
-# In Python, int and float remain distinct types.
+# Floats are preserved. int and float remain distinct types.
 
 builder2 = WorkflowBuilder()
 builder2.add_node(

@@ -8,7 +8,6 @@
 #            search strategies.  Covers SearchSpace, ParamDistribution,
 #            SearchConfig, and the async search() entry point.
 # LEVEL: Intermediate
-# PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: HyperparameterSearch, SearchSpace, ParamDistribution,
 #            SearchConfig, TrialResult, SearchResult — search(),
 #            sample_grid(), sample_random()

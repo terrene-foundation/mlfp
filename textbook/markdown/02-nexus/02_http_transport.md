@@ -24,8 +24,6 @@ Every Nexus transport implements the `Transport` abstract base class, which defi
 
 If you create a transport yourself, you must also call these methods yourself. In this version, `Nexus.start()` runs only its own HTTP server and its built-in MCP server. It does not start transports that you add with `app.add_transport()`. Chapter 3 shows this.
 
-This architecture mirrors the Rust SDK's transport system for cross-SDK parity.
-
 ### Middleware Queuing
 
 HTTPTransport supports adding middleware and endpoints _before_ the underlying FastAPI gateway is created. These are queued internally and applied when the gateway initializes during `start()`. This follows the same pattern FastAPI uses: configure everything, then run.

@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Use TreeOfThoughtsAgent for exploration-based reasoning
 # LEVEL: Advanced
-# PARITY: Python-only — no Rust equivalent
 # VALIDATES: ToTAgent, ToTAgentConfig, ToTSignature, ToTPath,
 #            ToTEvaluation, path generation, evaluation, selection
 #

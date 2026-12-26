@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Serve aligned models with GGUF export, Ollama, and vLLM
 # LEVEL: Advanced
-# PARITY: Partial (Rust has kailash-align-serving with GGUF)
 # VALIDATES: AlignmentServing, ServingConfig, VLLMBackend, VLLMConfig,
 #            GenerationBackend, HFGenerationBackend
 #

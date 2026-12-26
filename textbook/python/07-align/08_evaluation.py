@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Evaluate aligned models against benchmarks
 # LEVEL: Advanced
-# PARITY: Python-only
 # VALIDATES: AlignmentEvaluator, EvalResult, TaskResult, EvalConfig,
 #            QUICK_TASKS, STANDARD_TASKS
 #

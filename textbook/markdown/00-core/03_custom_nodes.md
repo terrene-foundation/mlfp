@@ -179,7 +179,6 @@ except NodeValidationError as e:
 # For work that waits (network calls, databases), inherit from AsyncNode
 # and implement async_run() instead of run().
 # The runtime handles both sync and async nodes transparently.
-# DIV-013: In Rust, ALL nodes are async (no sync variant).
 
 
 @register_node()

@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Configure Direct Preference Optimization
 # LEVEL: Intermediate
-# PARITY: Full — Rust has equivalent DpoConfig struct
 # VALIDATES: DPOConfig (beta, learning_rate, max_length),
 #            AlignmentConfig(method="dpo"), METHOD_REGISTRY["dpo"]
 #

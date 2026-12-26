@@ -9,7 +9,6 @@
 #            registration, policy configuration, training, evaluation,
 #            and Gymnasium environments.
 # LEVEL: Advanced
-# PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: RLTrainer, RLTrainingConfig, RLTrainingResult,
 #            EnvironmentRegistry, EnvironmentSpec,
 #            PolicyRegistry, PolicySpec, PolicyVersion

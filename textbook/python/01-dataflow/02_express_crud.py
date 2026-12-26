@@ -7,7 +7,6 @@
 # OBJECTIVE: Perform Create, Read, Update, Delete operations using
 #            the Express API (db.express)
 # LEVEL: Basic
-# PARITY: Full — Rust has equivalent express module with same operations
 # VALIDATES: db.express.create(), read(), update(), delete(), list(),
 #            count()
 #

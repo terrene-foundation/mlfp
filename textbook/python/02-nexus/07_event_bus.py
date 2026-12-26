@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Use the EventBus for event-driven patterns
 # LEVEL: Advanced
-# PARITY: Full — Rust has EventBus with same NexusEventType enum
 # VALIDATES: EventBus, NexusEvent, NexusEventType, publish, subscribe,
 #            subscribe_filtered, get_history
 #
@@ -23,7 +22,7 @@ from nexus.events import EventBus, NexusEvent, NexusEventType
 
 # ── 1. NexusEventType enum ─────────────────────────────────────────
 # Events are typed using the NexusEventType enum. Each value is a
-# dotted string matching kailash-rs event types.
+# dotted string, such as "handler.called".
 
 assert NexusEventType.HANDLER_REGISTERED.value == "handler.registered"
 assert NexusEventType.HANDLER_CALLED.value == "handler.called"
@@ -34,7 +33,7 @@ assert NexusEventType.CUSTOM.value == "custom"
 
 # ── 2. NexusEvent dataclass ───────────────────────────────────────
 # NexusEvent is a dataclass with event_type, timestamp, data,
-# handler_name, and request_id. It mirrors kailash-rs NexusEvent.
+# handler_name, and request_id.
 
 event = NexusEvent(
     event_type=NexusEventType.HANDLER_CALLED,

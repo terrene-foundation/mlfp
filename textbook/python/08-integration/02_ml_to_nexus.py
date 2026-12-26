@@ -7,7 +7,6 @@
 # OBJECTIVE: Train a model → check its ONNX copy → serve via InferenceServer
 #            → expose it through Nexus
 # LEVEL: Advanced
-# PARITY: Python-only (full stack integration)
 # VALIDATES: TrainingPipeline → ModelRegistry → OnnxBridge.validate()
 #            → InferenceServer.predict() → Nexus handler
 #

@@ -9,7 +9,6 @@
 #            manager pattern: `tracker = await ExperimentTracker.create(...)`
 #            then `async with tracker.track(experiment=, run_name=) as run:`.
 # LEVEL: Intermediate
-# PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: ExperimentTracker.create / .track / .start_run / .end_run /
 #            .get_run / .list_runs / .list_experiments / .search_runs /
 #            .diff_runs / .list_metrics / .close

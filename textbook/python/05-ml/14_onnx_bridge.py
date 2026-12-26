@@ -5,11 +5,10 @@
 # Kailash SDK Textbook — ML / OnnxBridge
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Export trained models to ONNX format for cross-runtime
-#            serving ("train in Python, serve in Rust").  Covers
+#            serving (train in Python, serve with ONNX Runtime). Covers
 #            pre-flight compatibility checks, export, and post-export
 #            numerical validation.
 # LEVEL: Intermediate
-# PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: OnnxBridge, OnnxCompatibility, OnnxExportResult,
 #            OnnxValidationResult — check_compatibility(), export(),
 #            validate()

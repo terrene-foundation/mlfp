@@ -6,8 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Define AI agent interfaces using Signature, InputField, OutputField
 # LEVEL: Basic
-# PARITY: Equivalent — Rust uses AgentConfig struct; Python uses class-based
-#         Signature with metaclass (declarative pattern)
 # VALIDATES: Signature, InputField, OutputField, field dictionaries,
 #            instance properties, class-based and programmatic
 #

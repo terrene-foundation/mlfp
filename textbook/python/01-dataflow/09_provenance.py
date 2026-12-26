@@ -7,7 +7,6 @@
 # OBJECTIVE: Track data provenance and lineage metadata with typed
 #            wrappers for field values
 # LEVEL: Advanced
-# PARITY: Python-only
 # VALIDATES: Provenance[T], ProvenanceMetadata, SourceType enum,
 #            serialization (to_dict/from_dict), confidence validation
 #

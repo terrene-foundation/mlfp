@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Configure LoRA adapters (rank, alpha, target modules)
 # LEVEL: Intermediate
-# PARITY: Full — Rust has equivalent LoraConfig struct
 # VALIDATES: LoRAConfig fields (rank, alpha, target_modules, dropout, bias)
 #
 # Run: uv run python textbook/python/07-align/02_lora_config.py

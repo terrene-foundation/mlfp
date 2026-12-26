@@ -6,9 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Create custom nodes by subclassing Node and using @register_node
 # LEVEL: Intermediate
-# PARITY: Equivalent — Python uses class + @register_node decorator;
-#         Rust uses impl Node for T trait (DIV-014: from_function/from_class
-#         not applicable to Rust)
 # VALIDATES: Node subclass, get_parameters(), get_output_schema(), run(),
 #            execute(), @register_node(), AsyncNode, async_run()
 #
@@ -142,7 +139,6 @@ except NodeValidationError as e:
 # For work that waits (network calls, databases), inherit from AsyncNode
 # and implement async_run() instead of run().
 # The runtime handles both sync and async nodes transparently.
-# DIV-013: In Rust, ALL nodes are async (no sync variant).
 
 
 @register_node()

@@ -135,7 +135,7 @@ assert history[2]["data"]["index"] == 4  # Most recent</code></pre>
 
   <h2>Key Takeaways</h2>
   <ul>
-    <li><code>NexusEventType</code> is a typed enum with dotted string values matching the Rust SDK.</li>
+    <li><code>NexusEventType</code> is a typed enum with dotted string values.</li>
     <li><code>NexusEvent</code> provides <code>to_dict()</code>/<code>from_dict()</code> for round-trip serialization.</li>
     <li><code>publish()</code> is sync and thread-safe; works before the async loop starts.</li>
     <li><code>subscribe()</code> and <code>subscribe_filtered()</code> return async queues.</li>

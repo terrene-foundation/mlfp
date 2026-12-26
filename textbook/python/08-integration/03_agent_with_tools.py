@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Give a Kaizen agent access to ML engines as tools
 # LEVEL: Advanced
-# PARITY: Python-only (full stack integration)
 # VALIDATES: Signature, ToolRegistry, DataExplorer as a tool, Delegate,
 #            MLToolProtocol, AgentInfusionProtocol
 #

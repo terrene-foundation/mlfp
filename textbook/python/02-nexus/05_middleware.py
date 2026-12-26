@@ -7,7 +7,6 @@
 # OBJECTIVE: Add middleware to Nexus (CORS, security headers, CSRF,
 #            response caching, custom middleware)
 # LEVEL: Intermediate
-# PARITY: Full — Rust has add_middleware with same onion model
 # VALIDATES: Middleware configuration, CORS settings, MiddlewareInfo,
 #            SecurityHeadersMiddleware, CSRFMiddleware, ResponseCacheMiddleware
 #

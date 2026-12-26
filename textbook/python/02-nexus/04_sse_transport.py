@@ -7,7 +7,6 @@
 # OBJECTIVE: Configure SSE (Server-Sent Events) transport for real-time
 #            event streaming from the Nexus EventBus
 # LEVEL: Intermediate
-# PARITY: Python-only (Rust has CLI channel instead)
 # VALIDATES: register_sse_endpoint, EventBus integration, SSE streaming
 #
 # Run: uv run python textbook/python/02-nexus/04_sse_transport.py
@@ -78,8 +77,7 @@ assert asyncio.run(read_events_without_token()) == 401
 
 # ── 3. EventBus SSE URL ───────────────────────────────────────────
 # The EventBus class has a static method that returns the canonical
-# SSE endpoint path. This matches the kailash-rs EventBus::sse_url()
-# interface for cross-SDK parity.
+# SSE endpoint path.
 
 sse_path = EventBus.sse_url()
 assert sse_path == "/events/stream"

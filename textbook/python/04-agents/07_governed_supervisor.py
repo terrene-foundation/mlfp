@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Use GovernedSupervisor for budget-governed multi-agent execution
 # LEVEL: Advanced
-# PARITY: Equivalent — Rust has orchestration runtime with budget envelopes
 # VALIDATES: GovernedSupervisor, SupervisorResult, PACT governance,
 #            budget tracking, audit trail, clearance levels
 #

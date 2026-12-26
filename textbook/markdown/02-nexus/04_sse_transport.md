@@ -69,7 +69,7 @@ sse_path = EventBus.sse_url()
 assert sse_path == "/events/stream"
 ```
 
-`sse_url()` returns the canonical path, matching the Rust SDK's `EventBus::sse_url()`.
+`sse_url()` returns the canonical path of the SSE endpoint.
 
 ### Step 3: Access the Internal EventBus
 

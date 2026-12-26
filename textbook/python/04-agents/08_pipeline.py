@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Compose agents into multi-agent pipelines
 # LEVEL: Advanced
-# PARITY: Equivalent — Rust has orchestration runtime with pipeline patterns
 # VALIDATES: Pipeline, Pipeline.sequential(), Pipeline.router(),
 #            Pipeline.parallel(), Pipeline.ensemble(), Pipeline.supervisor_worker(),
 #            SequentialPipeline, Pipeline.to_agent()

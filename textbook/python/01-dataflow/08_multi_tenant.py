@@ -7,7 +7,6 @@
 # OBJECTIVE: Isolate data using multi-tenant context switching with
 #            sync and async context managers
 # LEVEL: Advanced
-# PARITY: Full — Rust has QueryInterceptor for tenancy
 # VALIDATES: TenantContextSwitch, TenantInfo, get_current_tenant_id,
 #            register_tenant, switch(), aswitch(), require_tenant,
 #            deactivate_tenant, activate_tenant, get_stats()

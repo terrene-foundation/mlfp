@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Train a model → register in ModelRegistry → promote to production
 # LEVEL: Intermediate
-# PARITY: Python-only (Rust ML is architecturally different)
 # VALIDATES: TrainingPipeline.train() → ModelRegistry → promote_model()
 #            → load_artifact()
 #

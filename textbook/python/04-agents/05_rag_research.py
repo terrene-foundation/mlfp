@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Build a RAGResearchAgent for retrieval-augmented generation
 # LEVEL: Intermediate
-# PARITY: Python-only — no Rust equivalent
 # VALIDATES: RAGResearchAgent, RAGConfig, RAGSignature, custom vector
 #            store, semantic search interface, document management,
 #            convergence detection

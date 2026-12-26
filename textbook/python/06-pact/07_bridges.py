@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Configure cross-boundary access bridges between roles
 # LEVEL: Advanced
-# PARITY: Python-only — bridge configuration details are Python-specific
 # VALIDATES: PactBridge, bridge configuration, bilateral/unilateral access
 #
 # Run: uv run python textbook/python/06-pact/07_bridges.py

@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Wrap agents with PACT governance using GovernanceContext
 # LEVEL: Advanced
-# PARITY: Equivalent — Rust has GovernanceContext with same frozen semantics
 # VALIDATES: GovernanceContext (frozen), GovernanceBlockedError
 #
 # Run: uv run python textbook/python/06-pact/09_governed_agent.py

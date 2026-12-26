@@ -6,8 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Discover and use the built-in node types from NodeRegistry
 # LEVEL: Basic
-# PARITY: Equivalent — Python has ~18 specialized node types via
-#         @register_node; Rust uses Agent struct with AgentConfig (DIV-011)
 # VALIDATES: NodeRegistry.list_nodes(), NodeRegistry.get(), NodeMetadata,
 #            NodeParameter, built-in nodes
 #

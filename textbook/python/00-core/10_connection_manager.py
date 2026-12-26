@@ -7,8 +7,6 @@
 # OBJECTIVE: Use ConnectionManager for database-backed workflow
 #            infrastructure — the foundation for stateful engines
 # LEVEL: Advanced
-# PARITY: Python-only — Rust handles database infrastructure at the
-#         native driver level with different pooling abstractions
 # VALIDATES: ConnectionManager initialization, lifecycle, execute(),
 #            fetch(), fetchone(), transaction(), close()
 #

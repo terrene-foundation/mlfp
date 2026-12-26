@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Configure the HTTP transport (API endpoints, port, routing)
 # LEVEL: Basic
-# PARITY: Full — Rust has HTTPTransport with same constructor pattern
 # VALIDATES: HTTPTransport, API endpoint registration, Transport ABC
 #
 # Run: uv run python textbook/python/02-nexus/02_http_transport.py
@@ -24,7 +23,6 @@ from nexus.transports import HTTPTransport, Transport
 
 assert issubclass(HTTPTransport, Transport)
 
-# The Transport protocol mirrors kailash-rs Nexus transport architecture.
 # start(registry) builds the server from the registered handlers, and
 # stop() shuts it down. If you create a transport yourself, you must also
 # call these methods yourself. In this version, Nexus.start() runs only its

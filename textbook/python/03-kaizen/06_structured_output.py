@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Define structured output schemas for agent responses
 # LEVEL: Advanced
-# PARITY: Python-only — Rust uses response_schema module differently
 # VALIDATES: Signature with typed OutputField, field types, BaseAgent with a
 #            Signature
 #

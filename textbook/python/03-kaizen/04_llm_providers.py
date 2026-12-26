@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Configure LLM providers via environment variables
 # LEVEL: Intermediate
-# PARITY: Full — Rust has llm module with multi-provider support
 # VALIDATES: get_adapter_for_model(), get_adapter(), API key handling,
 #            cost estimation
 #

@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Demonstrate all 8 Kailash packages working together
 # LEVEL: Advanced
-# PARITY: Python-only (full stack)
 # VALIDATES: Import of all 8 package entry points; WorkflowBuilder,
 #            DataFlow, Nexus and AlignmentConfig objects; clean shutdown
 #

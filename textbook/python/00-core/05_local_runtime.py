@@ -7,9 +7,6 @@
 # OBJECTIVE: Execute workflows with LocalRuntime, inspect results, and
 #            use parameter overrides
 # LEVEL: Basic
-# PARITY: Equivalent (DIV-005: Python has separate sync/async runtimes;
-#         Rust has single Runtime with sync wrapper)
-#         (DIV-008: Rust ExecutionResult has metadata; Python returns tuple)
 # VALIDATES: LocalRuntime(), execute(), context manager, parameters
 #
 # Run: uv run python textbook/python/00-core/05_local_runtime.py
@@ -118,9 +115,7 @@ with LocalRuntime() as rt:
 assert id1 != id2, "Each execution gets a unique run_id"
 
 # ── 5. Return structure ─────────────────────────────────────────────
-# DIV-008: In Rust, execute() returns ExecutionResult { results, run_id,
-# metadata } with nodes_executed, levels_executed, duration. Python
-# returns a simpler (dict, str) tuple.
+# execute() returns a (dict, str) tuple: the results and the run ID.
 
 assert isinstance(results, dict)
 assert isinstance(run_id, (str, type(None)))

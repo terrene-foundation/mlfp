@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Query records using filters, ordering, limit, and offset
 # LEVEL: Basic
-# PARITY: Full — Rust uses FilterCondition builder; Python uses dict filters
 # VALIDATES: express.list() with filter, order_by, limit, offset;
 #            express.count() with filter
 #

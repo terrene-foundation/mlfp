@@ -8,7 +8,6 @@
 #            a registered model, single-record and batch predict(),
 #            choosing a version or stage, health checks, and shutdown.
 # LEVEL: Intermediate
-# PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: InferenceServer, InferenceServerConfig, ServeHandle —
 #            from_registry(), from_registry_many(), start(), predict(),
 #            health(), stop()

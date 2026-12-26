@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Create alignment configurations for different methods
 # LEVEL: Basic
-# PARITY: Full — Rust has equivalent AlignmentConfig struct
 # VALIDATES: AlignmentConfig, method selection, base config, validate()
 #
 # Run: uv run python textbook/python/07-align/01_alignment_config.py

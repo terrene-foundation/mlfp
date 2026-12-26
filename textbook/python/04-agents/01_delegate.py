@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Use Delegate with tool registration and event handling patterns
 # LEVEL: Basic
-# PARITY: Equivalent — Rust has DelegateEngine with same tool/event model
 # VALIDATES: ToolRegistry, ToolDef, Delegate tool integration, event stream,
 #            tool errors, budget properties
 #

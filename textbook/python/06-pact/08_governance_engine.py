@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Use the GovernanceEngine facade for thread-safe governance
 # LEVEL: Advanced
-# PARITY: Full — Rust has equivalent GovernanceEngine with same API
 # VALIDATES: GovernanceEngine, compile + query in one interface
 #
 # Run: uv run python textbook/python/06-pact/08_governance_engine.py

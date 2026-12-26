@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Use SyncExpress for synchronous CRUD without async/await
 # LEVEL: Intermediate
-# PARITY: Full — both languages have sync wrappers
 # VALIDATES: SyncExpress via db.express_sync, same CRUD operations as
 #            async but synchronous (create, read, update, delete, list, count)
 #

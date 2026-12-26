@@ -9,7 +9,6 @@
 #            converts at the sklearn boundary.  Task type (classification
 #            vs regression) is auto-detected from the target column.
 # LEVEL: Intermediate
-# PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: EnsembleEngine, BlendResult, StackResult, BagResult,
 #            BoostResult — blend(), stack(), bag(), boost()
 #

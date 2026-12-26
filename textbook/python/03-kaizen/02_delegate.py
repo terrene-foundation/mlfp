@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Use Delegate — the primary entry point for autonomous AI execution
 # LEVEL: Basic
-# PARITY: Equivalent — Rust has DelegateEngine with similar progressive-disclosure
 # VALIDATES: Delegate(), adapters, run(), run_sync(), budget tracking,
 #            event types
 #

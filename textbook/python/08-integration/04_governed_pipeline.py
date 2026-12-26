@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Combine PACT governance + Kaizen agents + ML engines
 # LEVEL: Advanced
-# PARITY: Python-only (full stack integration)
 # VALIDATES: GovernanceEngine, GovernanceContext, PactGovernedAgent,
 #            GovernedSupervisor
 #

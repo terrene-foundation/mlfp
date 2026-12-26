@@ -6,8 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Create, build, and inspect a workflow using WorkflowBuilder
 # LEVEL: Basic
-# PARITY: Full — Rust has WorkflowBuilder::new() (DIV-007: Rust does
-#         more pre-computation at build time)
 # VALIDATES: WorkflowBuilder(), add_node(), connect(), build(),
 #            Workflow.nodes, Workflow.connections, Workflow.get_node()
 #

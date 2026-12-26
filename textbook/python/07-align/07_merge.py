@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Merge multiple LoRA adapters (merge_and_unload strategy)
 # LEVEL: Advanced
-# PARITY: Python-only
 # VALIDATES: AdapterMerger, merge lifecycle, registry integration
 #
 # Run: uv run python textbook/python/07-align/07_merge.py

@@ -232,7 +232,7 @@ assert "double" in engine.nexus._workflows</code></pre>
     <li><code>NexusConfig</code> centralizes settings with secret redaction.</li>
     <li><code>Nexus(preset="lightweight")</code> is the simplest setup.</li>
     <li><code>NexusEngine.builder()</code> provides a fluent builder for production.</li>
-    <li>The <code>Preset</code> enum maintains cross-SDK parity with Rust.</li>
+    <li>The <code>Preset</code> enum names the presets for the <code>NexusEngine</code> builder.</li>
     <li>To set the rate limit, call <code>apply_preset()</code> with <code>NexusConfig(rate_limit=...)</code>.</li>
     <li>No preset checks logins. Install <code>NexusAuthPlugin</code> for HTTP, check its open routes, and block the MCP port.</li>
   </ul>

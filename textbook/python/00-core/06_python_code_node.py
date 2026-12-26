@@ -7,8 +7,6 @@
 # OBJECTIVE: Use PythonCodeNode for custom logic — code strings, inputs,
 #            output types, from_function, and from_class patterns
 # LEVEL: Intermediate
-# PARITY: Python-only — DIV-009: Rust uses WASM + native cdylib for
-#         custom code execution instead of Python code strings
 # VALIDATES: PythonCodeNode configuration: "code", "inputs",
 #            "output_type" keys; from_function(); from_class()
 #

@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Create and intersect operating envelopes with monotonic tightening
 # LEVEL: Intermediate
-# PARITY: Full — Rust has equivalent envelope intersection semantics
 # VALIDATES: RoleEnvelope, TaskEnvelope, intersect_envelopes,
 #            compute_effective_envelope, MonotonicTighteningError,
 #            read and write paths checked by GovernanceEngine

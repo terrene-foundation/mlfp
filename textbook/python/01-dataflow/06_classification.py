@@ -7,7 +7,6 @@
 # OBJECTIVE: Apply data classification levels, retention policies, and
 #            masking strategies to model fields
 # LEVEL: Intermediate
-# PARITY: Python-only
 # VALIDATES: DataClassification, RetentionPolicy, MaskingStrategy,
 #            FieldClassification, ClassificationPolicy, @classify
 #            decorator, get_field_classification()

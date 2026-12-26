@@ -7,8 +7,6 @@
 # OBJECTIVE: Handle workflow errors — build errors, execution errors,
 #            node errors, and the full exception hierarchy
 # LEVEL: Advanced
-# PARITY: Equivalent — DIV-004: Python uses exceptions, Rust uses typed
-#         Result<T, E> errors with KailashError enum variants
 # VALIDATES: WorkflowValidationError, WorkflowExecutionError,
 #            NodeExecutionError, NodeConfigurationError, ConnectionError,
 #            SafetyViolationError, KailashException hierarchy

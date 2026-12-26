@@ -6,8 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Define database models using @db.model decorator and field types
 # LEVEL: Basic
-# PARITY: Full — Rust uses ModelDefinition::new() with FieldType enum;
-#         Python uses @db.model decorator with type annotations
 # VALIDATES: DataFlow(), @db.model decorator, field type mapping, initialize()
 #
 # Run: uv run python textbook/python/01-dataflow/01_dataflow_model.py

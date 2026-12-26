@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Use formal multi-agent coordination patterns for complex workflows
 # LEVEL: Advanced
-# PARITY: Equivalent — Rust has orchestration primitives (protocols module)
 # VALIDATES: SupervisorWorkerPattern, ConsensusPattern, DebatePattern,
 #            HandoffPattern, SequentialPipelinePattern and their
 #            create_*() functions

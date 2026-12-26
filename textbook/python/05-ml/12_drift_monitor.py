@@ -9,7 +9,6 @@
 #            Covers set_reference_data(), check_drift(),
 #            check_performance(), schedule_monitoring(), and DriftSpec.
 # LEVEL: Intermediate
-# PARITY: Python-only (kailash-ml has no Rust counterpart)
 # VALIDATES: DriftMonitor, DriftReport, DriftSpec, FeatureDriftResult,
 #            PerformanceDegradationReport — set_reference_data(),
 #            check_drift(), check_performance(), get_drift_history(),

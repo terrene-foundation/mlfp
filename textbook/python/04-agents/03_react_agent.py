@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Build a ReActAgent that reasons and acts with tools
 # LEVEL: Intermediate
-# PARITY: Python-only — no Rust equivalent
 # VALIDATES: ReActAgent, ReActConfig, ReActSignature, MultiCycleStrategy,
 #            ActionType, convergence detection
 #

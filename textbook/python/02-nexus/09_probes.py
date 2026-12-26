@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Configure health and readiness probes for Kubernetes
 # LEVEL: Advanced
-# PARITY: Python-only
 # VALIDATES: ProbeManager, ProbeState, ProbeResponse, state transitions,
 #            liveness/readiness/startup checks, readiness callbacks
 #

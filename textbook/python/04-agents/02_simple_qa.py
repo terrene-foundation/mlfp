@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Build a SimpleQA agent for question answering
 # LEVEL: Basic
-# PARITY: Python-only — no Rust equivalent
 # VALIDATES: SimpleQAAgent, SimpleQAConfig, QASignature, zero-config pattern
 #
 # Run: uv run python textbook/python/04-agents/02_simple_qa.py

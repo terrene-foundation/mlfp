@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Use ChainOfThoughtAgent for step-by-step reasoning
 # LEVEL: Intermediate
-# PARITY: Python-only — no Rust equivalent
 # VALIDATES: ChainOfThoughtAgent, ChainOfThoughtConfig,
 #            ChainOfThoughtSignature, verification, text extraction
 #

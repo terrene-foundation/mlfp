@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Build a StreamingChatAgent for real-time responses
 # LEVEL: Intermediate
-# PARITY: Python-only — no Rust equivalent
 # VALIDATES: StreamingChatAgent, StreamingChatConfig, ChatSignature,
 #            StreamingStrategy, stream() method
 #

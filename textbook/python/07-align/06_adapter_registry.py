@@ -6,7 +6,6 @@
 # ════════════════════════════════════════════════════════════════════════
 # OBJECTIVE: Version and manage LoRA adapters
 # LEVEL: Advanced
-# PARITY: Full — Rust has equivalent AdapterRegistry
 # VALIDATES: AdapterRegistry, AdapterSignature, register, list, load,
 #            promote, delete, capacity bounds
 #
